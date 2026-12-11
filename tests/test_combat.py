@@ -7,7 +7,7 @@ from app.rules.combat import (
     CultivationRealm,
     CultivationSubstage,
     WeaponAffinityGrade,
-    calculate_weapon_affinity_damage,
+    calculate_weapon_affinity_damage,\n    classify_weapon_affinity_roll,
     calculate_weapon_affinity_hit_threshold,
     calculate_attack_damage,
     calculate_round_ap,
@@ -72,14 +72,32 @@ def test_ap_spend_rejects_missing_or_insufficient_cost():
         spend_action_points(1, 2)
 
 
-def test_weapon_affinity_grade_modifiers_are_bounded_and_symmetric():
-    assert calculate_weapon_affinity_hit_threshold(56, WeaponAffinityGrade.INCOMPATIBLE) == 60
-    assert calculate_weapon_affinity_hit_threshold(56, WeaponAffinityGrade.NATURAL) == 52
-    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.INCOMPATIBLE) == 97
-    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.UNFAMILIAR) == 98
+def test_weapon_affinity_grade_modifiers_are_bounded():
+    assert calculate_weapon_affinity_hit_threshold(56, WeaponAffinityGrade.DULL) == 60
+    assert calculate_weapon_affinity_hit_threshold(56, WeaponAffinityGrade.ABSOLUTE) == 52
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.DULL) == 97
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.POOR) == 98
     assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.AVERAGE) == 100
-    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.COMPATIBLE) == 101
-    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.NATURAL) == 103
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.GOOD) == 101
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.EXCELLENT) == 101
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.NATURAL) == 102
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.ABSOLUTE) == 103
+
+
+def test_weapon_affinity_d100_uses_the_seven_canonical_bands():
+    assert classify_weapon_affinity_roll(1) is WeaponAffinityGrade.DULL
+    assert classify_weapon_affinity_roll(20) is WeaponAffinityGrade.DULL
+    assert classify_weapon_affinity_roll(21) is WeaponAffinityGrade.POOR
+    assert classify_weapon_affinity_roll(40) is WeaponAffinityGrade.POOR
+    assert classify_weapon_affinity_roll(41) is WeaponAffinityGrade.AVERAGE
+    assert classify_weapon_affinity_roll(60) is WeaponAffinityGrade.AVERAGE
+    assert classify_weapon_affinity_roll(61) is WeaponAffinityGrade.GOOD
+    assert classify_weapon_affinity_roll(75) is WeaponAffinityGrade.GOOD
+    assert classify_weapon_affinity_roll(76) is WeaponAffinityGrade.EXCELLENT
+    assert classify_weapon_affinity_roll(90) is WeaponAffinityGrade.EXCELLENT
+    assert classify_weapon_affinity_roll(91) is WeaponAffinityGrade.NATURAL
+    assert classify_weapon_affinity_roll(99) is WeaponAffinityGrade.NATURAL
+    assert classify_weapon_affinity_roll(100) is WeaponAffinityGrade.ABSOLUTE
 
 def test_weapon_affinity_is_applied_inside_attack_resolution():
     from app.rules.combat import resolve_attack
@@ -98,7 +116,7 @@ def test_weapon_affinity_is_applied_inside_attack_resolution():
         technique_mastery_stars=0,
         technique_mastered=False,
         target_defense=0,
-        weapon_affinity=WeaponAffinityGrade.NATURAL,
+        weapon_affinity=WeaponAffinityGrade.ABSOLUTE,
     )
     assert result.hit is True
     assert result.critical is False
