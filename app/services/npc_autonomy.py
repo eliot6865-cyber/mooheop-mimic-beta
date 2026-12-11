@@ -94,6 +94,8 @@ def advance_npc_travel_record(
 ) -> NpcTravelRecord:
     if isinstance(elapsed_shijin_delta, bool) or not isinstance(elapsed_shijin_delta, int) or elapsed_shijin_delta < 0:
         raise ValueError("elapsed_shijin_delta must be a non-negative integer")
+    if route.route_id != travel.route_id:
+        raise ValueError("travel record and route ID do not match")
     if travel.status != "이동중" or elapsed_shijin_delta == 0:
         return travel
     elapsed = min(
@@ -210,8 +212,15 @@ def record_opportunity_discovery(
     opportunity = next((item for item in state.opportunities if item.opportunity_id == opportunity_id), None)
     if opportunity is None:
         raise ValueError("unknown opportunity")
-    if not any(character.character_id == character_id for character in ([state.player] if state.player else []) + state.npcs):
+    actor = next(
+        (character for character in ([state.player] if state.player else []) + state.npcs
+         if character.character_id == character_id),
+        None,
+    )
+    if actor is None:
         raise ValueError("unknown discovering character")
+    if _location_id(actor.location) != location_id:
+        raise ValueError("supplied location does not match the character's saved location")
     if opportunity.acquisition is not None:
         raise ValueError("opportunity has already been acquired")
     if any(item.character_id == character_id for item in opportunity.discoveries):
@@ -273,8 +282,15 @@ def record_opportunity_acquisition(
     opportunity = next((item for item in state.opportunities if item.opportunity_id == opportunity_id), None)
     if opportunity is None:
         raise ValueError("unknown opportunity")
-    if not any(character.character_id == character_id for character in ([state.player] if state.player else []) + state.npcs):
+    actor = next(
+        (character for character in ([state.player] if state.player else []) + state.npcs
+         if character.character_id == character_id),
+        None,
+    )
+    if actor is None:
         raise ValueError("unknown acquiring character")
+    if _location_id(actor.location) != location_id:
+        raise ValueError("supplied location does not match the character's saved location")
     if opportunity.acquisition is not None:
         raise ValueError("opportunity has already been acquired")
     _require_opportunity_conditions(
@@ -293,7 +309,7 @@ def record_opportunity_acquisition(
         for info in state.information
     )
     if not (has_direct_discovery or has_public_knowledge):
-        raise ValueError("character has neither discovered nor received verified opportunity information")
+        raise ValueError("character has neither discovered nor received public information about the opportunity")
     if _event_exists(state, event_id):
         raise ValueError("duplicate event_id")
     acquisition = OpportunityAcquisitionRecord(
