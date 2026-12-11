@@ -99,6 +99,8 @@ class NpcMessageRecord(NpcModel):
     sender_id: str = Field(min_length=1)
     recipient_id: str = Field(min_length=1)
     route_id: str = Field(min_length=1)
+    origin_location_id: str = Field(min_length=1)
+    destination_location_id: str = Field(min_length=1)
     information_ids: list[str] = Field(min_length=1)
     sent_at_shijin: StrictInt = Field(ge=0)
     arrival_at_shijin: StrictInt = Field(ge=0)
