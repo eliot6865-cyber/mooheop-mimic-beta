@@ -12,7 +12,7 @@ from typing import Sequence
 D = Decimal
 CORE_STATS = ("STR", "AGI", "STA", "DUR", "SENSE")
 
-WEAPON_GRADE_DEFENSE_BONUS = {
+REALM_BASE_HP_BONUS = {\n    "삼류": 0,\n    "이류": 20,\n    "일류": 40,\n    "절정": 70,\n    "초절정": 100,\n    "화경": 140,\n    "현경": 180,\n    "생사경": 230,\n}\n\nWEAPON_GRADE_DEFENSE_BONUS = {
     "기본": D("0.05"),
     "일반": D("0.10"),
     "고급": D("0.15"),
@@ -279,3 +279,34 @@ def calculate_manual_defense_bonus(
 def calculate_status_recovery_chance_percent(failed_attempts: int) -> int:
     _non_negative_int("failed_attempts", failed_attempts)
     return min(80, 30 + (10 * failed_attempts))
+
+
+def calculate_base_realm_hp_bonus(realm: str) -> int:
+    """Return the explicitly listed major-realm HP bonus (substage bonus excluded)."""
+    if realm not in REALM_BASE_HP_BONUS:
+        raise ValueError("unknown cultivation realm")
+    return REALM_BASE_HP_BONUS[realm]
+
+
+def calculate_final_damage_after_defense(
+    attack_damage: int,
+    attack_base_damage: int,
+    defense_value: int | Decimal,
+) -> Decimal:
+    """Apply defense while preserving the documented 10% base-damage floor."""
+    _non_negative_int("attack_damage", attack_damage)
+    _non_negative_int("attack_base_damage", attack_base_damage)
+    defense = D(str(defense_value))
+    if defense < 0:
+        raise ValueError("defense_value must be non-negative")
+    remaining = D(attack_damage) - defense
+    minimum = D(attack_base_damage) * D("0.10")
+    return max(minimum, remaining)
+
+
+def calculate_critical_damage(damage: int | Decimal) -> Decimal:
+    """Apply the documented 1.5x critical multiplier without inventing rounding."""
+    value = D(str(damage))
+    if value < 0:
+        raise ValueError("damage must be non-negative")
+    return value * D("1.5")
