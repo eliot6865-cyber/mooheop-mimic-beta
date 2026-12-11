@@ -1,0 +1,129 @@
+"""Atomic full-stack item trade settlement using explicit negotiated prices."""
+
+from app.domain.models import EventRecord, GameState, TradeRecord
+from app.services.currency import transfer_currency
+from app.services.inventory import record_item_transfer
+
+
+def _location_id(value) -> str | None:
+    if isinstance(value, str):
+        return value.strip() or None
+    if isinstance(value, dict):
+        location_id = value.get("location_id")
+        if isinstance(location_id, str):
+            return location_id.strip() or None
+    return None
+
+
+def settle_item_trade(
+    state: GameState,
+    *,
+    trade_id: str,
+    buyer_id: str,
+    seller_id: str,
+    item_id: str,
+    amount_wen: int,
+    trade_location_id: str,
+    buyer_agreed: bool,
+    seller_agreed: bool,
+    currency_transaction_id: str,
+    currency_event_id: str,
+    item_event_id: str,
+    occurred_at: str,
+    current_shijin: int,
+) -> GameState:
+    """Settle one explicitly agreed full-stack trade as a single state change.
+
+    Price and consent are supplied by the parties/caller. This function does
+    not infer market value, negotiate, split stacks, or charge taxes.
+    """
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("trade time must match the current world clock")
+    if isinstance(amount_wen, bool) or not isinstance(amount_wen, int) or amount_wen <= 0:
+        raise ValueError("trade amount must be a positive integer number of wen")
+    if buyer_agreed is not True or seller_agreed is not True:
+        raise ValueError("both buyer and seller must explicitly agree to the trade")
+    if not isinstance(trade_location_id, str) or not trade_location_id.strip():
+        raise ValueError("trade location must be a non-empty location ID")
+    if not occurred_at.strip():
+        raise ValueError("trade occurrence timestamp must be non-empty")
+    if any(trade.trade_id == trade_id for trade in state.trades):
+        raise ValueError("trade ID already exists")
+
+    characters = ([state.player] if state.player is not None else []) + state.npcs
+    by_id = {character.character_id: character for character in characters}
+    buyer = by_id.get(buyer_id)
+    seller = by_id.get(seller_id)
+    if buyer is None or seller is None:
+        raise ValueError("trade references an unknown buyer or seller")
+    if buyer_id == seller_id:
+        raise ValueError("trade buyer and seller must differ")
+    item = next((entry for entry in state.items if entry.item_id == item_id), None)
+    if item is None:
+        raise ValueError("unknown item")
+    if item.owner_id != seller_id or item.holder_id != seller_id:
+        raise ValueError("seller must own and currently hold the entire item stack")
+    location = trade_location_id.strip()
+    if (
+        _location_id(buyer.location) != location
+        or _location_id(seller.location) != location
+        or _location_id(item.current_location) != location
+    ):
+        raise ValueError("buyer, seller, and item must be at the same trade location")
+
+    payment_event = EventRecord(
+        event_id=currency_event_id,
+        occurred_at=occurred_at,
+        cause="거래 대금 지급",
+        related_entities=[trade_id, buyer_id, seller_id],
+        event_type="화폐 이동",
+        result=f"{amount_wen}문 지급",
+    )
+    paid = transfer_currency(
+        state,
+        transaction_id=currency_transaction_id,
+        from_character_id=buyer_id,
+        to_character_id=seller_id,
+        amount_wen=amount_wen,
+        transaction_type="거래",
+        event=payment_event,
+        current_shijin=current_shijin,
+    )
+    item_event = EventRecord(
+        event_id=item_event_id,
+        occurred_at=occurred_at,
+        location=location,
+        cause="거래에 따른 물품 소유·보유권 이전",
+        related_entities=[trade_id, item_id, seller_id, buyer_id],
+        event_type="물품 소유·보유 상태 변경",
+        result="거래로 소유권 및 보유권 이전",
+    )
+    transferred = record_item_transfer(
+        paid,
+        item_id=item_id,
+        event=item_event,
+        transfer_kind="거래",
+        new_owner_id=buyer_id,
+        new_holder_id=buyer_id,
+        new_location=location,
+    )
+    trade = TradeRecord(
+        trade_id=trade_id,
+        buyer_id=buyer_id,
+        seller_id=seller_id,
+        item_id=item_id,
+        quantity=item.quantity,
+        amount_wen=amount_wen,
+        location_id=location,
+        occurred_at_shijin=current_shijin,
+        currency_transaction_id=currency_transaction_id,
+        currency_event_id=currency_event_id,
+        item_event_id=item_event_id,
+    )
+    return GameState.model_validate({
+        **transferred.model_dump(),
+        "trades": [*transferred.trades, trade.model_dump()],
+    })
+
+
+__all__ = ["settle_item_trade"]

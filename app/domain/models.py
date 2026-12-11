@@ -252,6 +252,30 @@ class CurrencyTransactionRecord(CanonicalModel):
         return self
 
 
+class TradeRecord(CanonicalModel):
+    """Completed full-stack item trade with both payment and custody events."""
+
+    trade_id: str = Field(min_length=1)
+    buyer_id: str = Field(min_length=1)
+    seller_id: str = Field(min_length=1)
+    item_id: str = Field(min_length=1)
+    quantity: StrictInt = Field(gt=0)
+    amount_wen: StrictInt = Field(gt=0)
+    location_id: str = Field(min_length=1)
+    occurred_at_shijin: StrictInt = Field(ge=0)
+    currency_transaction_id: str = Field(min_length=1)
+    currency_event_id: str = Field(min_length=1)
+    item_event_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_participants(self) -> "TradeRecord":
+        if self.buyer_id == self.seller_id:
+            raise ValueError("trade buyer and seller must differ")
+        if self.currency_event_id == self.item_event_id:
+            raise ValueError("trade payment and item events must be distinct")
+        return self
+
+
 class EventRecord(CanonicalModel):
     """Event fields plus the separately approved F-to-SS event scale."""
 
@@ -385,6 +409,7 @@ class GameState(CanonicalModel):
     items: list[ItemRecord] = Field(default_factory=list)
     events: list[EventRecord] = Field(default_factory=list)
     currency_transactions: list[CurrencyTransactionRecord] = Field(default_factory=list)
+    trades: list[TradeRecord] = Field(default_factory=list)
     quests: list[QuestRecord] = Field(default_factory=list)
     quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
     quest_reward_claims: list[QuestRewardClaimRecord] = Field(default_factory=list)
@@ -414,6 +439,10 @@ class GameState(CanonicalModel):
         quest_ids = [quest.quest_id for quest in self.quests]
         family_ids = [family.family_id for family in self.families]
         currency_transaction_ids = [tx.transaction_id for tx in self.currency_transactions]
+        trade_ids = [trade.trade_id for trade in self.trades]
+        trade_transaction_ids = [trade.currency_transaction_id for trade in self.trades]
+        trade_currency_event_ids = [trade.currency_event_id for trade in self.trades]
+        trade_item_event_ids = [trade.item_event_id for trade in self.trades]
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         reward_claim_ids = [claim.claim_id for claim in self.quest_reward_claims]
         reward_claim_keys = [(claim.quest_id, claim.character_id) for claim in self.quest_reward_claims]
@@ -470,6 +499,10 @@ class GameState(CanonicalModel):
             ("quest_id", quest_ids),
             ("family_id", family_ids),
             ("currency_transaction_id", currency_transaction_ids),
+            ("trade_id", trade_ids),
+            ("trade_currency_transaction_id", trade_transaction_ids),
+            ("trade_currency_event_id", trade_currency_event_ids),
+            ("trade_item_event_id", trade_item_event_ids),
             ("quest_reward_claim_id", reward_claim_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
@@ -625,6 +658,38 @@ class GameState(CanonicalModel):
                 raise ValueError(f"travel {travel.travel_id} is marked stopped after route completion")
             if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
+
+        transactions_by_id = {tx.transaction_id: tx for tx in self.currency_transactions}
+        events_by_id = {event.event_id: event for event in self.events}
+        for trade in self.trades:
+            if trade.buyer_id not in character_id_set or trade.seller_id not in character_id_set:
+                raise ValueError(f"trade {trade.trade_id} references an unknown participant")
+            if trade.item_id not in item_ids:
+                raise ValueError(f"trade {trade.trade_id} references an unknown item")
+            if trade.occurred_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"trade {trade.trade_id} is ahead of the world clock")
+            transaction = transactions_by_id.get(trade.currency_transaction_id)
+            if transaction is None:
+                raise ValueError(f"trade {trade.trade_id} references an unknown currency transaction")
+            if (
+                transaction.from_character_id != trade.buyer_id
+                or transaction.to_character_id != trade.seller_id
+                or transaction.amount_wen != trade.amount_wen
+                or transaction.transaction_type != "거래"
+                or transaction.occurred_at_shijin != trade.occurred_at_shijin
+                or transaction.event_id != trade.currency_event_id
+            ):
+                raise ValueError(f"trade {trade.trade_id} does not match its payment transaction")
+            payment_event = events_by_id.get(trade.currency_event_id)
+            item_event = events_by_id.get(trade.item_event_id)
+            if payment_event is None or payment_event.event_type != "화폐 이동" or not {
+                trade.trade_id, trade.buyer_id, trade.seller_id
+            }.issubset(set(payment_event.related_entities)):
+                raise ValueError(f"trade {trade.trade_id} has an invalid payment event")
+            if item_event is None or item_event.event_type != "물품 소유·보유 상태 변경" or not {
+                trade.trade_id, trade.item_id, trade.buyer_id, trade.seller_id
+            }.issubset(set(item_event.related_entities)):
+                raise ValueError(f"trade {trade.trade_id} has an invalid item transfer event")
 
         for transaction in self.currency_transactions:
             if transaction.from_character_id not in character_id_set or transaction.to_character_id not in character_id_set:
@@ -892,6 +957,7 @@ class SaveRecord(CanonicalModel):
 __all__ = [
     "CharacterRecord",
     "CurrencyTransactionRecord",
+    "TradeRecord",
     "EventRecord",
     "GameState",
     "ItemRecord",

@@ -1,0 +1,119 @@
+import pytest
+
+from app.domain.models import CharacterRecord, EventRecord, GameState, ItemRecord
+from app.services.trading import settle_item_trade
+
+
+def trade_state(*, buyer_balance=1000, holder="seller", item_location="market"):
+    buyer = CharacterRecord(
+        character_id="buyer", name="구매자", currency_wen=buyer_balance, location="market",
+    )
+    seller = CharacterRecord(
+        character_id="seller", name="판매자", currency_wen=100, location="market",
+    )
+    acquisition = EventRecord(
+        event_id="event-acquire",
+        occurred_at="서기 900년 1월 1일 자시",
+        related_entities=["seller", "item-trade"],
+        event_type="물품 취득",
+        result="취득",
+    )
+    item = ItemRecord(
+        item_id="item-trade",
+        category="잡화",
+        name="교역용 물품",
+        quantity=2,
+        weight="미확인",
+        owner_id="seller",
+        holder_id=holder,
+        current_location=item_location,
+        acquisition_event_id="event-acquire",
+    )
+    return GameState(
+        player=buyer,
+        npcs=[seller],
+        items=[item],
+        events=[acquisition],
+        world_tick_shijin=2,
+    )
+
+
+def settle(state, **overrides):
+    args = {
+        "trade_id": "trade-1",
+        "buyer_id": "buyer",
+        "seller_id": "seller",
+        "item_id": "item-trade",
+        "amount_wen": 500,
+        "trade_location_id": "market",
+        "buyer_agreed": True,
+        "seller_agreed": True,
+        "currency_transaction_id": "tx-trade",
+        "currency_event_id": "event-money",
+        "item_event_id": "event-item",
+        "occurred_at": "서기 900년 1월 1일 축시",
+        "current_shijin": 2,
+    }
+    args.update(overrides)
+    return settle_item_trade(state, **args)
+
+
+def test_trade_settlement_moves_full_stack_and_money_atomically():
+    state = trade_state()
+    updated = settle(state)
+    assert updated.player.currency_wen == 500
+    assert updated.npcs[0].currency_wen == 600
+    item = updated.items[0]
+    assert item.owner_id == "buyer"
+    assert item.holder_id == "buyer"
+    assert item.current_location == "market"
+    assert item.quantity == 2
+    assert updated.trades[0].quantity == 2
+    assert updated.trades[0].amount_wen == 500
+    assert updated.currency_transactions[0].transaction_type == "거래"
+    assert len(updated.events) == 3
+    assert state.player.currency_wen == 1000
+    assert state.items[0].owner_id == "seller"
+
+
+def test_trade_settlement_rejects_insufficient_funds_without_partial_transfer():
+    state = trade_state(buyer_balance=1)
+    with pytest.raises(ValueError, match="insufficient currency"):
+        settle(state)
+    assert state.player.currency_wen == 1
+    assert state.npcs[0].currency_wen == 100
+    assert state.items[0].owner_id == "seller"
+    assert state.trades == []
+
+
+def test_trade_requires_explicit_agreement_from_both_parties():
+    with pytest.raises(ValueError, match="both buyer and seller"):
+        settle(trade_state(), buyer_agreed=True, seller_agreed=False)
+
+
+def test_trade_requires_seller_to_own_and_hold_the_stack():
+    with pytest.raises(ValueError, match="own and currently hold"):
+        settle(trade_state(holder="carrier"))
+
+
+def test_trade_requires_buyer_seller_and_item_at_same_location():
+    with pytest.raises(ValueError, match="same trade location"):
+        settle(trade_state(item_location="other-market"))
+
+
+def test_trade_rejects_duplicate_trade_id_and_boolean_price():
+    updated = settle(trade_state())
+    with pytest.raises(ValueError, match="trade ID already exists"):
+        settle(updated, currency_transaction_id="tx-two", currency_event_id="money-two", item_event_id="item-two")
+    with pytest.raises(ValueError, match="positive integer"):
+        settle(trade_state(), amount_wen=True)
+
+
+def test_trade_rejects_stale_clock_and_unknown_item_without_state_change():
+    state = trade_state()
+    with pytest.raises(ValueError, match="current world clock"):
+        settle(state, current_shijin=1)
+    with pytest.raises(ValueError, match="unknown item"):
+        settle(state, item_id="missing")
+    assert state.player.currency_wen == 1000
+    assert state.trades == []
