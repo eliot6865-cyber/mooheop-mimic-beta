@@ -236,9 +236,9 @@ def claim_quest_currency_reward(
     total_amount_wen: int,
     payer_id: str,
     claim_id: str,
-    transaction_id: str | None = None,
-    event_id: str | None = None,
-    occurred_at: str = "",
+    transaction_id: str | None,
+    event_id: str | None,
+    occurred_at: str,
     current_shijin: int,
 ) -> GameState:
     """Atomically pay a completed participant's contribution share exactly once.
