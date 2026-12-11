@@ -27,6 +27,7 @@ from app.services.npc_autonomy import (
     record_opportunity_discovery,
     run_due_npc_schedules,
     plan_npc_goal_schedules,
+    generate_npc_opportunity_goals,
 )
 
 
@@ -1760,3 +1761,53 @@ def test_npc_travel_goal_completes_only_after_route_arrival():
     assert arrived.npc_travels[0].status == "도착"
     assert arrived.npc_goals[0].status == "완료"
     assert arrived.npc_goals[0].completed_at_shijin == 3
+
+
+def test_world_clock_autonomously_discovers_then_acquires_local_opportunity():
+    opportunity = OpportunityRecord(
+        opportunity_id="autonomous-opportunity",
+        location_id="place-a",
+        available_from_shijin=0,
+        expires_at_shijin=8,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity)
+    discovered = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert len(discovered.opportunities[0].discoveries) == 1
+    assert discovered.opportunities[0].discoveries[0].character_id == "npc-a"
+    discovery_goal = next(
+        goal for goal in discovered.npc_goals
+        if goal.action_type == "discover"
+    )
+    assert discovery_goal.status == "완료"
+    assert discovered.npc_schedules[0].status == "executed"
+
+    acquired = advance_world_time_on_canonical_calendar(
+        discovered, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert acquired.opportunities[0].acquisition.character_id == "npc-a"
+    assert acquired.opportunities[0].acquisition.acquired_at_shijin == 2
+    assert any(goal.action_type == "acquire" and goal.status == "완료" for goal in acquired.npc_goals)
+    assert any(event.cause == "기연 획득 보상" for event in acquired.events) is False
+
+
+def test_autonomous_opportunity_goal_generation_is_idempotent_and_location_bound():
+    opportunity = OpportunityRecord(
+        opportunity_id="autonomous-opportunity",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-b")
+    unchanged = generate_npc_opportunity_goals(state, current_shijin=0)
+    assert unchanged.npc_goals == []
+    assert unchanged.events == state.events
+
+    local = npc_state(opportunity=opportunity)
+    generated = generate_npc_opportunity_goals(local, current_shijin=0)
+    repeated = generate_npc_opportunity_goals(generated, current_shijin=0)
+    assert len(generated.npc_goals) == 1
+    assert repeated.npc_goals == generated.npc_goals
+    assert len(repeated.events) == len(generated.events)

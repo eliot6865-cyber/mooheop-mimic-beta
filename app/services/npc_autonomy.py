@@ -218,6 +218,94 @@ def _npc_goal_score(goal: NpcGoalRecord, current_shijin: int) -> int:
     return goal.priority * 2 + goal.urgency + deadline_pressure
 
 
+
+def generate_npc_opportunity_goals(state: GameState, *, current_shijin: int) -> GameState:
+    """Derive immediate discover/acquire goals from opportunities already in the world.
+
+    This planner does not invent opportunities, routes, rewards, or quest intent.
+    It only creates an objective when an NPC is physically present at an open
+    opportunity and the next legal step follows from recorded knowledge.
+    """
+    if (
+        isinstance(current_shijin, bool)
+        or not isinstance(current_shijin, int)
+        or current_shijin != state.world_tick_shijin
+    ):
+        raise ValueError("autonomous opportunity planning must use the current world clock")
+
+    characters = ([state.player] if state.player is not None else []) + list(state.npcs)
+    information_by_subject = {}
+    for info in state.information:
+        if info.visibility == "공개":
+            information_by_subject.setdefault(info.subject_id, set()).update(info.known_by)
+
+    existing_goal_ids = {goal.goal_id for goal in state.npc_goals}
+    existing_event_ids = {event.event_id for event in state.events}
+    new_goals = list(state.npc_goals)
+    new_events = []
+    for npc in sorted(state.npcs, key=lambda item: item.character_id):
+        if any(
+            travel.npc_id == npc.character_id and travel.status == "이동중"
+            for travel in state.npc_travels
+        ):
+            continue
+        for opportunity in sorted(state.opportunities, key=lambda item: item.opportunity_id):
+            if not _opportunity_is_open(state, npc, opportunity):
+                continue
+            discovered = any(
+                discovery.character_id == npc.character_id
+                for discovery in opportunity.discoveries
+            )
+            publicly_known = npc.character_id in information_by_subject.get(
+                opportunity.opportunity_id, set()
+            )
+            action_type = "acquire" if discovered or publicly_known else "discover"
+            goal_id = f"npc-auto:{npc.character_id}:{opportunity.opportunity_id}:{action_type}"
+            event_id = f"{goal_id}:source"
+            if goal_id in existing_goal_ids or event_id in existing_event_ids:
+                continue
+            goal = NpcGoalRecord(
+                goal_id=goal_id,
+                npc_id=npc.character_id,
+                goal_type="기연 획득" if action_type == "acquire" else "기연 탐색",
+                description=(
+                    f"{opportunity.opportunity_id} 기연을 획득한다"
+                    if action_type == "acquire"
+                    else f"{opportunity.opportunity_id} 기연의 존재를 조사한다"
+                ),
+                priority=50,
+                urgency=50,
+                created_at_shijin=current_shijin,
+                deadline_shijin=opportunity.expires_at_shijin,
+                action_type=action_type,
+                target_id=opportunity.opportunity_id,
+                precondition_key=opportunity.precondition_key,
+                source_event_id=event_id,
+                status="활성",
+            )
+            new_goals.append(goal)
+            new_events.append(
+                EventRecord(
+                    event_id=event_id,
+                    occurred_at=f"world-tick:{current_shijin}",
+                    location=opportunity.location_id,
+                    cause="현장 기연과 NPC의 위치·지식 상태에 따른 자율 목표 생성",
+                    related_entities=[npc.character_id, opportunity.opportunity_id, goal_id],
+                    event_type="NPC 자율 목표 생성",
+                    result=action_type,
+                )
+            )
+            existing_goal_ids.add(goal_id)
+            existing_event_ids.add(event_id)
+
+    if not new_events:
+        return state
+    return _replace_state(
+        state,
+        npc_goals=new_goals,
+        events=[*state.events, *new_events],
+    )
+
 def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameState:
     """Plan the highest-scoring active goal for each NPC without replacing pending actions."""
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
@@ -1129,6 +1217,7 @@ def advance_world_time(
     for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
         updated = advance_npc_travels(updated, 1)
         updated = deliver_due_npc_messages(updated, tick)
+        updated = generate_npc_opportunity_goals(updated, current_shijin=updated.world_tick_shijin)
         updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         timestamp = occurred_at_by_tick.get(tick)
         updated = advance_character_ages(updated, current_shijin=tick, occurred_at=timestamp)
@@ -1163,5 +1252,6 @@ __all__ = [
     "run_due_npc_schedules",
     "advance_world_time",
     "create_npc_goal",
+    "generate_npc_opportunity_goals",
     "plan_npc_goal_schedules",
 ]
