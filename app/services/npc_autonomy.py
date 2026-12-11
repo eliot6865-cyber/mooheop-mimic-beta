@@ -528,7 +528,7 @@ def execute_npc_schedule(
             raise ValueError("scheduled message does not exist")
         if message.sender_id != npc.character_id or message.sent_at_shijin != schedule.due_at_shijin:
             raise ValueError("scheduled message sender/time mismatch")
-        if message.sent:
+        if message.sent or current_shijin != schedule.due_at_shijin:
             return state
         updated_messages = [
             NpcMessageRecord(**{**item.model_dump(), "sent": True})
@@ -609,6 +609,47 @@ def run_due_npc_schedules(
     return updated
 
 
+def advance_world_time(
+    state: GameState,
+    *,
+    elapsed_shijin: int,
+    occurred_at_by_tick: dict[int, str],
+    world_preconditions_by_tick: dict[int, dict[str, bool]],
+) -> GameState:
+    """Advance the world clock and process NPC movement, messages, and schedules.
+
+    Each two-hour shijin is processed in order. The function is pure from the
+    caller's perspective: if any transition fails, no partially updated state
+    is returned. The caller supplies calendar timestamps and explicit world
+    preconditions; this module does not invent calendar conversions.
+    """
+    if isinstance(elapsed_shijin, bool) or not isinstance(elapsed_shijin, int) or elapsed_shijin < 0:
+        raise ValueError("elapsed_shijin must be a non-negative integer")
+    updated = state
+    for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
+        updated = _replace_state(updated, world_tick_shijin=tick)
+        updated = advance_npc_travels(updated, 1)
+        updated = deliver_due_npc_messages(updated, tick)
+        timestamp = occurred_at_by_tick.get(tick)
+        if timestamp is None:
+            timestamp = updated.world_state.get("last_known_datetime")
+        if not isinstance(timestamp, str) or not timestamp:
+            if any(
+                item.status == "pending" and item.due_at_shijin <= tick
+                for item in updated.npc_schedules
+            ):
+                raise ValueError(f"calendar timestamp is required for scheduled actions at shijin tick {tick}")
+            timestamp = f"shijin_tick:{tick}"
+        preconditions = world_preconditions_by_tick.get(tick, {})
+        updated = run_due_npc_schedules(
+            updated,
+            current_shijin=tick,
+            occurred_at=timestamp,
+            world_preconditions=preconditions,
+        )
+    return updated
+
+
 __all__ = [
     "advance_npc_travel_record",
     "advance_npc_travels",
@@ -618,4 +659,5 @@ __all__ = [
     "start_npc_travel",
     "execute_npc_schedule",
     "run_due_npc_schedules",
+    "advance_world_time",
 ]
