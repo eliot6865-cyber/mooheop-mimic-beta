@@ -186,3 +186,14 @@ def test_game_state_rejects_item_with_missing_transfer_event_reference():
     payload["events"] = payload["events"][:1]
     with pytest.raises(ValueError, match="unknown transfer event"):
         GameState.model_validate(payload)
+
+
+def test_item_transfer_rejects_unknown_transfer_kind():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    with pytest.raises(ValueError, match="unknown item transfer kind"):
+        record_item_transfer(
+            acquired, item_id=item.item_id, event=transfer_event(),
+            transfer_kind="분실" , new_owner_id="player-2",
+            new_holder_id="player-2", new_location="객잔",
+        )
