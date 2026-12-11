@@ -102,7 +102,7 @@ def test_successful_realm_breakthrough_advances_one_realm_and_adds_two_stats():
     assert result.advanced is True
 
 
-def test_realm_breakthrough_does_not_invent_a_success_probability():
+def test_realm_breakthrough_cannot_advance_beyond_final_realm():
     with pytest.raises(ValueError):
         resolve_realm_breakthrough(
             realm="생사경",
