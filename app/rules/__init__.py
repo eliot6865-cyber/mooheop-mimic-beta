@@ -1,5 +1,11 @@
 """Deterministic calculations directly specified by the canonical rulebook."""
 
+from app.rules.character import (
+    TalentGrade,
+    classify_talent_roll,
+    simultaneous_meditation_method_limit,
+)
+
 from app.rules.combat import (
     AttackResolution,
     CultivationPosition,
@@ -43,6 +49,9 @@ from app.rules.calculations import (
 )
 
 __all__ = [
+    "TalentGrade",
+    "classify_talent_roll",
+    "simultaneous_meditation_method_limit",
     "AttackResolution",
     "CultivationPosition",
     "CultivationRealm",
