@@ -675,8 +675,15 @@ def execute_npc_schedule(
             raise ValueError("acquisition schedule requires an acquisition ID")
         effective_preconditions = dict(world_preconditions)
         effective_preconditions[opportunity.precondition_key] = True
+        acquisition_input = GameState.model_validate({
+            **state.model_dump(),
+            "npc_schedules": [
+                item.model_dump() for item in state.npc_schedules
+                if item.schedule_id != schedule.schedule_id
+            ],
+        })
         updated_state = record_opportunity_acquisition(
-            state,
+            acquisition_input,
             opportunity_id=opportunity.opportunity_id,
             character_id=npc.character_id,
             location_id=opportunity.location_id,
