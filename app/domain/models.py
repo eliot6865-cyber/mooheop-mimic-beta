@@ -467,6 +467,12 @@ class GameState(CanonicalModel):
 
         if len(participation_keys) != len(set(participation_keys)):
             raise ValueError("duplicate quest participation for character")
+        for participation in self.quest_participations:
+            if participation.accepted_at_shijin > self.world_tick_shijin:
+                raise ValueError("quest participation is ahead of the world clock")
+        for quest in self.quests:
+            if quest.reservation_started_at_shijin is not None and quest.reservation_started_at_shijin > self.world_tick_shijin:
+                raise ValueError("quest reservation is ahead of the world clock")
         quests_by_id = {quest.quest_id: quest for quest in self.quests}
         character_id_set = set(character_ids)
         for participation in self.quest_participations:
