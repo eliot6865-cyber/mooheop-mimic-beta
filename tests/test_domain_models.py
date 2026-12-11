@@ -201,3 +201,13 @@ def test_game_state_rejects_duplicate_technique_ids_across_martial_arts() -> Non
     )
     with pytest.raises(ValidationError, match="duplicate technique_id"):
         GameState(player=character)
+
+
+
+def test_canonical_integer_fields_reject_boolean_values() -> None:
+    with pytest.raises(ValidationError):
+        CharacterRecord(character_id="char-bool", name="甲", core_stats={"STR": True})
+    with pytest.raises(ValidationError):
+        CharacterRecord(character_id="char-bool-hp", name="乙", hp=True)
+    with pytest.raises(ValidationError):
+        ItemRecord(item_id="item-bool", category="x", name="검", quantity=True, weight=1)
