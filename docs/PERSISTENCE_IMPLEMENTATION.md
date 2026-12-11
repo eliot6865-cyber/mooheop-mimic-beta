@@ -42,3 +42,10 @@
 - `GameSession.save_snapshot`은 세션 lock 안에서 현재 GameState의 깊은 검증 스냅샷과 저장 요청의 상태가 정확히 일치하는지 확인한 뒤 SQLite append-only 저장소에 기록한다.
 - 다른 시점의 상태를 현재 세션의 저장본으로 저장하는 것을 차단한다. 저장 메타데이터와 외부 검증 결과는 호출자가 제공하며, 세션/저장소가 외부 검증을 가장하거나 검증 상태를 승격하지 않는다.
 - 2026-12-12 CI: 384 passed, 0 failed, warning 1.
+
+
+## 최신 세션 저장 검증
+
+- `GameSession.save_snapshot`은 현재 세션의 잠금된 스냅샷과 저장 요청 상태가 완전히 동일한지 검증한 뒤 `SQLiteSaveStore.save`를 호출한다.
+- 저장 메타데이터/외부 검증 결과는 호출자가 제공하며, 세션 계층은 외부 검증기를 대신 실행하지 않는다.
+- 최신 전체 CI: 387 passed, 0 failed, warning 1.
