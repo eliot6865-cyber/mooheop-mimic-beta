@@ -189,4 +189,6 @@ __all__ = [
     "ScheduleExecutionRecord",
     "TravelRouteRecord",
     "TravelSegmentRecord",
+    "calculate_travel_progress",
+    "schedule_precondition_is_met",
 ]
