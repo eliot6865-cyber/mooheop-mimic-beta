@@ -5,6 +5,7 @@ missing state transitions, or connect persistence/authentication services.
 Unknown canonical payload shapes remain opaque until separately specified.
 """
 
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
@@ -43,6 +44,20 @@ class ItemRecord(CanonicalModel):
     source: Any = None
     acquisition_event_id: str | None = None
     information_confidence: str | None = None
+
+    @field_validator("weight", mode="before")
+    @classmethod
+    def validate_weight(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("weight cannot be boolean")
+        if isinstance(value, (int, float, Decimal)):
+            try:
+                numeric_weight = Decimal(str(value))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise ValueError("numeric weight must be finite and non-negative") from exc
+            if not numeric_weight.is_finite() or numeric_weight < 0:
+                raise ValueError("numeric weight must be finite and non-negative")
+        return value
 
 
 class TechniqueRecord(CanonicalModel):
