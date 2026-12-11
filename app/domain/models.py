@@ -317,8 +317,12 @@ class CombatActionRecord(CanonicalModel):
                 raise ValueError("attempted evasion requires selection, a roll, a result, and one AP")
         if not self.hit and (self.critical or self.damage != 0 or self.evasion_attempted):
             raise ValueError("a missed attack cannot crit, deal damage, or trigger evasion")
-        if self.evasion_succeeded is True and (self.critical or self.damage != 0):
-            raise ValueError("successful evasion must prevent critical damage")
+        if self.evasion_succeeded is True and (self.critical or self.damage != 0 or self.critical_roll is not None):
+            raise ValueError("successful evasion must prevent critical damage and skip critical roll")
+        if not self.hit and self.critical_roll is not None:
+            raise ValueError("missed attacks must not record a critical roll")
+        if self.hit and self.evasion_succeeded is not True and self.critical_roll is None:
+            raise ValueError("a non-evaded hit requires a critical roll")
         return self
 
 

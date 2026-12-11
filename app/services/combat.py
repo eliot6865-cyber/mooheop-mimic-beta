@@ -1,6 +1,5 @@
 """Validated 1v1 combat encounter and attack-action state machine."""
 
-from decimal import Decimal
 from app.domain.models import (
     CombatActionRecord,
     CombatEncounterRecord,
@@ -18,6 +17,15 @@ from app.rules.combat import (
     spend_action_resources,
     validate_technique_ap_cost,
 )
+
+
+def _location_id(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        location_id = value.get("location_id")
+        return location_id if isinstance(location_id, str) else None
+    return None
 
 
 def _characters(state: GameState):
@@ -47,7 +55,7 @@ def start_combat_encounter(
     occurred_at: str,
     current_shijin: int,
 ) -> GameState:
-    if current_shijin != state.world_tick_shijin:
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
         raise ValueError("combat start time must match the current world clock")
     if any(item.encounter_id == encounter_id for item in state.combat_encounters):
         raise ValueError("combat encounter ID already exists")
@@ -144,7 +152,7 @@ def resolve_attack_action(
     occurred_at: str,
     current_shijin: int,
 ) -> GameState:
-    if current_shijin != state.world_tick_shijin:
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
         raise ValueError("combat action time must match the current world clock")
     if any(action.action_id == action_id for action in state.combat_actions):
         raise ValueError("combat action ID already exists")
