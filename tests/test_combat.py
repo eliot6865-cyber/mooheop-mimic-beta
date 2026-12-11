@@ -16,6 +16,7 @@ from app.rules.combat import (
     resolve_damage_after_defense,
     spend_action_points,
     spend_action_resources,
+    spend_counter_resources,
     validate_technique_ap_cost,
 )
 
@@ -197,3 +198,47 @@ def test_action_resource_spend_rejects_missing_or_insufficient_costs():
         spend_action_resources(2, 5, 1, 10)
     with pytest.raises(ValueError):
         spend_action_resources(2, 30, True, 10)
+
+
+
+def test_special_counter_requires_successful_block_and_spends_one_ap():
+    assert spend_counter_resources(
+        block_or_parry_succeeded=True,
+        current_ap=2,
+        current_mp=20,
+        counter_mp_cost=5,
+        counter_chain_depth=0,
+    ) == (1, 15, 1)
+
+
+def test_counter_counter_is_allowed_once_then_chain_stops():
+    assert spend_counter_resources(
+        block_or_parry_succeeded=True,
+        current_ap=1,
+        current_mp=10,
+        counter_mp_cost=3,
+        counter_chain_depth=1,
+    ) == (0, 7, 2)
+    with pytest.raises(ValueError, match="limit"):
+        spend_counter_resources(
+            block_or_parry_succeeded=True,
+            current_ap=1,
+            current_mp=10,
+            counter_mp_cost=3,
+            counter_chain_depth=2,
+        )
+
+
+def test_counter_rejects_failed_defense_missing_mp_cost_and_insufficient_ap():
+    base = {
+        "current_ap": 1,
+        "current_mp": 10,
+        "counter_mp_cost": 3,
+        "counter_chain_depth": 0,
+    }
+    with pytest.raises(ValueError, match="successful block or parry"):
+        spend_counter_resources(block_or_parry_succeeded=False, **base)
+    with pytest.raises(ValueError, match="not specified"):
+        spend_counter_resources(block_or_parry_succeeded=True, **{**base, "counter_mp_cost": None})
+    with pytest.raises(ValueError, match="insufficient AP"):
+        spend_counter_resources(block_or_parry_succeeded=True, **{**base, "current_ap": 0})
