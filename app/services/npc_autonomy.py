@@ -6,6 +6,7 @@ by the caller. These services do not generate IDs or invent travel speeds.
 from decimal import Decimal
 
 from app.domain.models import EventRecord, GameState, ItemRecord
+from app.services.life import advance_character_ages
 from app.services.quests import accept_quest as accept_npc_quest
 from app.services.trading import settle_item_trade
 from app.domain.npc_models import (
@@ -1130,6 +1131,7 @@ def advance_world_time(
         updated = deliver_due_npc_messages(updated, tick)
         updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         timestamp = occurred_at_by_tick.get(tick)
+        updated = advance_character_ages(updated, current_shijin=tick, occurred_at=timestamp)
         preconditions = world_preconditions_by_tick.get(tick, {})
         needs_timestamp = any(
             item.status == "pending"

@@ -1,11 +1,9 @@
 """Canonical Gregorian display clock for the game's 12 two-hour shijin."""
 
-from datetime import datetime, timedelta
-
+from app.domain.calendar import START_DATETIME, calendar_datetime_for_tick
 from app.domain.models import GameState
 from app.services.npc_autonomy import advance_world_time
 
-START_DATETIME = datetime(900, 1, 1, 23, 0)
 SHIJIN_NAMES = (
     "자시", "축시", "인시", "묘시", "진시", "사시",
     "오시", "미시", "신시", "유시", "술시", "해시",
@@ -16,11 +14,6 @@ def _require_tick(tick: int) -> int:
     if isinstance(tick, bool) or not isinstance(tick, int) or tick < 0:
         raise ValueError("world tick must be a non-negative integer")
     return tick
-
-
-def calendar_datetime_for_tick(tick: int) -> datetime:
-    """Map world tick 0 (900-01-01 23:00, 子時) forward in two-hour steps."""
-    return START_DATETIME + timedelta(hours=2 * _require_tick(tick))
 
 
 def shijin_for_hour(hour: int) -> str:

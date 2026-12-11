@@ -166,7 +166,21 @@ def record_childbirth(
         "member_ids": [*family.member_ids, child_id],
         "parent_child": [*family.parent_child, relation.model_dump()],
     })
-    return _replace_family(state, changed, event)
+    updated = _replace_family(state, changed, event)
+    child = updated.player if updated.player and updated.player.character_id == child_id else next(
+        npc for npc in updated.npcs if npc.character_id == child_id
+    )
+    newborn = child.model_copy(update={"age": 0, "birth_tick": current_shijin})
+    player = newborn if updated.player and updated.player.character_id == child_id else updated.player
+    npcs = [
+        newborn if npc.character_id == child_id else npc
+        for npc in updated.npcs
+    ]
+    return GameState.model_validate({
+        **updated.model_dump(),
+        "player": player.model_dump() if player is not None else None,
+        "npcs": [npc.model_dump() for npc in npcs],
+    })
 
 
 def end_marriage(

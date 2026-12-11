@@ -171,6 +171,7 @@ class CharacterRecord(CanonicalModel):
     character_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     age: StrictInt | None = Field(default=None, ge=0)
+    birth_tick: StrictInt | None = Field(default=None, ge=0)
     gender: str | None = None
     origin: Any = None
     occupation: Any = None

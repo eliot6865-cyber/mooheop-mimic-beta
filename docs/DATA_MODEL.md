@@ -84,3 +84,6 @@
 
 
 - `InformationTransmissionPlanRecord`: NPC 정보 전달 계획과 원본/결과 정보, 전달 사건 예약, 대기/전달 상태를 기록한다.
+
+
+- `CharacterRecord.birth_tick`: 실제 출생 시각이 확인된 인물의 세계 시계 기준 출생 tick. 출생일 미상 인물은 null로 두고 기존 나이를 임의 보정하지 않는다.

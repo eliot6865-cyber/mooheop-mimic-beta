@@ -114,3 +114,22 @@ def test_family_rejects_second_succession_from_old_head():
             successor_id="b", event=_event("e4", "가주 승계", "a", "b"),
             current_shijin=10,
         )
+
+
+def test_childbirth_sets_newborn_age_and_birth_tick():
+    state = create_family(
+        _state(), family_id="f1", name="가문", founder_id="a",
+        event=_event("e-family-birth", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f1", marriage_id="m1", partner_ids=["a", "b"],
+        event=_event("e-family-marriage", "혼인", "a", "b"), current_shijin=10,
+    )
+    updated = record_childbirth(
+        state, family_id="f1", relation_id="r-newborn", parent_ids=["a", "b"],
+        child_id="c", event=_event("e-newborn", "출생", "a", "b", "c"),
+        current_shijin=10,
+    )
+    child = next(npc for npc in updated.npcs if npc.character_id == "c")
+    assert child.age == 0
+    assert child.birth_tick == 10
