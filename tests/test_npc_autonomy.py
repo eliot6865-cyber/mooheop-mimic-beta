@@ -1678,3 +1678,85 @@ def test_npc_goal_waits_when_its_scheduled_precondition_is_not_met():
     assert updated.npc_schedules[0].status == "pending"
     assert updated.npc_goals[0].status == "계획됨"
     assert updated.opportunities[0].acquisition is None
+
+
+def test_npc_goal_acquires_opportunity_and_receives_its_reward_item():
+    reward = RewardDefinitionRecord(
+        reward_definition_id="goal-reward",
+        category="영약",
+        name="청령단",
+        quantity=1,
+        weight="미확인",
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="goal-acquire-opportunity",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+        discoveries=[
+            OpportunityDiscoveryRecord(
+                discovery_id="goal-acquire-discovery",
+                character_id="npc-a",
+                discovered_at_shijin=0,
+                event_id="source-event",
+                source="현장",
+            )
+        ],
+    )
+    state = npc_state(opportunity=opportunity)
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [reward.model_dump()],
+        "opportunities": [opportunity.model_copy(update={"reward_definition_ids": ["goal-reward"]}).model_dump()],
+    })
+    goal = NpcGoalRecord(
+        goal_id="goal-acquire",
+        npc_id="npc-a",
+        goal_type="기연 획득",
+        description="발견한 기연을 선점한다",
+        priority=90,
+        urgency=70,
+        created_at_shijin=0,
+        action_type="acquire",
+        target_id="goal-acquire-opportunity",
+        precondition_key="opportunity_open",
+        source_event_id="source-event",
+    )
+    state = GameState.model_validate({**state.model_dump(), "npc_goals": [goal.model_dump()]})
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.opportunities[0].acquisition.character_id == "npc-a"
+    assert updated.items[0].name == "청령단"
+    assert updated.items[0].owner_id == "npc-a"
+    assert updated.npc_goals[0].status == "완료"
+    assert updated.npc_schedules[0].status == "executed"
+
+
+def test_npc_travel_goal_completes_only_after_route_arrival():
+    state = npc_state()
+    goal = NpcGoalRecord(
+        goal_id="goal-travel",
+        npc_id="npc-a",
+        goal_type="이동",
+        description="목적지로 이동한다",
+        priority=70,
+        urgency=30,
+        created_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        source_event_id="source-event",
+    )
+    state = GameState.model_validate({**state.model_dump(), "npc_goals": [goal.model_dump()]})
+    departed = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert departed.npc_travels[0].status == "이동중"
+    assert departed.npc_goals[0].status == "계획됨"
+    arrived = advance_world_time_on_canonical_calendar(
+        departed, elapsed_shijin=2, world_preconditions_by_tick={},
+    )
+    assert arrived.npc_travels[0].status == "도착"
+    assert arrived.npc_goals[0].status == "완료"
+    assert arrived.npc_goals[0].completed_at_shijin == 3
