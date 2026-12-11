@@ -317,6 +317,36 @@ def spend_action_resources(
 
 
 
+
+def spend_counter_resources(
+    *,
+    block_or_parry_succeeded: bool,
+    current_ap: int,
+    current_mp: int,
+    counter_mp_cost: int | None,
+    counter_chain_depth: int,
+) -> tuple[int, int, int]:
+    """Spend a special counter's AP/MP after a successful block or parry.
+
+    A chain permits the initial counter and one counter-counter only.
+    """
+    if block_or_parry_succeeded is not True:
+        raise ValueError("a successful block or parry is required before countering")
+    if isinstance(counter_chain_depth, bool) or not isinstance(counter_chain_depth, int) or not 0 <= counter_chain_depth <= 2:
+        raise ValueError("counter chain depth must be 0, 1, or 2")
+    if counter_chain_depth >= 2:
+        raise ValueError("the counter-counter limit has already been reached")
+    if counter_mp_cost is None:
+        raise ValueError("counter MP cost is not specified")
+    next_ap, next_mp = spend_action_resources(
+        current_ap=current_ap,
+        current_mp=current_mp,
+        ap_cost=1,
+        mp_cost=counter_mp_cost,
+    )
+    return next_ap, next_mp, counter_chain_depth + 1
+
+
 @dataclass(frozen=True)
 class AttackResolution:
     hit: bool
