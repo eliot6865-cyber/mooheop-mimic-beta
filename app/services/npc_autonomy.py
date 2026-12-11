@@ -12,6 +12,7 @@ from app.domain.npc_models import (
     NpcTravelRecord,
     OpportunityAcquisitionRecord,
     OpportunityDiscoveryRecord,
+    OpportunityRecord,
     TravelRouteRecord,
     calculate_travel_progress,
     schedule_precondition_is_met,
