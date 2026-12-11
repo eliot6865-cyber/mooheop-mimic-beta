@@ -8,6 +8,7 @@ from app.domain.models import (
     ItemRecord,
     MartialArtRecord,
     TechniqueRecord,
+    WeaponAffinityRecord,
     RelationshipRecord,
     SaveRecord,
 )
@@ -122,3 +123,18 @@ def test_technique_mastery_is_bounded_to_one_through_ten_stars():
         TechniqueRecord(
             technique_id="tech-3", name="초식", kind="공격", mastery_stars=11
         )
+
+
+def test_character_stores_weapon_affinity_by_weapon_type_and_grade():
+    character = CharacterRecord(
+        character_id="char-affinity",
+        name="무기 적성 보유자",
+        weapon_affinity=WeaponAffinityRecord(weapon_type="검", grade="천부"),
+    )
+    assert character.weapon_affinity.weapon_type == "검"
+    assert character.weapon_affinity.grade == "천부"
+
+
+def test_weapon_affinity_rejects_unknown_grade():
+    with pytest.raises(ValidationError):
+        WeaponAffinityRecord(weapon_type="검", grade="절세")
