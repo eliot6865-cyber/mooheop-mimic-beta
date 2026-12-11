@@ -78,6 +78,13 @@ class MartialArtRecord(CanonicalModel):
     information_confidence: Any = None
 
 
+class WeaponAffinityRecord(CanonicalModel):
+    """A character weapon aptitude grade for one weapon category."""
+
+    weapon_type: str = Field(min_length=1)
+    grade: Literal["부적합", "미숙", "보통", "적합", "천부"]
+
+
 class CharacterRecord(CanonicalModel):
     """Character/NPC fields listed in DATA_SCHEMA_AND_SAVE.md."""
 
@@ -91,7 +98,7 @@ class CharacterRecord(CanonicalModel):
     talent: Any = None
     constitution: Any = None
     yin_yang: Any = None
-    weapon_affinity: Any = None
+    weapon_affinity: WeaponAffinityRecord | None = None
     realm: Any = None
     realm_stage: Any = None
     hp: int | None = None
@@ -225,6 +232,7 @@ __all__ = [
     "ItemRecord",
     "MartialArtRecord",
     "TechniqueRecord",
+    "WeaponAffinityRecord",
     "QuestRecord",
     "RelationshipRecord",
     "SaveRecord",
