@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from pydantic import ValidationError
 
@@ -537,3 +539,17 @@ def test_event_rejects_grade_outside_approved_scale():
             occurred_at="시각",
             event_type="기록",
         )
+
+
+
+def test_item_numeric_weight_remains_decimal_after_json_round_trip():
+    item = ItemRecord(
+        item_id="item-decimal-weight",
+        category="잡화",
+        name="정밀 무게 물품",
+        quantity=1,
+        weight=Decimal("1.25"),
+    )
+    restored = ItemRecord.model_validate_json(item.model_dump_json())
+    assert isinstance(restored.weight, Decimal)
+    assert restored.weight == Decimal("1.25")
