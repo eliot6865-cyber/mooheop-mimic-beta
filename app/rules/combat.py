@@ -410,3 +410,106 @@ def resolve_attack(
         attack_damage, base_damage, target_defense
     )
     return AttackResolution(hit, critical, chance, attack_damage, final_damage)
+
+
+@dataclass(frozen=True)
+class EvasionAttackResolution:
+    attack: AttackResolution
+    evasion_attempted: bool
+    evasion_succeeded: bool | None
+    defender_ap_remaining: int
+
+
+def resolve_attack_with_evasion(
+    *,
+    hit_roll: int,
+    critical_roll: int | None,
+    hit_threshold: int,
+    attacker_agi: int,
+    attacker_sense: int,
+    base_damage: int,
+    martial_realm_stars: int,
+    martial_realm_mastered: bool,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    technique_mastery_stars: int,
+    technique_mastered: bool,
+    target_defense: int | Decimal,
+    defender_agi: int,
+    defender_sense: int,
+    movement_mastery_stars: int,
+    movement_mastered: bool,
+    defender_current_ap: int,
+    evasion_selected: bool,
+    evasion_roll: int | None,
+    weapon_affinity: WeaponAffinityGrade | str | None = None,
+) -> EvasionAttackResolution:
+    """Resolve hit first, then an independently rolled AP-costing evasion.
+
+    A missed attack does not trigger an evasion attempt or spend defender AP.
+    A successful evasion prevents damage and therefore needs no critical roll.
+    """
+    if not isinstance(evasion_selected, bool):
+        raise ValueError("evasion_selected must be boolean")
+    if isinstance(defender_current_ap, bool) or not isinstance(defender_current_ap, int) or defender_current_ap < 0:
+        raise ValueError("defender_current_ap must be a non-negative integer")
+    validate_d100_roll(hit_roll)
+    effective_hit_threshold = (
+        calculate_weapon_affinity_hit_threshold(hit_threshold, weapon_affinity)
+        if weapon_affinity is not None else hit_threshold
+    )
+    if not is_hit(hit_roll, effective_hit_threshold):
+        missed = AttackResolution(
+            False,
+            False,
+            calculate_critical_chance_percent(attacker_agi, attacker_sense),
+            0,
+            Decimal("0"),
+        )
+        if evasion_roll is not None:
+            raise ValueError("evasion roll must not be supplied when the attack misses")
+        return EvasionAttackResolution(missed, False, None, defender_current_ap)
+
+    if evasion_selected:
+        if evasion_roll is None:
+            raise ValueError("independent evasion D100 result is required")
+        remaining_ap = spend_action_points(defender_current_ap, 1)
+        evasion_threshold = calculate_combat_evasion_threshold(
+            defender_agi,
+            defender_sense,
+            movement_mastery_stars,
+            movement_mastered,
+        )
+        evaded = resolve_evasion(evasion_roll, evasion_threshold)
+        if evaded:
+            avoided = AttackResolution(
+                True,
+                False,
+                calculate_critical_chance_percent(attacker_agi, attacker_sense),
+                0,
+                Decimal("0"),
+            )
+            return EvasionAttackResolution(avoided, True, True, remaining_ap)
+    else:
+        if evasion_roll is not None:
+            raise ValueError("evasion roll supplied without selecting evasion")
+        remaining_ap = defender_current_ap
+        evaded = None
+
+    attack = resolve_attack(
+        hit_roll=hit_roll,
+        critical_roll=critical_roll,
+        hit_threshold=hit_threshold,
+        attacker_agi=attacker_agi,
+        attacker_sense=attacker_sense,
+        base_damage=base_damage,
+        martial_realm_stars=martial_realm_stars,
+        martial_realm_mastered=martial_realm_mastered,
+        overall_mastery_stars=overall_mastery_stars,
+        overall_mastered=overall_mastered,
+        technique_mastery_stars=technique_mastery_stars,
+        technique_mastered=technique_mastered,
+        target_defense=target_defense,
+        weapon_affinity=weapon_affinity,
+    )
+    return EvasionAttackResolution(attack, evasion_selected, evaded, remaining_ap)
