@@ -54,7 +54,7 @@ class TechniqueRecord(CanonicalModel):
     ap_cost: StrictInt | None = Field(default=None, ge=0)
     mp_cost: StrictInt | None = Field(default=None, ge=0)
     base_damage: StrictInt | None = Field(default=None, ge=0)
-    hit_modifier: int | None = None
+    hit_modifier: StrictInt | None = None
     mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
     mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
     mastered: bool = False
@@ -514,7 +514,7 @@ class SaveRecord(CanonicalModel):
     """Save metadata and the unified state snapshot described by the save schema."""
 
     save_id: str = Field(min_length=1)
-    save_version: int
+    save_version: StrictInt
     created_at: str
     in_game_datetime: str
     parent_save_id: str | None = None
