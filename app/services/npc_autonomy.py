@@ -154,10 +154,17 @@ def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState
     if current_shijin != state.world_tick_shijin:
         raise ValueError("message delivery must use the current world tick")
     info_by_id = {info.information_id: info for info in state.information}
+    character_by_id = {character.character_id: character for character in ([state.player] if state.player else []) + state.npcs}
+    routes_by_id = {route.route_id: route for route in state.travel_routes}
     updated_information = list(state.information)
     updated_messages = []
     for message in state.npc_messages:
         if not message.sent or message.delivered_at_shijin is not None or message.arrival_at_shijin > current_shijin:
+            updated_messages.append(message)
+            continue
+        route = routes_by_id[message.route_id]
+        recipient = character_by_id[message.recipient_id]
+        if _location_id(recipient.location) != route.destination_location_id:
             updated_messages.append(message)
             continue
         for information_id in message.information_ids:
@@ -178,7 +185,7 @@ def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState
             NpcMessageRecord(
                 **{
                     **message.model_dump(),
-                    "delivered_at_shijin": message.arrival_at_shijin,
+                    "delivered_at_shijin": current_shijin,
                 }
             )
         )
@@ -543,6 +550,18 @@ def execute_npc_schedule(
             raise ValueError("scheduled message does not exist")
         if message.sender_id != npc.character_id or message.sent_at_shijin != schedule.due_at_shijin:
             raise ValueError("scheduled message sender/time mismatch")
+        route = next((item for item in state.travel_routes if item.route_id == message.route_id), None)
+        recipient = next(
+            (item for item in ([state.player] if state.player else []) + state.npcs
+             if item.character_id == message.recipient_id),
+            None,
+        )
+        if route is None or recipient is None:
+            raise ValueError("scheduled message route or recipient is missing")
+        if _location_id(npc.location) != route.origin_location_id:
+            return state
+        if _location_id(recipient.location) != route.destination_location_id:
+            return state
         if message.sent or current_shijin != schedule.due_at_shijin:
             return state
         updated_messages = [
