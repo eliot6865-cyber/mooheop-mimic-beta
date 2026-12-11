@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models import CharacterRecord
-from app.services.character_progression import apply_core_stat_xp
+from app.domain.models import CharacterRecord, MartialArtRecord, TechniqueRecord
+from app.services.character_progression import (\n    apply_core_stat_xp,\n    apply_martial_art_mastery_xp,\n)
 
 
 def character(*, strength=99, strength_xp=75):
@@ -74,4 +74,80 @@ def test_core_stat_xp_rejects_invalid_saved_xp_remainder():
                 "SENSE": 50,
             },
             xp={"STR": 100},
+        )
+
+
+
+def martial_character():
+    return CharacterRecord(
+        character_id="player-martial",
+        name="무공 수련자",
+        martial_arts=[
+            MartialArtRecord(
+                martial_art_id="art-1",
+                name="검법",
+                overall_mastery_stars=3,
+                overall_mastery_xp=75,
+                overall_mastered=False,
+                techniques=[
+                    TechniqueRecord(
+                        technique_id="tech-1",
+                        name="기본 초식",
+                        kind="공격",
+                        mastery_stars=1,
+                        mastery_xp=80,
+                        mastered=False,
+                    )
+                ],
+            )
+        ],
+    )
+
+
+def test_overall_martial_mastery_xp_advances_stars_and_carries_remainder():
+    original = martial_character()
+    updated = apply_martial_art_mastery_xp(
+        original,
+        martial_art_id="art-1",
+        gained_xp=50,
+    )
+    art = updated.martial_arts[0]
+    assert art.overall_mastery_stars == 4
+    assert art.overall_mastery_xp == 25
+    assert art.overall_mastered is False
+    assert original.martial_arts[0].overall_mastery_stars == 3
+
+
+def test_technique_mastery_xp_is_independent_from_overall_mastery():
+    updated = apply_martial_art_mastery_xp(
+        martial_character(),
+        martial_art_id="art-1",
+        technique_id="tech-1",
+        gained_xp=25,
+    )
+    art = updated.martial_arts[0]
+    assert art.overall_mastery_stars == 3
+    assert art.techniques[0].mastery_stars == 2
+    assert art.techniques[0].mastery_xp == 5
+    assert art.techniques[0].mastered is False
+
+
+def test_ten_star_mastery_blocks_undefined_deepening_track():
+    character = CharacterRecord(
+        character_id="player-cap",
+        name="십성 수련자",
+        martial_arts=[
+            MartialArtRecord(
+                martial_art_id="art-cap",
+                name="완성된 무공",
+                overall_mastery_stars=10,
+                overall_mastery_xp=90,
+            )
+        ],
+    )
+    with pytest.raises(ValueError, match="deepening data is not defined"):
+        apply_martial_art_mastery_xp(
+            character,
+            martial_art_id="art-cap",
+            gained_xp=20,
         )
