@@ -1180,3 +1180,30 @@ def test_game_state_rejects_stopped_travel_after_route_completion():
             npc_travels=[stopped_after_arrival],
             world_tick_shijin=2,
         )
+
+
+
+def test_world_time_failure_does_not_mutate_the_original_state():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-atomic-time",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="ready",
+        execution_id="execution-atomic-time",
+        event_id="event-atomic-time",
+        result_id="travel-atomic-time",
+    )
+    original = npc_state(schedule=schedule)
+    with pytest.raises(ValueError, match="calendar timestamp is required"):
+        advance_world_time(
+            original,
+            elapsed_shijin=1,
+            occurred_at_by_tick={},
+            world_preconditions_by_tick={1: {"ready": True}},
+        )
+    assert original.world_tick_shijin == 0
+    assert original.npc_schedules[0].status == "pending"
+    assert original.npc_travels == []
+    assert len(original.events) == 1
