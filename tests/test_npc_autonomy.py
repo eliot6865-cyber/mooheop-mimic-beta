@@ -843,3 +843,36 @@ def test_pending_travel_schedule_cannot_reuse_existing_travel_result_id():
         GameState.model_validate(
             {**state.model_dump(), "npc_schedules": [schedule]}
         )
+
+
+
+def test_public_information_can_enable_acquisition_without_direct_discovery():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-public",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="info-public-opportunity",
+        subject_id="opportunity-public",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="기연의 위치에 관한 공개 정보",
+        known_by=["npc-a"],
+    )
+    state = npc_state(opportunity=opportunity, info=public_info, npc_location="place-b", player_location="place-c")
+    acquired = record_opportunity_acquisition(
+        state,
+        opportunity_id="opportunity-public",
+        character_id="npc-a",
+        location_id="place-b",
+        current_shijin=0,
+        preconditions={"opportunity_open": True},
+        acquisition_id="acquisition-public",
+        event_id="event-acquisition-public",
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+    assert acquired.opportunities[0].discoveries == []
+    assert acquired.opportunities[0].acquisition.character_id == "npc-a"
