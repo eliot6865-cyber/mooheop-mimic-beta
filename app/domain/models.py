@@ -363,6 +363,11 @@ class GameState(CanonicalModel):
             route = routes_by_id.get(message.route_id)
             if route is None:
                 raise ValueError(f"message {message.message_id} references an unknown route")
+            if (
+                message.origin_location_id != route.origin_location_id
+                or message.destination_location_id != route.destination_location_id
+            ):
+                raise ValueError(f"message {message.message_id} route endpoint snapshot does not match its route")
             if message.arrival_at_shijin != message.sent_at_shijin + route.total_travel_time_shijin:
                 raise ValueError(f"message {message.message_id} arrival time does not match route duration")
             for information_id in message.information_ids:
