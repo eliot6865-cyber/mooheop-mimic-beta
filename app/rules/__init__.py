@@ -2,8 +2,10 @@
 
 from app.rules.character import (
     TalentGrade,
+    RealmBreakthroughResult,
     classify_talent_roll,
     simultaneous_meditation_method_limit,
+    resolve_realm_breakthrough,
 )
 
 from app.rules.combat import (
@@ -50,8 +52,10 @@ from app.rules.calculations import (
 
 __all__ = [
     "TalentGrade",
+    "RealmBreakthroughResult",
     "classify_talent_roll",
     "simultaneous_meditation_method_limit",
+    "resolve_realm_breakthrough",
     "AttackResolution",
     "CultivationPosition",
     "CultivationRealm",
