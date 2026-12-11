@@ -52,7 +52,12 @@ def test_event_and_relationship_preserve_canonical_links() -> None:
         affection=75,
         cause_event_id=event.event_id,
     )
-    state = GameState(events=[event], relationships=[relation])
+    state = GameState(
+        player=CharacterRecord(character_id="char-a", name="甲"),
+        npcs=[CharacterRecord(character_id="char-b", name="乙")],
+        events=[event],
+        relationships=[relation],
+    )
     assert state.relationships[0].cause_event_id == state.events[0].event_id
 
 
@@ -305,7 +310,20 @@ def test_relationship_cause_event_must_exist_in_same_game_state():
         cause_event_id="missing-event",
     )
     with pytest.raises(ValidationError, match="unknown cause event"):
-        GameState(relationships=[relation])
+        GameState(
+            player=CharacterRecord(character_id="char-a", name="甲"),
+            npcs=[CharacterRecord(character_id="char-b", name="乙")],
+            relationships=[relation],
+        )
+
+
+def test_relationship_requires_both_participants_to_exist_in_game_state():
+    relation = RelationshipRecord(subject_id="char-a", target_id="missing-char")
+    with pytest.raises(ValidationError, match="unknown character"):
+        GameState(
+            player=CharacterRecord(character_id="char-a", name="甲"),
+            relationships=[relation],
+        )
 
 def test_remaining_integer_model_fields_reject_boolean_values():
     with pytest.raises(ValidationError):
