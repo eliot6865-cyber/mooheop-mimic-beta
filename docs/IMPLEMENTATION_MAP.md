@@ -17,6 +17,7 @@
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
 | 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 모델 구현 완료 / 테스트 7개 통과 |
 | 무공·초식 데이터 계약 | GAME_RULEBOOK.md, QUICK_GUIDE.md | MartialArtRecord·TechniqueRecord 추가 / 실행 테스트 미확인 |
+| 무기 적성 데이터 계약 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | WeaponAffinityRecord(무기 종류·적성 등급) 및 전투 보정 연결 / 실행 테스트 미확인 |
 | 명시된 핵심 계산 규칙 | GAME_RULEBOOK.md | 구현 완료 / 계산 테스트 15개 통과; AP·최대 MP 등 미확정 항목 보류 |
 | 계정·인증·계정별 데이터 격리 | 별도 제품 기능(원본 7개 문서 외) | 미착수 / 인증 방식 미확정 |
 
