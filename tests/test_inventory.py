@@ -83,3 +83,13 @@ def test_item_acquisition_rejects_zero_quantity():
             item=ItemRecord(**{**item.model_dump(), "quantity": 0}),
             event=event,
         )
+
+def test_game_state_rejects_duplicate_item_ids_even_outside_acquisition_service():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    duplicate = item.model_copy(update={"name": "다른 철검"})
+    with pytest.raises(ValueError, match="duplicate item_id"):
+        GameState.model_validate({
+            **acquired.model_dump(),
+            "items": [*acquired.items, duplicate.model_dump()],
+        })
