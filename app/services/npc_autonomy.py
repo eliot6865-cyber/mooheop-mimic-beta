@@ -260,6 +260,14 @@ def generate_npc_opportunity_goals(state: GameState, *, current_shijin: int) -> 
                 opportunity.opportunity_id, set()
             )
             action_type = "acquire" if discovered or publicly_known else "discover"
+            if any(
+                goal.npc_id == npc.character_id
+                and goal.target_id == opportunity.opportunity_id
+                and goal.action_type == action_type
+                and goal.status in {"활성", "계획됨", "완료"}
+                for goal in new_goals
+            ):
+                continue
             goal_id = f"npc-auto:{npc.character_id}:{opportunity.opportunity_id}:{action_type}"
             event_id = f"{goal_id}:source"
             if goal_id in existing_goal_ids or event_id in existing_event_ids:
