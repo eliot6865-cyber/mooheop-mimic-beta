@@ -182,7 +182,10 @@ class OpportunityRecord(NpcModel):
     @field_validator("reward_definition_ids")
     @classmethod
     def validate_reward_definition_ids(cls, value: list[str]) -> list[str]:
-        return _validate_nonempty_id_list(value)
+        validated = _validate_nonempty_id_list(value)
+        if len(validated) != len(set(validated)):
+            raise ValueError("opportunity reward definition IDs must be unique")
+        return validated
 
     @model_validator(mode="after")
     def validate_deadline(self) -> "OpportunityRecord":
