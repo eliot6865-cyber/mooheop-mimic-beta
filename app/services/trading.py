@@ -1,6 +1,6 @@
 """Atomic full-stack item trade settlement using explicit negotiated prices."""
 
-from app.domain.models import EventRecord, GameState, TradeRecord
+from app.domain.models import EventRecord, GameState, TradeOfferRecord, TradeRecord
 from app.services.currency import transfer_currency
 from app.services.inventory import record_item_transfer
 
@@ -126,4 +126,85 @@ def settle_item_trade(
     })
 
 
-__all__ = ["settle_item_trade"]
+def create_trade_offer(
+    state: GameState,
+    *,
+    offer_id: str,
+    buyer_id: str,
+    seller_id: str,
+    item_id: str,
+    amount_wen: int,
+    location_id: str,
+    buyer_agreed: bool,
+    seller_agreed: bool,
+    offer_event_id: str,
+    currency_transaction_id: str,
+    currency_event_id: str,
+    item_event_id: str,
+    occurred_at: str,
+    current_shijin: int,
+) -> GameState:
+    """Record a mutually agreed offer; settlement may occur on a later NPC tick."""
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("trade offer time must match the current world clock")
+    if isinstance(amount_wen, bool) or not isinstance(amount_wen, int) or amount_wen <= 0:
+        raise ValueError("trade offer amount must be a positive integer number of wen")
+    if buyer_agreed is not True or seller_agreed is not True:
+        raise ValueError("both buyer and seller must explicitly agree to the trade")
+    if any(offer.offer_id == offer_id for offer in state.trade_offers):
+        raise ValueError("trade offer ID already exists")
+    characters = ([state.player] if state.player is not None else []) + state.npcs
+    by_id = {character.character_id: character for character in characters}
+    buyer, seller = by_id.get(buyer_id), by_id.get(seller_id)
+    if buyer is None or seller is None or buyer_id == seller_id:
+        raise ValueError("trade offer references an invalid buyer or seller")
+    item = next((entry for entry in state.items if entry.item_id == item_id), None)
+    if item is None:
+        raise ValueError("unknown item")
+    if item.owner_id != seller_id or item.holder_id != seller_id:
+        raise ValueError("seller must own and currently hold the entire item stack")
+    location = location_id.strip() if isinstance(location_id, str) else ""
+    if not location or any(
+        _location_id(value) != location
+        for value in (buyer.location, seller.location, item.current_location)
+    ):
+        raise ValueError("buyer, seller, and item must be at the same trade location")
+    if any(
+        offer.status == "대기" and offer.item_id == item_id
+        for offer in state.trade_offers
+    ):
+        raise ValueError("item already has a pending trade offer")
+    event = EventRecord(
+        event_id=offer_event_id,
+        occurred_at=occurred_at,
+        location=location,
+        cause="쌍방 합의 거래 제안",
+        related_entities=[offer_id, item_id, buyer_id, seller_id],
+        event_type="거래 제안",
+        result=f"{amount_wen}문 합의",
+    )
+    offer = TradeOfferRecord(
+        offer_id=offer_id,
+        buyer_id=buyer_id,
+        seller_id=seller_id,
+        item_id=item_id,
+        amount_wen=amount_wen,
+        location_id=location,
+        created_at_shijin=current_shijin,
+        buyer_agreed=True,
+        seller_agreed=True,
+        status="대기",
+        offer_event_id=offer_event_id,
+        currency_transaction_id=currency_transaction_id,
+        currency_event_id=currency_event_id,
+        item_event_id=item_event_id,
+    )
+    return GameState.model_validate({
+        **state.model_dump(),
+        "trade_offers": [*state.trade_offers, offer.model_dump()],
+        "events": [*state.events, event.model_dump()],
+    })
+
+
+
+__all__ = ["settle_item_trade", "create_trade_offer"]

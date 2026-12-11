@@ -276,6 +276,35 @@ class TradeRecord(CanonicalModel):
         return self
 
 
+class TradeOfferRecord(CanonicalModel):
+    """A mutually agreed trade awaiting its scheduled atomic settlement."""
+
+    offer_id: str = Field(min_length=1)
+    buyer_id: str = Field(min_length=1)
+    seller_id: str = Field(min_length=1)
+    item_id: str = Field(min_length=1)
+    amount_wen: StrictInt = Field(gt=0)
+    location_id: str = Field(min_length=1)
+    created_at_shijin: StrictInt = Field(ge=0)
+    buyer_agreed: StrictBool
+    seller_agreed: StrictBool
+    status: Literal["대기", "체결", "취소"] = "대기"
+    offer_event_id: str = Field(min_length=1)
+    currency_transaction_id: str = Field(min_length=1)
+    currency_event_id: str = Field(min_length=1)
+    item_event_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_offer(self) -> "TradeOfferRecord":
+        if self.buyer_id == self.seller_id:
+            raise ValueError("trade offer buyer and seller must differ")
+        if self.buyer_agreed is not True or self.seller_agreed is not True:
+            raise ValueError("trade offers require explicit agreement from both parties")
+        if len({self.offer_event_id, self.currency_event_id, self.item_event_id}) != 3:
+            raise ValueError("trade offer event IDs must be distinct")
+        return self
+
+
 class EventRecord(CanonicalModel):
     """Event fields plus the separately approved F-to-SS event scale."""
 
@@ -410,6 +439,7 @@ class GameState(CanonicalModel):
     events: list[EventRecord] = Field(default_factory=list)
     currency_transactions: list[CurrencyTransactionRecord] = Field(default_factory=list)
     trades: list[TradeRecord] = Field(default_factory=list)
+    trade_offers: list[TradeOfferRecord] = Field(default_factory=list)
     quests: list[QuestRecord] = Field(default_factory=list)
     quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
     quest_reward_claims: list[QuestRewardClaimRecord] = Field(default_factory=list)
@@ -443,6 +473,11 @@ class GameState(CanonicalModel):
         trade_transaction_ids = [trade.currency_transaction_id for trade in self.trades]
         trade_currency_event_ids = [trade.currency_event_id for trade in self.trades]
         trade_item_event_ids = [trade.item_event_id for trade in self.trades]
+        trade_offer_ids = [offer.offer_id for offer in self.trade_offers]
+        trade_offer_tx_ids = [offer.currency_transaction_id for offer in self.trade_offers]
+        trade_offer_currency_event_ids = [offer.currency_event_id for offer in self.trade_offers]
+        trade_offer_item_event_ids = [offer.item_event_id for offer in self.trade_offers]
+        trade_offer_event_ids = [offer.offer_event_id for offer in self.trade_offers]
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         reward_claim_ids = [claim.claim_id for claim in self.quest_reward_claims]
         reward_claim_keys = [(claim.quest_id, claim.character_id) for claim in self.quest_reward_claims]
@@ -503,6 +538,11 @@ class GameState(CanonicalModel):
             ("trade_currency_transaction_id", trade_transaction_ids),
             ("trade_currency_event_id", trade_currency_event_ids),
             ("trade_item_event_id", trade_item_event_ids),
+            ("trade_offer_id", trade_offer_ids),
+            ("trade_offer_transaction_id", trade_offer_tx_ids),
+            ("trade_offer_currency_event_id", trade_offer_currency_event_ids),
+            ("trade_offer_item_event_id", trade_offer_item_event_ids),
+            ("trade_offer_event_id", trade_offer_event_ids),
             ("quest_reward_claim_id", reward_claim_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
@@ -690,6 +730,35 @@ class GameState(CanonicalModel):
                 trade.trade_id, trade.item_id, trade.buyer_id, trade.seller_id
             }.issubset(set(item_event.related_entities)):
                 raise ValueError(f"trade {trade.trade_id} has an invalid item transfer event")
+
+        trades_by_id = {trade.trade_id: trade for trade in self.trades}
+        for offer in self.trade_offers:
+            if offer.buyer_id not in character_id_set or offer.seller_id not in character_id_set:
+                raise ValueError(f"trade offer {offer.offer_id} references an unknown participant")
+            if offer.item_id not in item_ids:
+                raise ValueError(f"trade offer {offer.offer_id} references an unknown item")
+            if offer.created_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"trade offer {offer.offer_id} is ahead of the world clock")
+            offer_event = events_by_id.get(offer.offer_event_id)
+            if offer_event is None or offer_event.event_type != "거래 제안" or not {
+                offer.offer_id, offer.item_id, offer.buyer_id, offer.seller_id
+            }.issubset(set(offer_event.related_entities)):
+                raise ValueError(f"trade offer {offer.offer_id} has an invalid proposal event")
+            trade = trades_by_id.get(offer.offer_id)
+            if offer.status == "체결":
+                if trade is None or (
+                    trade.buyer_id != offer.buyer_id
+                    or trade.seller_id != offer.seller_id
+                    or trade.item_id != offer.item_id
+                    or trade.amount_wen != offer.amount_wen
+                    or trade.location_id != offer.location_id
+                    or trade.currency_transaction_id != offer.currency_transaction_id
+                    or trade.currency_event_id != offer.currency_event_id
+                    or trade.item_event_id != offer.item_event_id
+                ):
+                    raise ValueError(f"settled trade offer {offer.offer_id} does not match its trade")
+            elif trade is not None:
+                raise ValueError(f"unsettled trade offer {offer.offer_id} already has a completed trade")
 
         for transaction in self.currency_transactions:
             if transaction.from_character_id not in character_id_set or transaction.to_character_id not in character_id_set:
@@ -958,6 +1027,7 @@ __all__ = [
     "CharacterRecord",
     "CurrencyTransactionRecord",
     "TradeRecord",
+    "TradeOfferRecord",
     "EventRecord",
     "GameState",
     "ItemRecord",

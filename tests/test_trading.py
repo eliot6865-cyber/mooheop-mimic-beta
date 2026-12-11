@@ -117,3 +117,79 @@ def test_trade_rejects_stale_clock_and_unknown_item_without_state_change():
         settle(state, item_id="missing")
     assert state.player.currency_wen == 1000
     assert state.trades == []
+
+
+def test_npc_trade_schedule_settles_mutually_agreed_offer_atomically():
+    from app.domain.models import NpcScheduleRecord
+    from app.services.npc_autonomy import advance_world_time_on_canonical_calendar
+    from app.services.trading import create_trade_offer
+
+    state = trade_state()
+    offered = create_trade_offer(
+        state,
+        offer_id="trade-npc-1",
+        buyer_id="buyer",
+        seller_id="seller",
+        item_id="item-trade",
+        amount_wen=500,
+        location_id="market",
+        buyer_agreed=True,
+        seller_agreed=True,
+        offer_event_id="event-offer",
+        currency_transaction_id="tx-npc",
+        currency_event_id="event-npc-money",
+        item_event_id="event-npc-item",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-npc-trade",
+        npc_id="seller",
+        due_at_shijin=3,
+        action_type="trade",
+        target_id="trade-npc-1",
+        precondition_key="trade_ready",
+        execution_id="execution-npc-trade",
+        event_id="event-npc-money",
+    )
+    offered = GameState.model_validate({
+        **offered.model_dump(),
+        "npc_schedules": [schedule.model_dump()],
+    })
+    updated = advance_world_time_on_canonical_calendar(
+        offered, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.trade_offers[0].status == "체결"
+    assert updated.trades[0].trade_id == "trade-npc-1"
+    assert updated.player.currency_wen == 500
+    assert updated.npcs[0].currency_wen == 600
+    assert updated.items[0].owner_id == "buyer"
+    assert updated.npc_schedules[0].status == "executed"
+
+
+def test_npc_trade_schedule_waits_when_buyer_cannot_pay():
+    from app.domain.models import NpcScheduleRecord
+    from app.services.npc_autonomy import advance_world_time_on_canonical_calendar
+    from app.services.trading import create_trade_offer
+
+    state = trade_state(buyer_balance=1)
+    offered = create_trade_offer(
+        state, offer_id="trade-poor", buyer_id="buyer", seller_id="seller",
+        item_id="item-trade", amount_wen=500, location_id="market",
+        buyer_agreed=True, seller_agreed=True, offer_event_id="event-offer-poor",
+        currency_transaction_id="tx-poor", currency_event_id="event-money-poor",
+        item_event_id="event-item-poor", occurred_at="시각", current_shijin=2,
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-poor", npc_id="seller", due_at_shijin=3,
+        action_type="trade", target_id="trade-poor", precondition_key="trade_ready",
+        execution_id="execution-poor", event_id="event-money-poor",
+    )
+    offered = GameState.model_validate({**offered.model_dump(), "npc_schedules": [schedule.model_dump()]})
+    updated = advance_world_time_on_canonical_calendar(
+        offered, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.trade_offers[0].status == "대기"
+    assert updated.npc_schedules[0].status == "pending"
+    assert updated.player.currency_wen == 1
+    assert updated.trades == []

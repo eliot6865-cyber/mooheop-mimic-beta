@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from app.domain.models import EventRecord, GameState
 from app.services.quests import accept_quest as accept_npc_quest
+from app.services.trading import settle_item_trade
 from app.domain.npc_models import (
     InformationRecord,
     NpcMessageRecord,
@@ -105,6 +106,25 @@ def _schedule_precondition_is_met(
             ):
                 return False
         return True
+
+    if condition == "trade_ready":
+        offer = next((item for item in state.trade_offers if item.offer_id == schedule.target_id), None)
+        if offer is None or offer.status != "대기" or not (offer.buyer_agreed and offer.seller_agreed):
+            return False
+        if schedule.npc_id not in (offer.buyer_id, offer.seller_id):
+            return False
+        characters = ([state.player] if state.player is not None else []) + state.npcs
+        by_id = {character.character_id: character for character in characters}
+        buyer, seller = by_id.get(offer.buyer_id), by_id.get(offer.seller_id)
+        item = next((entry for entry in state.items if entry.item_id == offer.item_id), None)
+        return bool(
+            buyer is not None and seller is not None and item is not None
+            and buyer.currency_wen >= offer.amount_wen
+            and _location_id(buyer.location) == offer.location_id
+            and _location_id(seller.location) == offer.location_id
+            and item.owner_id == offer.seller_id and item.holder_id == offer.seller_id
+            and _location_id(item.current_location) == offer.location_id
+        )
     if condition == "message_ready":
         message = next(
             (item for item in state.npc_messages if item.message_id == schedule.target_id),
@@ -660,6 +680,43 @@ def execute_npc_schedule(
         )
         result_text = "퀘스트 수락"
 
+
+    elif schedule.action_type == "trade":
+        offer = next(
+            (item for item in state.trade_offers if item.offer_id == schedule.target_id),
+            None,
+        )
+        if offer is None:
+            raise ValueError("scheduled trade offer does not exist")
+        if offer.currency_event_id != schedule.event_id:
+            raise ValueError("trade schedule event ID does not match its reserved payment event")
+        updated_state = settle_item_trade(
+            state,
+            trade_id=offer.offer_id,
+            buyer_id=offer.buyer_id,
+            seller_id=offer.seller_id,
+            item_id=offer.item_id,
+            amount_wen=offer.amount_wen,
+            trade_location_id=offer.location_id,
+            buyer_agreed=offer.buyer_agreed,
+            seller_agreed=offer.seller_agreed,
+            currency_transaction_id=offer.currency_transaction_id,
+            currency_event_id=offer.currency_event_id,
+            item_event_id=offer.item_event_id,
+            occurred_at=occurred_at,
+            current_shijin=current_shijin,
+        )
+        updated_offers = [
+            offer.model_copy(update={"status": "체결"})
+            if offer.offer_id == schedule.target_id else offer
+            for offer in updated_state.trade_offers
+        ]
+        updated_state = GameState.model_validate({
+            **updated_state.model_dump(),
+            "trade_offers": [item.model_dump() for item in updated_offers],
+        })
+        result_text = "거래 체결"
+
     elif schedule.action_type == "send_message":
         message = next(
             (item for item in state.npc_messages if item.message_id == schedule.target_id),
@@ -702,8 +759,6 @@ def execute_npc_schedule(
         )
         result_text = "서신 발송"
 
-    elif schedule.action_type == "trade":
-        return state
 
     else:
         raise ValueError(f"unsupported NPC schedule action: {schedule.action_type}")
@@ -790,7 +845,6 @@ def advance_world_time(
         needs_timestamp = any(
             item.status == "pending"
             and item.due_at_shijin <= tick
-            and item.action_type != "trade"
             and _schedule_precondition_is_met(updated, item, preconditions)
             for item in updated.npc_schedules
         )
