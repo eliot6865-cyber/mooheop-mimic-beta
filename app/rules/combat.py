@@ -16,6 +16,8 @@ from app.rules.calculations import (
     calculate_hit_threshold,
     calculate_manual_defense_bonus,
     calculate_mp_cost,
+    calculate_critical_chance_percent,
+    validate_d100_roll,
     is_evasion_success,
     is_hit,
 )
@@ -212,3 +214,60 @@ def weapon_affinity_numeric_modifier(*_args, **_kwargs):
     raise NotImplementedError(
         "weapon-affinity numeric effect is not defined in canonical specifications"
     )
+
+
+@dataclass(frozen=True)
+class AttackResolution:
+    hit: bool
+    critical: bool
+    critical_chance_percent: int
+    calculated_attack_damage: int | object
+    final_damage: object
+
+
+def resolve_attack(
+    *,
+    hit_roll: int,
+    critical_roll: int | None,
+    hit_threshold: int,
+    attacker_agi: int,
+    attacker_sense: int,
+    base_damage: int,
+    martial_realm_stars: int,
+    martial_realm_mastered: bool,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    technique_mastery_stars: int,
+    technique_mastered: bool,
+    target_defense: int | object,
+):
+    """Resolve one attack from supplied D100 results; never rolls randomness.
+
+    A critical roll is only required after a successful hit. Critical damage is
+    multiplied before the target's normal defense is applied.
+    """
+    from decimal import Decimal
+
+    validate_d100_roll(hit_roll)
+    hit = is_hit(hit_roll, hit_threshold)
+    chance = calculate_critical_chance_percent(attacker_agi, attacker_sense)
+    if not hit:
+        return AttackResolution(False, False, chance, 0, Decimal("0"))
+    if critical_roll is None:
+        raise ValueError("critical D100 result is required after a hit")
+    validate_d100_roll(critical_roll)
+    critical = critical_roll <= chance
+    attack_damage = calculate_attack_damage(
+        base_damage,
+        martial_realm_stars,
+        martial_realm_mastered,
+        overall_mastery_stars,
+        overall_mastered,
+        technique_mastery_stars,
+        technique_mastered,
+        critical,
+    )
+    final_damage = resolve_damage_after_defense(
+        attack_damage, base_damage, target_defense
+    )
+    return AttackResolution(hit, critical, chance, attack_damage, final_damage)
