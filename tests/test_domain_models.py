@@ -217,3 +217,22 @@ def test_canonical_integer_fields_reject_boolean_values() -> None:
 def test_character_rejects_noncanonical_talent_grade() -> None:
     with pytest.raises(ValidationError):
         CharacterRecord(character_id="char-talent", name="甲", talent="초인")
+
+
+
+def test_character_tracks_ten_independent_insight_areas() -> None:
+    character = CharacterRecord(
+        character_id="char-insight",
+        name="甲",
+        insights={"internal_cultivation": 20, "sword": 45, "martial_principles": 70},
+    )
+    assert character.insights["internal_cultivation"] == 20
+    assert character.insights["sword"] == 45
+    assert character.insights["martial_principles"] == 70
+
+
+def test_character_rejects_unknown_or_out_of_range_insight_progress() -> None:
+    with pytest.raises(ValidationError, match="unknown insight areas"):
+        CharacterRecord(character_id="char-insight-unknown", name="甲", insights={"alchemy": 20})
+    with pytest.raises(ValidationError, match="from 1 to 100"):
+        CharacterRecord(character_id="char-insight-range", name="乙", insights={"sword": 101})
