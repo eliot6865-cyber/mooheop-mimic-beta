@@ -5,7 +5,7 @@ import pytest
 from app.rules.calculations import (
     adjust_current_hp_for_max_change,
     apply_realm_advancement,
-    calculate_critical_chance_percent,
+    calculate_critical_chance_percent,\n    calculate_critical_damage,\n    calculate_base_realm_hp_bonus,\n    calculate_final_damage_after_defense,
     calculate_damage,
     calculate_default_mp_recovery,
     calculate_evasion_threshold,
@@ -100,3 +100,17 @@ def test_status_recovery_chance_increases_by_ten_points_to_eighty() -> None:
     assert calculate_status_recovery_chance_percent(1) == 40
     assert calculate_status_recovery_chance_percent(99) == 80
 
+
+
+def test_major_realm_hp_bonus_table():
+    assert calculate_base_realm_hp_bonus("삼류") == 0
+    assert calculate_base_realm_hp_bonus("생사경") == 230
+
+
+def test_final_damage_respects_ten_percent_base_floor():
+    assert calculate_final_damage_after_defense(100, 100, 200) == Decimal("10.0")
+    assert calculate_final_damage_after_defense(100, 100, 25) == Decimal("75")
+
+
+def test_critical_damage_uses_exact_one_point_five_multiplier():
+    assert calculate_critical_damage(101) == Decimal("151.5")
