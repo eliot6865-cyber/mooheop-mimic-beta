@@ -518,3 +518,33 @@ def resolve_attack_with_evasion(
         weapon_affinity=weapon_affinity,
     )
     return EvasionAttackResolution(attack, evasion_selected, evaded, remaining_ap)
+
+
+def apply_passive_defense_upkeep(
+    *,
+    passive_defense_active: bool,
+    current_mp: int,
+    upkeep_mp_cost: int | None,
+    conditions_allow: bool = True,
+) -> tuple[bool, int]:
+    """Pay one turn of passive-guard upkeep or end it without partial payment.
+
+    The caller supplies the technique's explicit upkeep cost and whether
+    circulation/interruption conditions still permit the guard. This function
+    never activates or automatically reactivates a passive defense.
+    """
+    if not isinstance(passive_defense_active, bool) or not isinstance(conditions_allow, bool):
+        raise ValueError("defense state flags must be boolean")
+    if isinstance(current_mp, bool) or not isinstance(current_mp, int) or current_mp < 0:
+        raise ValueError("current MP must be a non-negative integer")
+    if not passive_defense_active:
+        return False, current_mp
+    if not conditions_allow:
+        return False, current_mp
+    if upkeep_mp_cost is None:
+        raise ValueError("passive defense upkeep MP cost is not specified")
+    if isinstance(upkeep_mp_cost, bool) or not isinstance(upkeep_mp_cost, int) or upkeep_mp_cost < 0:
+        raise ValueError("passive defense upkeep MP cost must be a non-negative integer")
+    if current_mp < upkeep_mp_cost:
+        return False, current_mp
+    return True, current_mp - upkeep_mp_cost
