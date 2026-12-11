@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
+from app.domain.life_models import FamilyRecord
 from app.domain.npc_models import (
     InformationRecord,
     NpcMessageRecord,
@@ -341,6 +342,7 @@ class GameState(CanonicalModel):
     events: list[EventRecord] = Field(default_factory=list)
     quests: list[QuestRecord] = Field(default_factory=list)
     quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
+    families: list[FamilyRecord] = Field(default_factory=list)
     relationships: list[RelationshipRecord] = Field(default_factory=list)
     world_state: dict[str, Any] = Field(default_factory=dict)
     factions: dict[str, Any] = Field(default_factory=dict)
@@ -364,6 +366,7 @@ class GameState(CanonicalModel):
         item_ids = [item.item_id for item in self.items]
         event_ids = [event.event_id for event in self.events]
         quest_ids = [quest.quest_id for quest in self.quests]
+        family_ids = [family.family_id for family in self.families]
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         martial_art_ids = [
             art.martial_art_id
@@ -416,6 +419,7 @@ class GameState(CanonicalModel):
             ("item_id", item_ids),
             ("event_id", event_ids),
             ("quest_id", quest_ids),
+            ("family_id", family_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
             ("route_id", route_ids),
@@ -559,6 +563,42 @@ class GameState(CanonicalModel):
                     or item.item_id not in transfer_event.related_entities
                 ):
                     raise ValueError(f"item {item.item_id} has an invalid transfer event reference")
+
+
+        for family in self.families:
+            members = set(family.member_ids)
+            if not members.issubset(character_id_set):
+                raise ValueError(f"family {family.family_id} references an unknown member")
+            if family.established_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"family {family.family_id} is established ahead of the world clock")
+            nested_ids = (
+                [record.marriage_id for record in family.marriages]
+                + [record.relation_id for record in family.parent_child]
+                + [record.succession_id for record in family.succession_history]
+            )
+            if len(nested_ids) != len(set(nested_ids)):
+                raise ValueError(f"family {family.family_id} has duplicate life-record IDs")
+            for marriage in family.marriages:
+                if not set(marriage.partner_ids).issubset(members):
+                    raise ValueError(f"family {family.family_id} marriage references a non-member")
+                if marriage.married_at_shijin > self.world_tick_shijin or (marriage.ended_at_shijin is not None and marriage.ended_at_shijin > self.world_tick_shijin):
+                    raise ValueError(f"family {family.family_id} marriage timestamp is ahead of the world clock")
+                if marriage.event_id not in event_ids_set:
+                    raise ValueError(f"family {family.family_id} marriage references an unknown event")
+            for relation in family.parent_child:
+                if relation.child_id not in members or not set(relation.parent_ids).issubset(members):
+                    raise ValueError(f"family {family.family_id} parentage references a non-member")
+                if relation.born_at_shijin > self.world_tick_shijin:
+                    raise ValueError(f"family {family.family_id} birth is ahead of the world clock")
+                if relation.event_id not in event_ids_set:
+                    raise ValueError(f"family {family.family_id} birth references an unknown event")
+            for succession in family.succession_history:
+                if succession.predecessor_id not in members or succession.successor_id not in members:
+                    raise ValueError(f"family {family.family_id} succession references a non-member")
+                if succession.occurred_at_shijin > self.world_tick_shijin:
+                    raise ValueError(f"family {family.family_id} succession is ahead of the world clock")
+                if succession.event_id not in event_ids_set:
+                    raise ValueError(f"family {family.family_id} succession references an unknown event")
 
         for relationship in self.relationships:
             if relationship.subject_id not in character_by_id or relationship.target_id not in character_by_id:
