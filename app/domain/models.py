@@ -759,7 +759,7 @@ class GameState(CanonicalModel):
                     raise ValueError(f"settled trade offer {offer.offer_id} does not match its trade")
             elif trade is not None:
                 raise ValueError(f"unsettled trade offer {offer.offer_id} already has a completed trade")
-            else:
+            elif offer.status == "대기":
                 if offer.currency_transaction_id in currency_transaction_ids:
                     raise ValueError(f"pending trade offer {offer.offer_id} reuses a currency transaction ID")
                 if offer.currency_event_id in event_ids_set or offer.item_event_id in event_ids_set:
@@ -879,11 +879,15 @@ class GameState(CanonicalModel):
         for schedule in self.npc_schedules:
             if schedule.npc_id not in npc_ids:
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown NPC")
-            if schedule.action_type == "trade" and schedule.status == "executed":
-                raise ValueError(
-                    f"trade schedule {schedule.schedule_id} cannot be marked executed "
-                    "without a modeled trade result"
-                )
+            if schedule.action_type == "trade":
+                offer = next((item for item in self.trade_offers if item.offer_id == schedule.target_id), None)
+                trade = next((item for item in self.trades if item.trade_id == schedule.target_id), None)
+                if offer is None:
+                    raise ValueError(f"trade schedule {schedule.schedule_id} references an unknown trade offer")
+                if schedule.status == "executed" and (offer.status != "체결" or trade is None):
+                    raise ValueError(f"trade schedule {schedule.schedule_id} requires a completed trade result")
+                if schedule.status != "executed" and trade is not None:
+                    raise ValueError(f"trade schedule {schedule.schedule_id} cannot remain unexecuted after settlement")
             if schedule.action_type == "travel" and schedule.target_id not in routes_by_id:
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown travel route")
             if schedule.action_type in ("discover", "acquire") and schedule.target_id not in opportunities_by_id:

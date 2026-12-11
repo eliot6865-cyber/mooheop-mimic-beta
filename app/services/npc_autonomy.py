@@ -688,6 +688,8 @@ def execute_npc_schedule(
         )
         if offer is None:
             raise ValueError("scheduled trade offer does not exist")
+        if schedule.event_id in {offer.offer_event_id, offer.currency_event_id, offer.item_event_id}:
+            raise ValueError("trade schedule event ID must be distinct from reserved offer events")
         updated_state = settle_item_trade(
             state,
             trade_id=offer.offer_id,
