@@ -290,6 +290,32 @@ def spend_action_points(current_ap: int, ap_cost: int | None) -> int:
     return current_ap - cost
 
 
+def spend_action_resources(
+    current_ap: int,
+    current_mp: int,
+    ap_cost: int | None,
+    mp_cost: int | None,
+) -> tuple[int, int]:
+    """Validate and spend AP/MP together; return unchanged values on no partial path.
+
+    Costs must be explicit. This pure function performs no mutation, so an
+    insufficient value rejects the entire spend without partially charging.
+    """
+    for name, value in (("current AP", current_ap), ("current MP", current_mp)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if ap_cost is None or mp_cost is None:
+        raise ValueError("both AP and MP costs must be explicitly specified")
+    for name, value in (("AP cost", ap_cost), ("MP cost", mp_cost)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if ap_cost > current_ap:
+        raise ValueError("insufficient AP")
+    if mp_cost > current_mp:
+        raise ValueError("insufficient MP")
+    return current_ap - ap_cost, current_mp - mp_cost
+
+
 
 @dataclass(frozen=True)
 class AttackResolution:
