@@ -269,6 +269,7 @@ class QuestRecord(CanonicalModel):
     """Quest fields described in GAME_RULEBOOK.md and QUICK_GUIDE.md."""
 
     quest_id: str = Field(min_length=1)
+    grade: Literal["F", "E", "D", "C", "B", "A", "S", "SS"] | None = None
     client: Any = None
     objective: Any = None
     conditions: Any = None
