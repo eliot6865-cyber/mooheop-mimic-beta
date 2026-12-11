@@ -150,7 +150,7 @@ def test_npc_trade_schedule_settles_mutually_agreed_offer_atomically():
         target_id="trade-npc-1",
         precondition_key="trade_ready",
         execution_id="execution-npc-trade",
-        event_id="event-npc-money",
+        event_id="event-schedule-trade",
     )
     offered = GameState.model_validate({
         **offered.model_dump(),
@@ -169,7 +169,7 @@ def test_npc_trade_schedule_settles_mutually_agreed_offer_atomically():
 
 def test_npc_trade_schedule_waits_when_buyer_cannot_pay():
     from app.domain.models import NpcScheduleRecord
-    from app.services.npc_autonomy import advance_world_time_on_canonical_calendar
+    from app.services.world_clock import advance_world_time_on_canonical_calendar
     from app.services.trading import create_trade_offer
 
     state = trade_state(buyer_balance=1)

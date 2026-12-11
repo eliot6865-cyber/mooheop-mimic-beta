@@ -688,8 +688,6 @@ def execute_npc_schedule(
         )
         if offer is None:
             raise ValueError("scheduled trade offer does not exist")
-        if offer.currency_event_id != schedule.event_id:
-            raise ValueError("trade schedule event ID does not match its reserved payment event")
         updated_state = settle_item_trade(
             state,
             trade_id=offer.offer_id,
@@ -715,6 +713,18 @@ def execute_npc_schedule(
             **updated_state.model_dump(),
             "trade_offers": [item.model_dump() for item in updated_offers],
         })
+        updated_state = _replace_state(
+            updated_state,
+            events=[*updated_state.events, EventRecord(
+                event_id=schedule.event_id,
+                occurred_at=occurred_at,
+                location=offer.location_id,
+                cause="NPC 합의 거래 일정 실행",
+                related_entities=[schedule.npc_id, offer.offer_id],
+                event_type="NPC 거래 실행",
+                result="거래 체결",
+            )],
+        )
         result_text = "거래 체결"
 
     elif schedule.action_type == "send_message":
