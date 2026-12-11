@@ -6,6 +6,8 @@ from app.domain.models import (
     EventRecord,
     GameState,
     ItemRecord,
+    MartialArtRecord,
+    TechniqueRecord,
     RelationshipRecord,
     SaveRecord,
 )
@@ -78,4 +80,45 @@ def test_models_reject_fields_not_in_the_canonical_contract() -> None:
             quantity=1,
             weight=1,
             invented_damage_bonus=50,
+        )
+
+
+def test_martial_art_keeps_realm_and_overall_mastery_separate():
+    art = MartialArtRecord(
+        martial_art_id="art-1",
+        name="기록된 무공",
+        grade="고급",
+        martial_realm_stars=4,
+        overall_mastery_stars=7,
+        overall_mastery_xp=35,
+    )
+    assert art.martial_realm_stars != art.overall_mastery_stars
+
+
+def test_technique_missing_costs_remain_unknown_not_defaulted():
+    technique = TechniqueRecord(
+        technique_id="tech-1",
+        name="미확정 공격 초식",
+        kind="공격",
+    )
+    assert technique.ap_cost is None
+    assert technique.mp_cost is None
+    assert technique.base_damage is None
+
+
+def test_martial_art_can_have_no_defense_technique():
+    art = MartialArtRecord(
+        martial_art_id="art-2",
+        name="공격 위주 무공",
+        techniques=[TechniqueRecord(
+            technique_id="tech-2", name="공격 초식", kind="공격"
+        )],
+    )
+    assert all(technique.kind != "방어" for technique in art.techniques)
+
+
+def test_technique_mastery_is_bounded_to_one_through_ten_stars():
+    with pytest.raises(ValidationError):
+        TechniqueRecord(
+            technique_id="tech-3", name="초식", kind="공격", mastery_stars=11
         )
