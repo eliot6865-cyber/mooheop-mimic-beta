@@ -808,6 +808,10 @@ def execute_npc_schedule(
                 item.model_dump() for item in state.npc_schedules
                 if item.schedule_id != schedule.schedule_id
             ],
+            "npc_goals": [
+                item.model_dump() for item in state.npc_goals
+                if item.schedule_id != schedule.schedule_id
+            ],
         })
         updated_state = record_opportunity_acquisition(
             acquisition_input,
@@ -869,6 +873,10 @@ def execute_npc_schedule(
             "trade_offers": [
                 item.model_dump() for item in state.trade_offers
                 if item.offer_id != offer.offer_id
+            ],
+            "npc_goals": [
+                item.model_dump() for item in state.npc_goals
+                if item.schedule_id != schedule.schedule_id
             ],
         })
         updated_state = settle_item_trade(
@@ -966,6 +974,20 @@ def execute_npc_schedule(
         event_id=schedule.event_id,
         result=result_text,
     )
+    updated_goals = [
+        goal.model_copy(update={"status": "완료", "completed_at_shijin": current_shijin})
+        if schedule.goal_id == goal.goal_id and schedule.action_type != "travel" else goal
+        for goal in updated_state.npc_goals
+    ]
+    if schedule.goal_id is not None and not any(goal.goal_id == schedule.goal_id for goal in updated_goals):
+        original_goal = next((goal for goal in state.npc_goals if goal.goal_id == schedule.goal_id), None)
+        if original_goal is None:
+            raise ValueError("executed schedule references a missing NPC goal")
+        if schedule.action_type != "travel":
+            updated_goals.append(original_goal.model_copy(update={
+                "status": "완료",
+                "completed_at_shijin": current_shijin,
+            }))
     return _replace_state(
         updated_state,
         npc_travels=updated_travels,
@@ -973,11 +995,7 @@ def execute_npc_schedule(
         npc_messages=updated_messages,
         npc_schedules=updated_schedules,
         schedule_executions=[*updated_state.schedule_executions, execution],
-        npc_goals=[
-            goal.model_copy(update={"status": "완료", "completed_at_shijin": current_shijin})
-            if schedule.goal_id == goal.goal_id and schedule.action_type != "travel" else goal
-            for goal in updated_state.npc_goals
-        ],
+        npc_goals=updated_goals,
         events=[*updated_state.events, *new_events],
     )
 
