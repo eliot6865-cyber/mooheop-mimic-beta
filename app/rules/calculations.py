@@ -193,7 +193,17 @@ def calculate_max_hp(
 ) -> int:
     """HPmax = 100 + STA*2 + supplied verified bonuses."""
     _non_negative_int("STA", sta)
-    return 100 + (sta * 2) + realm_bonus + constitution_bonus + permanent_bonus
+    for name, value in (
+        ("realm_bonus", realm_bonus),
+        ("constitution_bonus", constitution_bonus),
+        ("permanent_bonus", permanent_bonus),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{name} must be an integer")
+    result = 100 + (sta * 2) + realm_bonus + constitution_bonus + permanent_bonus
+    if result <= 0:
+        raise ValueError("maximum HP must be positive")
+    return result
 
 
 def adjust_current_hp_for_max_change(
