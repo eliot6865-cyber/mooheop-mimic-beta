@@ -16,7 +16,6 @@ from app.rules.calculations import (
     calculate_hit_threshold,
     calculate_manual_defense_bonus,
     calculate_mp_cost,
-    calculate_critical_chance_percent,
     validate_d100_roll,
     is_evasion_success,
     is_hit,
