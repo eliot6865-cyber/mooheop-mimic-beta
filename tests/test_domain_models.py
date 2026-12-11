@@ -335,3 +335,73 @@ def test_item_record_rejects_zero_quantity():
             quantity=0,
             weight=None,
         )
+
+
+
+def test_save_validation_success_requires_complete_validator_evidence():
+    with pytest.raises(ValidationError, match="validator result requires metadata"):
+        SaveRecord(
+            save_id="save-unsubstantiated-pass",
+            save_version=1,
+            created_at="2026-12-11T00:00:00Z",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="검증 통과",
+            state=GameState(),
+        )
+
+    validated = SaveRecord(
+        save_id="save-validated",
+        save_version=1,
+        created_at="2026-12-11T00:00:00Z",
+        in_game_datetime="서기 900년 1월 1일 자시",
+        rule_version="1.1",
+        world_version="2.0",
+        rules_hash="sha256:example",
+        validator_version="validator-1",
+        validation_execution_id="validation-run-1",
+        last_validated_at="2026-12-11T00:01:00Z",
+        validation_result="검증 통과",
+        state=GameState(),
+    )
+    assert validated.validation_result == "검증 통과"
+
+
+def test_save_rollback_status_requires_a_rollback_reference():
+    with pytest.raises(ValidationError, match="requires rollback_save_id"):
+        SaveRecord(
+            save_id="save-rollback",
+            save_version=2,
+            created_at="2026-12-11T00:00:00Z",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="롤백 완료",
+            state=GameState(),
+        )
+
+
+def test_save_record_rejects_unknown_status_and_blank_required_metadata():
+    with pytest.raises(ValidationError):
+        SaveRecord(
+            save_id="save-unknown-status",
+            save_version=1,
+            created_at="2026-12-11T00:00:00Z",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="성공",
+            state=GameState(),
+        )
+    with pytest.raises(ValidationError):
+        SaveRecord(
+            save_id="save-blank-time",
+            save_version=1,
+            created_at="",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="미검증",
+            state=GameState(),
+        )
