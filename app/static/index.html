@@ -23,22 +23,24 @@
     </div>
   </header>
 
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
+
   <div class="workspace">
     <aside class="sidebar" aria-label="게임 메뉴">
       <div class="sidebar-heading">
         <span>게임 메뉴</span>
         <span id="panel-count">29개</span>
       </div>
-      <nav id="panel-navigation" class="panel-navigation"></nav>
+      <nav id="panel-navigation" class="panel-navigation" aria-label="29개 게임 패널"></nav>
       <p class="sidebar-note">메뉴 조회는 게임 자원이나 시간을 소모하지 않습니다.</p>
     </aside>
 
-    <main class="main-content">
+    <main id="main-content" class="main-content">
       <div class="breadcrumb"><span>플레이 콘솔</span><span aria-hidden="true">/</span><span id="breadcrumb-current">기본 상태</span></div>
       <section class="panel-heading">
         <div>
           <p class="eyebrow" id="panel-number">PANEL 01 / 29</p>
-          <h2 id="panel-title">기본 상태</h2>
+          <h2 id="panel-title" aria-live="polite" aria-atomic="true">기본 상태</h2>
           <p id="panel-description"></p>
         </div>
         <span class="read-only-tag">통합 상태 조회</span>
