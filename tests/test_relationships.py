@@ -93,6 +93,7 @@ def test_relationship_change_rejects_duplicate_directed_pair_records():
     duplicate_state = GameState.model_validate({
         **state.model_dump(),
         "relationships": [record.model_dump(), record.model_dump()],
+        "events": [relationship_event().model_dump()],
     })
     with pytest.raises(ValueError, match="duplicate directed relationship"):
         record_relationship_change(
