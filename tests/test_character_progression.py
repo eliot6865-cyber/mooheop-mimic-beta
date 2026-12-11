@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models import CharacterRecord, MartialArtRecord, TechniqueRecord
+from app.rules.calculations import calculate_stat_xp_progress
 from app.services.character_progression import (
     apply_core_stat_xp,
     apply_martial_art_mastery_xp,
@@ -154,3 +155,9 @@ def test_ten_star_mastery_blocks_undefined_deepening_track():
             martial_art_id="art-cap",
             gained_xp=20,
         )
+
+
+
+def test_stat_xp_progress_rejects_zero_permanent_stat():
+    with pytest.raises(ValueError, match="positive integer"):
+        calculate_stat_xp_progress(0, 0, 0)
