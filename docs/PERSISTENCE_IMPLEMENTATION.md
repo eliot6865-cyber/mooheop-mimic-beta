@@ -9,6 +9,7 @@
 - 동일 계정의 기존 save_id 덮어쓰기를 거부한다(append-only).
 - parent_save_id와 rollback_save_id는 같은 account_id 안의 기존 저장본을 참조해야 한다.
 - load는 전체 SaveRecord를 복원해 반환하고, list_saves는 해당 계정의 저장본만 반환한다.
+- 물품 수치 무게는 Decimal로 저장/복원되어 JSON 왕복 중에도 수치 타입이 유지된다.
 - save_id는 호출자가 제공한다. 자동 발급하지 않는다.
 - 검증 상태는 승인된 B방식 값으로 제한하며, 검증 통과/거부 상태에는 규칙 해시·검증기 버전·실행 ID·검증 시각이 필요하다. 롤백 완료에는 rollback_save_id가 필요하다.
 
