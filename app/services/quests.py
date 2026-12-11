@@ -1,0 +1,210 @@
+"""Quest acceptance, reservation, contribution, and shared reward primitives.
+
+Exclusive reopening windows scale with quest grade (in shijin). The first
+acceptor retains priority during that window; later participants may join
+after it expires. Abandonment/failure by the reservation owner releases it
+immediately. This module does not fabricate reward contents or issue items.
+"""
+from typing import Any, Literal
+
+from app.domain.models import GameState, QuestParticipationRecord, QuestRecord
+from app.services.rewards import distribute_integer_reward
+
+_REOPEN_DELAY_SHIJIN = {
+    "F": 1,
+    "E": 1,
+    "D": 1,
+    "C": 2,
+    "B": 2,
+    "A": 3,
+    "S": 3,
+    "SS": 4,
+}
+_ACTIVE = {"수락", "진행중"}
+_TERMINAL = {"완료", "포기", "실패"}
+
+
+def _quest_and_participant(state: GameState, quest_id: str, character_id: str):
+    quest = next((q for q in state.quests if q.quest_id == quest_id), None)
+    if quest is None:
+        raise ValueError("unknown quest")
+    if not any(
+        c.character_id == character_id
+        for c in ([state.player] if state.player is not None else []) + state.npcs
+    ):
+        raise ValueError("unknown quest participant")
+    return quest
+
+
+def _replace_quest(state: GameState, changed: QuestRecord) -> list[dict[str, Any]]:
+    return [
+        changed.model_dump() if quest.quest_id == changed.quest_id else quest.model_dump()
+        for quest in state.quests
+    ]
+
+
+def accept_quest(
+    state: GameState,
+    *,
+    quest_id: str,
+    character_id: str,
+    current_shijin: int,
+) -> GameState:
+    """Accept a cooperative quest or join an exclusive quest after its window."""
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin < state.world_tick_shijin:
+        raise ValueError("acceptance time cannot precede the world clock")
+    quest = _quest_and_participant(state, quest_id, character_id)
+    if quest.acceptance_mode not in ("협력", "선점"):
+        raise ValueError("quest acceptance mode must be specified")
+    if quest.status in ("완료", "실패", "취소"):
+        raise ValueError("quest is no longer accepting participants")
+
+    existing = next(
+        (p for p in state.quest_participations
+         if p.quest_id == quest_id and p.character_id == character_id),
+        None,
+    )
+    if existing is not None and existing.status in _ACTIVE:
+        raise ValueError("character has already accepted this quest")
+
+    changed_quest = quest
+    if quest.acceptance_mode == "선점":
+        if quest.grade is None:
+            raise ValueError("exclusive quest requires a grade to determine reopening")
+        if quest.reserved_by is not None and character_id != quest.reserved_by:
+            if quest.reopen_at_shijin is None or current_shijin < quest.reopen_at_shijin:
+                raise ValueError("exclusive quest is still reserved by its first acceptor")
+        elif quest.reserved_by is None:
+            delay = _REOPEN_DELAY_SHIJIN[quest.grade]
+            changed_quest = quest.model_copy(update={
+                "reserved_by": character_id,
+                "reservation_started_at_shijin": current_shijin,
+                "reopen_at_shijin": current_shijin + delay,
+            })
+
+    participation = QuestParticipationRecord(
+        quest_id=quest_id,
+        character_id=character_id,
+        accepted_at_shijin=current_shijin,
+        status="수락",
+        contribution=existing.contribution if existing is not None else {},
+    )
+    participations = [
+        p.model_dump() for p in state.quest_participations
+        if not (p.quest_id == quest_id and p.character_id == character_id)
+    ]
+    participations.append(participation.model_dump())
+    quests = _replace_quest(state, changed_quest.model_copy(update={"status": "진행중"}))
+    return GameState.model_validate({
+        **state.model_dump(),
+        "quests": quests,
+        "quest_participations": participations,
+    })
+
+
+def update_quest_participation(
+    state: GameState,
+    *,
+    quest_id: str,
+    character_id: str,
+    status: Literal["진행중", "완료", "포기", "실패"],
+    current_shijin: int,
+) -> GameState:
+    """Advance one participant; reservation owner abandonment/failure releases immediately."""
+    quest = _quest_and_participant(state, quest_id, character_id)
+    if current_shijin < state.world_tick_shijin:
+        raise ValueError("participation time cannot precede the world clock")
+    target = next(
+        (p for p in state.quest_participations
+         if p.quest_id == quest_id and p.character_id == character_id),
+        None,
+    )
+    if target is None or target.status not in _ACTIVE:
+        raise ValueError("no active quest participation to update")
+
+    changed_participations = [
+        p.model_copy(update={"status": status}).model_dump()
+        if p.quest_id == quest_id and p.character_id == character_id
+        else p.model_dump()
+        for p in state.quest_participations
+    ]
+    changed_quest = quest
+    if quest.reserved_by == character_id and status in ("포기", "실패"):
+        changed_quest = quest.model_copy(update={
+            "reserved_by": None,
+            "reservation_started_at_shijin": None,
+            "reopen_at_shijin": current_shijin,
+        })
+    any_active = any(
+        p["quest_id"] == quest_id and p["status"] in _ACTIVE
+        for p in changed_participations
+    )
+    new_quest_status = "진행중" if any_active else "모집중"
+    changed_quest = changed_quest.model_copy(update={"status": new_quest_status})
+    return GameState.model_validate({
+        **state.model_dump(),
+        "quests": _replace_quest(state, changed_quest),
+        "quest_participations": changed_participations,
+    })
+
+
+def record_quest_contribution(
+    state: GameState,
+    *,
+    quest_id: str,
+    character_id: str,
+    category: str,
+    rating: int | float,
+) -> GameState:
+    """Record a normalized 0..100 contribution rating for an active participant."""
+    if category not in {"combat", "intelligence", "investigation", "negotiation", "material_support"}:
+        raise ValueError("unknown quest contribution category")
+    _quest_and_participant(state, quest_id, character_id)
+    target = next(
+        (p for p in state.quest_participations
+         if p.quest_id == quest_id and p.character_id == character_id),
+        None,
+    )
+    if target is None or target.status not in _ACTIVE:
+        raise ValueError("contribution requires an active quest participant")
+    contribution = {**target.contribution, category: rating}
+    updated = QuestParticipationRecord.model_validate({
+        **target.model_dump(),
+        "status": "진행중",
+        "contribution": contribution,
+    })
+    participations = [
+        updated.model_dump()
+        if p.quest_id == quest_id and p.character_id == character_id
+        else p.model_dump()
+        for p in state.quest_participations
+    ]
+    return GameState.model_validate({
+        **state.model_dump(),
+        "quest_participations": participations,
+    })
+
+
+def allocate_quest_shared_reward(
+    state: GameState,
+    *,
+    quest_id: str,
+    total_units: int,
+) -> dict[str, int]:
+    """Allocate a divisible shared reward among contributors, excluding unique rewards."""
+    if not any(q.quest_id == quest_id for q in state.quests):
+        raise ValueError("unknown quest")
+    contributions = {
+        p.character_id: p.contribution
+        for p in state.quest_participations
+        if p.quest_id == quest_id and p.status in {"수락", "진행중", "완료"}
+    }
+    return distribute_integer_reward(total_units, contributions)
+
+
+__all__ = [
+    "accept_quest",
+    "update_quest_participation",
+    "record_quest_contribution",
+    "allocate_quest_shared_reward",
+]
