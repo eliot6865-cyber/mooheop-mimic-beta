@@ -39,7 +39,7 @@ class TechniqueRecord(CanonicalModel):
 
     technique_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    kind: Literal["공격", "방어", "반격"]
+    kind: str = Field(min_length=1)
     ap_cost: int | None = Field(default=None, ge=0)
     mp_cost: int | None = Field(default=None, ge=0)
     base_damage: int | None = Field(default=None, ge=0)
