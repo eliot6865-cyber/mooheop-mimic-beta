@@ -171,3 +171,56 @@ def test_evasion_requires_a_known_movement_martial_art():
         attack(state, hit_roll=100, evasion_selected=True, evasion_roll=95, critical_roll=None)
     assert state.npcs[0].hp == 100
     assert state.combat_encounters[0].ap_remaining["npc-a"] == 2
+
+
+def test_combat_round_resets_ap_after_both_fighters_exhaust_their_turns():
+    state = start(combat_state())
+    npc = state.npcs[0].model_copy(update={"martial_arts": [attacking_art()]})
+    state = GameState.model_validate({**state.model_dump(), "npcs": [npc.model_dump()]})
+    state = attack(state)
+
+    def npc_attack(current, action_id, event_id):
+        return resolve_attack_action(
+            current,
+            action_id=action_id,
+            encounter_id="fight-1",
+            actor_id="npc-a",
+            target_id="player",
+            martial_art_id="art-sword",
+            technique_id="tech-slash",
+            hit_roll=100,
+            critical_roll=100,
+            evasion_selected=False,
+            evasion_roll=None,
+            event_id=event_id,
+            occurred_at="서기 900년 1월 2일 축시",
+            current_shijin=1,
+        )
+
+    state = npc_attack(state, "npc-action-1", "event-npc-1")
+    state = resolve_attack_action(
+        state, action_id="player-action-2", encounter_id="fight-1",
+        actor_id="player", target_id="npc-a", martial_art_id="art-sword",
+        technique_id="tech-slash", hit_roll=100, critical_roll=100,
+        evasion_selected=False, evasion_roll=None, event_id="event-player-2",
+        occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+    )
+    state = npc_attack(state, "npc-action-2", "event-npc-2")
+    encounter = state.combat_encounters[0]
+    assert encounter.round_number == 2
+    assert encounter.ap_remaining == encounter.ap_per_round == {"player": 2, "npc-a": 2}
+    assert encounter.current_actor_id == "player"
+
+
+def test_combat_ends_when_target_hp_reaches_zero_without_marking_death():
+    state = combat_state()
+    npc = state.npcs[0].model_copy(update={"hp": 1})
+    state = GameState.model_validate({**state.model_dump(), "npcs": [npc.model_dump()]})
+    state = start(state)
+    updated = attack(state)
+    encounter = updated.combat_encounters[0]
+    assert updated.npcs[0].hp == 0
+    assert encounter.status == "종료"
+    assert encounter.winner_id == "player"
+    assert encounter.current_actor_id is None
+    assert updated.npcs[0].life_status is None
