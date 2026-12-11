@@ -594,3 +594,46 @@ def test_save_record_rejects_self_referential_save_ids(reference_field, error):
             state=GameState(),
             **{reference_field: "save-self"},
         )
+
+
+def test_family_lifecycle_records_validate_members_and_event_provenance():
+    from app.domain.life_models import FamilyRecord, MarriageRecord, ParentChildRecord, SuccessionRecord
+    people = [
+        CharacterRecord(character_id="parent-a", name="부"),
+        CharacterRecord(character_id="parent-b", name="모"),
+        CharacterRecord(character_id="child", name="자"),
+    ]
+    events = [
+        EventRecord(event_id="marriage-event", occurred_at="시각", event_type="혼인"),
+        EventRecord(event_id="birth-event", occurred_at="시각", event_type="출생"),
+        EventRecord(event_id="succession-event", occurred_at="시각", event_type="가주 승계"),
+    ]
+    family = FamilyRecord(
+        family_id="family-a", name="이씨 가문",
+        member_ids=["parent-a", "parent-b", "child"],
+        founder_id="parent-a", head_id="child", established_at_shijin=0,
+        marriages=[MarriageRecord(marriage_id="marriage-a", partner_ids=["parent-a", "parent-b"], married_at_shijin=0, event_id="marriage-event")],
+        parent_child=[ParentChildRecord(relation_id="lineage-a", parent_ids=["parent-a", "parent-b"], child_id="child", born_at_shijin=0, event_id="birth-event")],
+        succession_history=[SuccessionRecord(succession_id="succession-a", predecessor_id="parent-a", successor_id="child", occurred_at_shijin=0, event_id="succession-event")],
+    )
+    state = GameState(player=people[0], npcs=people[1:], events=events, families=[family])
+    assert state.families[0].parent_child[0].child_id == "child"
+
+
+def test_family_rejects_invalid_members_and_marriage():
+    from app.domain.life_models import FamilyRecord, MarriageRecord
+    with pytest.raises(ValidationError, match="family founder"):
+        FamilyRecord(family_id="family-a", name="가문", member_ids=["member-a"], founder_id="missing", established_at_shijin=0)
+    with pytest.raises(ValidationError, match="distinct"):
+        MarriageRecord(marriage_id="marriage-a", partner_ids=["same", "same"], married_at_shijin=0, event_id="event-a")
+
+
+def test_game_state_rejects_family_references_without_known_characters_or_events():
+    from app.domain.life_models import FamilyRecord, MarriageRecord
+    family = FamilyRecord(
+        family_id="family-a", name="가문", member_ids=["player"],
+        founder_id="player", established_at_shijin=0,
+        marriages=[MarriageRecord(marriage_id="marriage-a", partner_ids=["player", "missing"], married_at_shijin=0, event_id="missing-event")],
+    )
+    with pytest.raises(ValidationError, match="unknown member"):
+        GameState(player=CharacterRecord(character_id="player", name="주인공"), families=[family])
