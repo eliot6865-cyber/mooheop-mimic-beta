@@ -81,3 +81,6 @@
 
 - `InformationTransmissionPlanRecord`: NPC 발신자/수신자, 원본 정보, 전송 방식, 결과 정보/요약, 계획 사건/전송 사건 ID, 대기/전달 상태.
 - `NpcGoalRecord.action_type=share_information`와 `NpcScheduleRecord`를 연결해 수신자 위치와 발신자 지식 조건이 맞을 때 자동 실행한다.
+
+
+- `InformationTransmissionPlanRecord`: NPC 정보 전달 계획과 원본/결과 정보, 전달 사건 예약, 대기/전달 상태를 기록한다.

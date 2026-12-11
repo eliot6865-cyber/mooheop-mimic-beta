@@ -434,8 +434,11 @@
 - 전체 스택 거래의 원자 정산 및 거래 원장.
 - canonical 12시진 세계 시계와 GameSession 원자 전이/검증 저장본 복원.
 - 1대1 전투 상태 기계와 공격/회피 처리, 라운드 AP 재설정 및 전투불능 종료.
-- 최신 검증: 374 passed, 0 failed, Starlette/httpx deprecation warning 1건.
+- 최신 검증: 376 passed, 0 failed, Starlette/httpx deprecation warning 1건.
 - 미완료 핵심: 1대2/다수 전투, 방어/반격/상태 이상 연동, NPC 장기 목표 선택·정보전, 시장 가격/흥정/부분 스택, 외부 검증기·계정 인증·영속 세션·UI/API·배포.
 
 
 - NPC 정보 전달: 정확 전달, 소문, 의도적 왜곡, 비공개 정보 유출을 정보 전송 원장과 사건으로 기록한다.
+
+
+- NPC 목표 기반 정보 전달 계획 실행 및 수신자 위치 대기 조건 연결.
