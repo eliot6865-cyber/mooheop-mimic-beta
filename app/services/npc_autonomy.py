@@ -254,6 +254,11 @@ def record_opportunity_discovery(
         location_id=location_id,
         preconditions=preconditions,
     )
+    if source == "정보" and not any(
+        info.subject_id == opportunity_id and character_id in info.known_by
+        for info in state.information
+    ):
+        raise ValueError("information-based discovery requires information known by the character")
     if _event_exists(state, event_id):
         raise ValueError("duplicate event_id")
     discovery = OpportunityDiscoveryRecord(
