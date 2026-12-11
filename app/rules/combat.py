@@ -96,9 +96,14 @@ def calculate_weapon_affinity_hit_threshold(
 def calculate_weapon_affinity_damage(
     damage: int | Decimal, grade: WeaponAffinityGrade | str
 ) -> int:
-    value = Decimal(str(damage))
-    if value < 0:
-        raise ValueError("damage must be non-negative")
+    if isinstance(damage, bool):
+        raise ValueError("damage must be a finite non-negative number")
+    try:
+        value = Decimal(str(damage))
+    except Exception as exc:
+        raise ValueError("damage must be a finite non-negative number") from exc
+    if not value.is_finite() or value < 0:
+        raise ValueError("damage must be a finite non-negative number")
     modifier = weapon_affinity_numeric_modifier(grade)
     adjusted = value * (Decimal(1) + modifier.damage_bonus_percent / Decimal(100))
     return int(adjusted.to_integral_value(rounding=ROUND_FLOOR))
