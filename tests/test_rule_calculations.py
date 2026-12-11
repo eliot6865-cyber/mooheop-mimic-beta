@@ -151,3 +151,16 @@ def test_hp_recovery_rounds_and_applies_minimum_per_shijin():
     assert calculate_hp_recovery_amount(75, "rest", duration_shijin=3) == 3
     assert calculate_hp_recovery_amount(75, "sleep", duration_shijin=3) == 6
     assert calculate_hp_recovery_amount(75, "rest", duration_shijin=0) == 0
+
+
+
+@pytest.mark.parametrize("bad_value", [True, float("nan"), float("inf")])
+def test_decimal_combat_helpers_reject_boolean_and_non_finite_values(bad_value):
+    with pytest.raises(ValueError):
+        calculate_critical_damage(bad_value)
+    with pytest.raises(ValueError):
+        calculate_final_damage_after_defense(bad_value, 100, 0)
+    with pytest.raises(ValueError):
+        calculate_final_damage_after_defense(100, 100, bad_value)
+    with pytest.raises(ValueError):
+        calculate_mp_discount_percent(1, False, [bad_value])
