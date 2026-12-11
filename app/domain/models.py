@@ -305,7 +305,18 @@ class GameState(CanonicalModel):
         schedule_ids = [schedule.schedule_id for schedule in self.npc_schedules]
         schedule_event_ids = [schedule.event_id for schedule in self.npc_schedules]
         scheduled_execution_ids = [schedule.execution_id for schedule in self.npc_schedules]
-        schedule_result_ids = [schedule.result_id for schedule in self.npc_schedules if schedule.result_id is not None]
+        scheduled_travel_result_ids = [
+            schedule.result_id for schedule in self.npc_schedules
+            if schedule.action_type == "travel" and schedule.result_id is not None
+        ]
+        scheduled_discovery_result_ids = [
+            schedule.result_id for schedule in self.npc_schedules
+            if schedule.action_type == "discover" and schedule.result_id is not None
+        ]
+        scheduled_acquisition_result_ids = [
+            schedule.result_id for schedule in self.npc_schedules
+            if schedule.action_type == "acquire" and schedule.result_id is not None
+        ]
         execution_ids = [execution.execution_id for execution in self.schedule_executions]
         executed_schedule_ids = [
             execution.schedule_id for execution in self.schedule_executions
@@ -336,7 +347,9 @@ class GameState(CanonicalModel):
             ("schedule_id", schedule_ids),
             ("scheduled_event_id", schedule_event_ids),
             ("scheduled_execution_id", scheduled_execution_ids),
-            ("schedule_result_id", schedule_result_ids),
+            ("scheduled_travel_result_id", scheduled_travel_result_ids),
+            ("scheduled_discovery_result_id", scheduled_discovery_result_ids),
+            ("scheduled_acquisition_result_id", scheduled_acquisition_result_ids),
             ("execution_id", execution_ids),
             ("executed_schedule_id", executed_schedule_ids),
             ("information_id", information_ids),
