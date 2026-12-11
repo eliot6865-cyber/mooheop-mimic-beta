@@ -6,10 +6,12 @@ from app.rules.character import (
     classify_talent_roll,
     simultaneous_meditation_method_limit,
     resolve_realm_breakthrough,
+    resolve_initial_core_stats,
 )
 
 from app.rules.combat import (
     AttackResolution,
+    EvasionAttackResolution,
     CultivationPosition,
     CultivationRealm,
     CultivationSubstage,
@@ -21,6 +23,7 @@ from app.rules.combat import (
     weapon_affinity_numeric_modifier,
     calculate_round_ap,
     resolve_attack,
+    resolve_attack_with_evasion,
     spend_action_points,
     spend_action_resources,
     spend_counter_resources,
@@ -58,7 +61,9 @@ __all__ = [
     "classify_talent_roll",
     "simultaneous_meditation_method_limit",
     "resolve_realm_breakthrough",
+    "resolve_initial_core_stats",
     "AttackResolution",
+    "EvasionAttackResolution",
     "CultivationPosition",
     "CultivationRealm",
     "CultivationSubstage",
@@ -70,6 +75,7 @@ __all__ = [
     "weapon_affinity_numeric_modifier",
     "calculate_round_ap",
     "resolve_attack",
+    "resolve_attack_with_evasion",
     "spend_action_points",
     "spend_action_resources",
     "spend_counter_resources",
