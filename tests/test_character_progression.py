@@ -47,7 +47,7 @@ def test_core_stat_xp_blocks_over_100_without_verified_permanent_enhancement():
 
 def test_core_stat_xp_allows_over_100_only_with_explicit_confirmation():
     updated = apply_core_stat_xp(
-        character(strength=99, strength_xp=75),
+        character(strength=100, strength_xp=75),
         stat_name="STR",
         gained_xp=50,
         permanent_enhancement_confirmed=True,
