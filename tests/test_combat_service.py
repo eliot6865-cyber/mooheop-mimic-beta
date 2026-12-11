@@ -73,7 +73,7 @@ def attack(state, **overrides):
         "target_id": "npc-a",
         "martial_art_id": "art-sword",
         "technique_id": "tech-slash",
-        "hit_roll": 1,
+        "hit_roll": 100,
         "critical_roll": 100,
         "evasion_selected": False,
         "evasion_roll": None,
@@ -108,7 +108,7 @@ def test_attack_action_spends_ap_mp_and_updates_target_hp_atomically():
 
 def test_missed_attack_spends_attacker_resources_but_not_defender_evasion_ap():
     state = start(combat_state())
-    updated = attack(state, hit_roll=100, critical_roll=None)
+    updated = attack(state, hit_roll=1, critical_roll=None)
     assert updated.combat_actions[0].hit is False
     assert updated.combat_actions[0].defender_ap_spent == 0
     assert updated.combat_encounters[0].ap_remaining["npc-a"] == 2
@@ -118,7 +118,7 @@ def test_missed_attack_spends_attacker_resources_but_not_defender_evasion_ap():
 def test_successful_evasion_spends_one_defender_ap_and_prevents_damage():
     state = start(combat_state())
     updated = attack(
-        state, evasion_selected=True, evasion_roll=95, critical_roll=None,
+        state, hit_roll=100, evasion_selected=True, evasion_roll=95, critical_roll=None,
     )
     assert updated.combat_actions[0].evasion_attempted is True
     assert updated.combat_actions[0].evasion_succeeded is True
