@@ -1,0 +1,45 @@
+import pytest
+
+from app.rules.character import (
+    TalentGrade,
+    classify_talent_roll,
+    simultaneous_meditation_method_limit,
+)
+
+
+@pytest.mark.parametrize(
+    ("roll", "expected"),
+    [
+        (1, TalentGrade.COMMON),
+        (55, TalentGrade.COMMON),
+        (56, TalentGrade.GIFTED),
+        (85, TalentGrade.GIFTED),
+        (86, TalentGrade.GENIUS),
+        (96, TalentGrade.GENIUS),
+        (97, TalentGrade.PEERLESS_GENIUS),
+        (99, TalentGrade.PEERLESS_GENIUS),
+        (100, TalentGrade.MARTIAL_PRODIGY),
+    ],
+)
+def test_talent_d100_uses_canonical_five_bands(roll, expected):
+    assert classify_talent_roll(roll) is expected
+
+
+@pytest.mark.parametrize(
+    ("grade", "expected_limit"),
+    [
+        (TalentGrade.COMMON, 1),
+        (TalentGrade.GIFTED, 2),
+        (TalentGrade.GENIUS, 2),
+        (TalentGrade.PEERLESS_GENIUS, 3),
+        (TalentGrade.MARTIAL_PRODIGY, 4),
+    ],
+)
+def test_talent_controls_simultaneous_meditation_method_limit(grade, expected_limit):
+    assert simultaneous_meditation_method_limit(grade) == expected_limit
+
+
+@pytest.mark.parametrize("roll", [0, 101, True, 1.5])
+def test_talent_roll_rejects_invalid_d100_values(roll):
+    with pytest.raises(ValueError):
+        classify_talent_roll(roll)
