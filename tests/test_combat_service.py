@@ -1,0 +1,157 @@
+import pytest
+
+from app.domain.models import (
+    CharacterRecord,
+    GameState,
+    MartialArtRecord,
+    TechniqueRecord,
+)
+from app.services.combat import resolve_attack_action, start_combat_encounter
+
+
+def fighter(character_id, name, *, realm="삼류", stage="초입", hp=100, mp=100, stats=None, arts=None, location="yard"):
+    return CharacterRecord(
+        character_id=character_id,
+        name=name,
+        realm=realm,
+        realm_stage=stage,
+        hp=hp,
+        mp=mp,
+        core_stats=stats or {"STR": 40, "AGI": 50, "STA": 40, "DUR": 30, "SENSE": 50},
+        martial_arts=arts or [],
+        location=location,
+    )
+
+
+def attacking_art():
+    return MartialArtRecord(
+        martial_art_id="art-sword",
+        name="청풍검법",
+        category="검법",
+        martial_realm_stars=2,
+        martial_realm_mastered=False,
+        overall_mastery_stars=2,
+        overall_mastered=False,
+        techniques=[
+            TechniqueRecord(
+                technique_id="tech-slash",
+                name="횡소천군",
+                kind="공격",
+                ap_cost=1,
+                mp_cost=10,
+                base_damage=20,
+                mastery_stars=2,
+                mastered=False,
+            )
+        ],
+    )
+
+
+def combat_state():
+    player = fighter("player", "甲", arts=[attacking_art()])
+    npc = fighter("npc-a", "乙")
+    return GameState(player=player, npcs=[npc], world_tick_shijin=1)
+
+
+def start(state):
+    return start_combat_encounter(
+        state,
+        encounter_id="fight-1",
+        participant_ids=["player", "npc-a"],
+        turn_order=["player", "npc-a"],
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=1,
+    )
+
+
+def attack(state, **overrides):
+    args = {
+        "action_id": "action-1",
+        "encounter_id": "fight-1",
+        "actor_id": "player",
+        "target_id": "npc-a",
+        "martial_art_id": "art-sword",
+        "technique_id": "tech-slash",
+        "hit_roll": 1,
+        "critical_roll": 100,
+        "evasion_selected": False,
+        "evasion_roll": None,
+        "event_id": "event-attack",
+        "occurred_at": "서기 900년 1월 2일 축시",
+        "current_shijin": 1,
+    }
+    args.update(overrides)
+    return resolve_attack_action(state, **args)
+
+
+def test_start_combat_calculates_round_ap_and_turn_order():
+    state = start(combat_state())
+    encounter = state.combat_encounters[0]
+    assert encounter.ap_per_round == {"player": 2, "npc-a": 2}
+    assert encounter.current_actor_id == "player"
+    assert encounter.status == "진행중"
+
+
+def test_attack_action_spends_ap_mp_and_updates_target_hp_atomically():
+    state = start(combat_state())
+    updated = attack(state)
+    assert updated.player.mp < state.player.mp
+    assert updated.combat_encounters[0].ap_remaining["player"] == 1
+    assert updated.combat_encounters[0].current_actor_id == "npc-a"
+    assert updated.npcs[0].hp < state.npcs[0].hp
+    assert updated.combat_actions[0].hit is True
+    assert updated.combat_actions[0].damage > 0
+    assert state.player.mp == 100
+    assert state.npcs[0].hp == 100
+
+
+def test_missed_attack_spends_attacker_resources_but_not_defender_evasion_ap():
+    state = start(combat_state())
+    updated = attack(state, hit_roll=100, critical_roll=None)
+    assert updated.combat_actions[0].hit is False
+    assert updated.combat_actions[0].defender_ap_spent == 0
+    assert updated.combat_encounters[0].ap_remaining["npc-a"] == 2
+    assert updated.npcs[0].hp == 100
+
+
+def test_successful_evasion_spends_one_defender_ap_and_prevents_damage():
+    state = start(combat_state())
+    updated = attack(
+        state, evasion_selected=True, evasion_roll=95, critical_roll=None,
+    )
+    assert updated.combat_actions[0].evasion_attempted is True
+    assert updated.combat_actions[0].evasion_succeeded is True
+    assert updated.combat_actions[0].damage == 0
+    assert updated.npcs[0].hp == 100
+    assert updated.combat_encounters[0].ap_remaining["npc-a"] == 1
+
+
+def test_attack_rejects_wrong_turn_or_missing_technique_costs_without_mutation():
+    state = start(combat_state())
+    with pytest.raises(ValueError, match="not this character's turn"):
+        attack(state, actor_id="npc-a", target_id="player")
+    broken_art = attacking_art().model_copy(update={
+        "techniques": [attacking_art().techniques[0].model_copy(update={"ap_cost": None})],
+    })
+    broken = GameState.model_validate({
+        **state.model_dump(),
+        "player": state.player.model_copy(update={"martial_arts": [broken_art]}).model_dump(),
+    })
+    with pytest.raises(ValueError, match="combat data is incomplete"):
+        attack(broken)
+    assert state.player.mp == 100
+    assert state.npcs[0].hp == 100
+
+
+def test_combat_requires_explicit_realm_stats_and_location():
+    state = GameState(
+        player=fighter("player", "甲", realm=None),
+        npcs=[fighter("npc-a", "乙")],
+    )
+    with pytest.raises(ValueError, match="known cultivation realm"):
+        start_combat_encounter(
+            state, encounter_id="fight-1", participant_ids=["player", "npc-a"],
+            turn_order=["player", "npc-a"], location_id="yard",
+            occurred_at="시각", current_shijin=0,
+        )

@@ -1,0 +1,300 @@
+"""Validated 1v1 combat encounter and attack-action state machine."""
+
+from decimal import Decimal
+from app.domain.models import (
+    CombatActionRecord,
+    CombatEncounterRecord,
+    EventRecord,
+    GameState,
+)
+from app.rules.combat import (
+    CultivationPosition,
+    CultivationRealm,
+    CultivationSubstage,
+    calculate_combat_hit_threshold,
+    calculate_round_ap,
+    calculate_technique_mp_cost,
+    resolve_attack_with_evasion,
+    spend_action_resources,
+    validate_technique_ap_cost,
+)
+
+
+def _characters(state: GameState):
+    return ([state.player] if state.player is not None else []) + list(state.npcs)
+
+
+def _replace_character(state: GameState, replacement):
+    player = state.player
+    npcs = list(state.npcs)
+    if player is not None and player.character_id == replacement.character_id:
+        player = replacement
+    else:
+        npcs = [
+            replacement if npc.character_id == replacement.character_id else npc
+            for npc in npcs
+        ]
+    return player, npcs
+
+
+def start_combat_encounter(
+    state: GameState,
+    *,
+    encounter_id: str,
+    participant_ids: list[str],
+    turn_order: list[str],
+    location_id: str,
+    occurred_at: str,
+    current_shijin: int,
+) -> GameState:
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("combat start time must match the current world clock")
+    if any(item.encounter_id == encounter_id for item in state.combat_encounters):
+        raise ValueError("combat encounter ID already exists")
+    if len(participant_ids) != 2 or len(set(participant_ids)) != 2:
+        raise ValueError("this combat engine currently requires exactly two unique participants")
+    if len(turn_order) != 2 or set(turn_order) != set(participant_ids):
+        raise ValueError("turn order must list both participants exactly once")
+    characters = {character.character_id: character for character in _characters(state)}
+    if any(character_id not in characters for character_id in participant_ids):
+        raise ValueError("unknown combat participant")
+    if any(
+        encounter.status == "진행중" and set(encounter.participant_ids).intersection(participant_ids)
+        for encounter in state.combat_encounters
+    ):
+        raise ValueError("a combat participant is already in an active encounter")
+    for character_id in participant_ids:
+        character = characters[character_id]
+        if character.realm is None or character.realm_stage is None:
+            raise ValueError("combat AP requires a known cultivation realm and substage")
+        if character.hp is None or character.mp is None or set(character.core_stats) != {"STR", "AGI", "STA", "DUR", "SENSE"}:
+            raise ValueError("combat requires HP, MP, and complete core stats")
+        if _location_id(character.location) != location_id:
+            raise ValueError("all combat participants must be at the encounter location")
+    first, second = (characters[item] for item in participant_ids)
+    first_ap, second_ap = calculate_round_ap(
+        CultivationPosition(CultivationRealm(first.realm), CultivationSubstage(first.realm_stage)),
+        CultivationPosition(CultivationRealm(second.realm), CultivationSubstage(second.realm_stage)),
+    )
+    ap_by_id = {participant_ids[0]: first_ap, participant_ids[1]: second_ap}
+    encounter = CombatEncounterRecord(
+        encounter_id=encounter_id,
+        participant_ids=participant_ids,
+        turn_order=turn_order,
+        ap_per_round=ap_by_id,
+        ap_remaining=ap_by_id,
+        current_actor_id=turn_order[0],
+        round_number=1,
+        location_id=location_id,
+        started_at_shijin=current_shijin,
+        status="진행중",
+    )
+    event = EventRecord(
+        event_id=f"{encounter_id}:start",
+        occurred_at=occurred_at,
+        location=location_id,
+        cause="전투 개시",
+        related_entities=[encounter_id, *participant_ids],
+        event_type="전투 시작",
+        result="1대1 전투 시작",
+    )
+    return GameState.model_validate({
+        **state.model_dump(),
+        "combat_encounters": [*state.combat_encounters, encounter.model_dump()],
+        "events": [*state.events, event.model_dump()],
+    })
+
+
+def _movement_mastery(character):
+    arts = [
+        art for art in character.martial_arts
+        if art.category in ("경공", "경공술", "lightness_footwork")
+    ]
+    if not arts:
+        return 0, False
+    art = max(arts, key=lambda item: item.overall_mastery_stars or 0)
+    return art.overall_mastery_stars or 0, art.overall_mastered
+
+
+def _next_turn(encounter: CombatEncounterRecord, ap_remaining: dict[str, int]):
+    order = encounter.turn_order
+    index = order.index(encounter.current_actor_id)
+    for offset in range(1, len(order) + 1):
+        candidate = order[(index + offset) % len(order)]
+        if ap_remaining[candidate] > 0:
+            return encounter.round_number, candidate, ap_remaining
+    refreshed = dict(encounter.ap_per_round)
+    return encounter.round_number + 1, order[0], refreshed
+
+
+def resolve_attack_action(
+    state: GameState,
+    *,
+    action_id: str,
+    encounter_id: str,
+    actor_id: str,
+    target_id: str,
+    martial_art_id: str,
+    technique_id: str,
+    hit_roll: int,
+    critical_roll: int | None,
+    evasion_selected: bool,
+    evasion_roll: int | None,
+    event_id: str,
+    occurred_at: str,
+    current_shijin: int,
+) -> GameState:
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("combat action time must match the current world clock")
+    if any(action.action_id == action_id for action in state.combat_actions):
+        raise ValueError("combat action ID already exists")
+    encounter = next((item for item in state.combat_encounters if item.encounter_id == encounter_id), None)
+    if encounter is None or encounter.status != "진행중":
+        raise ValueError("active combat encounter not found")
+    if encounter.current_actor_id != actor_id:
+        raise ValueError("it is not this character's turn")
+    if target_id not in encounter.participant_ids or target_id == actor_id:
+        raise ValueError("target must be the other combat participant")
+    characters = {character.character_id: character for character in _characters(state)}
+    attacker, target = characters[actor_id], characters[target_id]
+    martial_art = next((art for art in attacker.martial_arts if art.martial_art_id == martial_art_id), None)
+    if martial_art is None:
+        raise ValueError("attacker does not know the selected martial art")
+    technique = next((item for item in martial_art.techniques if item.technique_id == technique_id), None)
+    if technique is None:
+        raise ValueError("selected technique does not belong to the martial art")
+    required = (
+        martial_art.martial_realm_stars,
+        martial_art.overall_mastery_stars,
+        technique.mastery_stars,
+        technique.ap_cost,
+        technique.mp_cost,
+        technique.base_damage,
+    )
+    if any(value is None for value in required):
+        raise ValueError("technique or martial-art combat data is incomplete")
+    if target.hp is None:
+        raise ValueError("target HP is not specified")
+    ap_cost = validate_technique_ap_cost(technique.ap_cost)
+    mp_cost = calculate_technique_mp_cost(
+        technique.mp_cost,
+        martial_art.overall_mastery_stars,
+        martial_art.overall_mastered,
+    )
+    attacker_ap = encounter.ap_remaining[actor_id]
+    remaining_attacker_ap, remaining_attacker_mp = spend_action_resources(
+        current_ap=attacker_ap,
+        current_mp=attacker.mp,
+        ap_cost=ap_cost,
+        mp_cost=mp_cost,
+    )
+    hit_threshold = calculate_combat_hit_threshold(
+        attacker.core_stats["AGI"],
+        attacker.core_stats["SENSE"],
+        martial_art.overall_mastery_stars,
+        martial_art.overall_mastered,
+        technique.mastery_stars,
+        technique.mastered,
+    )
+    if technique.hit_modifier is not None:
+        hit_threshold = max(1, min(99, hit_threshold - technique.hit_modifier))
+    movement_stars, movement_mastered = _movement_mastery(target)
+    resolution = resolve_attack_with_evasion(
+        hit_roll=hit_roll,
+        critical_roll=critical_roll,
+        hit_threshold=hit_threshold,
+        attacker_agi=attacker.core_stats["AGI"],
+        attacker_sense=attacker.core_stats["SENSE"],
+        base_damage=technique.base_damage,
+        martial_realm_stars=martial_art.martial_realm_stars,
+        martial_realm_mastered=martial_art.martial_realm_mastered,
+        overall_mastery_stars=martial_art.overall_mastery_stars,
+        overall_mastered=martial_art.overall_mastered,
+        technique_mastery_stars=technique.mastery_stars,
+        technique_mastered=technique.mastered,
+        target_defense=target.core_stats["DUR"],
+        defender_agi=target.core_stats["AGI"],
+        defender_sense=target.core_stats["SENSE"],
+        movement_mastery_stars=movement_stars,
+        movement_mastered=movement_mastered,
+        defender_current_ap=encounter.ap_remaining[target_id],
+        evasion_selected=evasion_selected,
+        evasion_roll=evasion_roll,
+        weapon_affinity=None,
+    )
+    damage = int(resolution.attack.final_damage)
+    updated_attacker = attacker.model_copy(update={"mp": remaining_attacker_mp})
+    updated_target = target.model_copy(update={"hp": max(0, target.hp - damage)})
+    player, npcs = _replace_character(state, updated_attacker)
+    intermediate = GameState.model_validate({
+        **state.model_dump(),
+        "player": player.model_dump() if player is not None else None,
+        "npcs": [npc.model_dump() for npc in npcs],
+    })
+    player, npcs = _replace_character(intermediate, updated_target)
+    ap_remaining = dict(encounter.ap_remaining)
+    ap_remaining[actor_id] = remaining_attacker_ap
+    ap_remaining[target_id] = resolution.defender_ap_remaining
+    ended = updated_target.hp == 0
+    if ended:
+        next_round, next_actor = encounter.round_number, None
+        winner_id = actor_id
+        status = "종료"
+    else:
+        next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining)
+        winner_id = None
+        status = "진행중"
+    updated_encounter = encounter.model_copy(update={
+        "ap_remaining": ap_remaining,
+        "round_number": next_round,
+        "current_actor_id": next_actor,
+        "status": status,
+        "winner_id": winner_id,
+    })
+    action = CombatActionRecord(
+        action_id=action_id,
+        encounter_id=encounter_id,
+        actor_id=actor_id,
+        target_id=target_id,
+        martial_art_id=martial_art_id,
+        technique_id=technique_id,
+        round_number=encounter.round_number,
+        occurred_at_shijin=current_shijin,
+        ap_spent=ap_cost,
+        mp_spent=mp_cost,
+        defender_ap_spent=1 if resolution.evasion_attempted else 0,
+        hit_roll=hit_roll,
+        critical_roll=critical_roll,
+        evasion_selected=evasion_selected,
+        evasion_roll=evasion_roll,
+        evasion_attempted=resolution.evasion_attempted,
+        evasion_succeeded=resolution.evasion_succeeded,
+        hit=resolution.attack.hit,
+        critical=resolution.attack.critical,
+        damage=damage,
+        result=f"{technique.name}: {'명중' if resolution.attack.hit else '빗나감'}, 피해 {damage}",
+        event_id=event_id,
+    )
+    event = EventRecord(
+        event_id=event_id,
+        occurred_at=occurred_at,
+        location=encounter.location_id,
+        cause=f"{attacker.name}의 {technique.name}",
+        related_entities=[action_id, encounter_id, actor_id, target_id],
+        event_type="전투 행동",
+        result=action.result,
+    )
+    return GameState.model_validate({
+        **intermediate.model_dump(),
+        "player": player.model_dump() if player is not None else None,
+        "npcs": [npc.model_dump() for npc in npcs],
+        "combat_encounters": [
+            updated_encounter.model_dump() if item.encounter_id == encounter_id else item.model_dump()
+            for item in intermediate.combat_encounters
+        ],
+        "combat_actions": [*intermediate.combat_actions, action.model_dump()],
+        "events": [*intermediate.events, event.model_dump()],
+    })
+
+
+__all__ = ["start_combat_encounter", "resolve_attack_action"]

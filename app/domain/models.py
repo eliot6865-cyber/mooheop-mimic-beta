@@ -115,6 +115,7 @@ class MartialArtRecord(CanonicalModel):
     category: str | None = None
     grade: Literal["기본", "일반", "고급", "절학", "비전", "신공", "전설"] | None = None
     martial_realm_stars: StrictInt | None = Field(default=None, ge=1, le=10)
+    martial_realm_mastered: StrictBool = False
     overall_mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
     overall_mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
     overall_mastered: StrictBool = False
@@ -245,6 +246,80 @@ class CharacterRecord(CanonicalModel):
             if isinstance(progress, bool) or not isinstance(progress, int) or not 1 <= progress <= 100:
                 raise ValueError(f"insight progress for {area} must be from 1 to 100")
         return value
+
+
+class CombatEncounterRecord(CanonicalModel):
+    encounter_id: str = Field(min_length=1)
+    participant_ids: list[str] = Field(min_length=2, max_length=2)
+    turn_order: list[str] = Field(min_length=2, max_length=2)
+    ap_per_round: dict[str, StrictInt]
+    ap_remaining: dict[str, StrictInt]
+    current_actor_id: str | None = None
+    round_number: StrictInt = Field(default=1, ge=1)
+    location_id: str = Field(min_length=1)
+    started_at_shijin: StrictInt = Field(ge=0)
+    status: Literal["진행중", "종료"] = "진행중"
+    winner_id: str | None = None
+
+    @model_validator(mode="after")
+    def validate_encounter(self) -> "CombatEncounterRecord":
+        participants = set(self.participant_ids)
+        if len(participants) != 2 or set(self.turn_order) != participants:
+            raise ValueError("combat encounter requires two unique participants and a complete turn order")
+        if set(self.ap_per_round) != participants or set(self.ap_remaining) != participants:
+            raise ValueError("combat AP maps must contain exactly the encounter participants")
+        if any(value < 0 for value in self.ap_per_round.values()) or any(value < 0 for value in self.ap_remaining.values()):
+            raise ValueError("combat AP values must be non-negative")
+        if self.status == "진행중":
+            if self.current_actor_id not in participants or self.ap_remaining[self.current_actor_id] <= 0:
+                raise ValueError("active combat encounter requires a current actor with remaining AP")
+            if self.winner_id is not None:
+                raise ValueError("active combat encounter cannot have a winner")
+        else:
+            if self.current_actor_id is not None or self.winner_id not in participants:
+                raise ValueError("ended combat encounter requires a winner and no current actor")
+        return self
+
+
+class CombatActionRecord(CanonicalModel):
+    action_id: str = Field(min_length=1)
+    encounter_id: str = Field(min_length=1)
+    actor_id: str = Field(min_length=1)
+    target_id: str = Field(min_length=1)
+    martial_art_id: str = Field(min_length=1)
+    technique_id: str = Field(min_length=1)
+    round_number: StrictInt = Field(ge=1)
+    occurred_at_shijin: StrictInt = Field(ge=0)
+    ap_spent: StrictInt = Field(ge=0)
+    mp_spent: StrictInt = Field(ge=0)
+    defender_ap_spent: StrictInt = Field(ge=0)
+    hit_roll: StrictInt = Field(ge=1, le=100)
+    critical_roll: StrictInt | None = Field(default=None, ge=1, le=100)
+    evasion_selected: StrictBool
+    evasion_roll: StrictInt | None = Field(default=None, ge=1, le=100)
+    evasion_attempted: StrictBool
+    evasion_succeeded: StrictBool | None = None
+    hit: StrictBool
+    critical: StrictBool
+    damage: StrictInt = Field(ge=0)
+    result: str = Field(min_length=1)
+    event_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_resolution(self) -> "CombatActionRecord":
+        if self.actor_id == self.target_id:
+            raise ValueError("combat action actor and target must differ")
+        if not self.evasion_attempted:
+            if self.evasion_succeeded is not None or self.defender_ap_spent != 0 or self.evasion_roll is not None:
+                raise ValueError("non-attempted evasion cannot have a result, roll, or AP cost")
+        else:
+            if not self.evasion_selected or self.evasion_succeeded is None or self.defender_ap_spent != 1 or self.evasion_roll is None:
+                raise ValueError("attempted evasion requires selection, a roll, a result, and one AP")
+        if not self.hit and (self.critical or self.damage != 0 or self.evasion_attempted):
+            raise ValueError("a missed attack cannot crit, deal damage, or trigger evasion")
+        if self.evasion_succeeded is True and (self.critical or self.damage != 0):
+            raise ValueError("successful evasion must prevent critical damage")
+        return self
 
 
 class CurrencyTransactionRecord(CanonicalModel):
@@ -453,6 +528,8 @@ class GameState(CanonicalModel):
     events: list[EventRecord] = Field(default_factory=list)
     currency_transactions: list[CurrencyTransactionRecord] = Field(default_factory=list)
     trades: list[TradeRecord] = Field(default_factory=list)
+    combat_encounters: list[CombatEncounterRecord] = Field(default_factory=list)
+    combat_actions: list[CombatActionRecord] = Field(default_factory=list)
     trade_offers: list[TradeOfferRecord] = Field(default_factory=list)
     quests: list[QuestRecord] = Field(default_factory=list)
     quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
@@ -493,6 +570,8 @@ class GameState(CanonicalModel):
         trade_offer_currency_event_ids = [offer.currency_event_id for offer in self.trade_offers]
         trade_offer_item_event_ids = [offer.item_event_id for offer in self.trade_offers]
         trade_offer_event_ids = [offer.offer_event_id for offer in self.trade_offers]
+        combat_encounter_ids = [encounter.encounter_id for encounter in self.combat_encounters]
+        combat_action_ids = [action.action_id for action in self.combat_actions]
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         reward_claim_ids = [claim.claim_id for claim in self.quest_reward_claims]
         reward_claim_keys = [(claim.quest_id, claim.character_id) for claim in self.quest_reward_claims]
@@ -559,6 +638,8 @@ class GameState(CanonicalModel):
             ("trade_offer_currency_event_id", trade_offer_currency_event_ids),
             ("trade_offer_item_event_id", trade_offer_item_event_ids),
             ("trade_offer_event_id", trade_offer_event_ids),
+            ("combat_encounter_id", combat_encounter_ids),
+            ("combat_action_id", combat_action_ids),
             ("quest_reward_claim_id", reward_claim_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
@@ -718,6 +799,32 @@ class GameState(CanonicalModel):
                 raise ValueError(f"travel {travel.travel_id} is marked stopped after route completion")
             if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
+
+        active_combatants: set[str] = set()
+        combat_encounters_by_id = {encounter.encounter_id: encounter for encounter in self.combat_encounters}
+        for encounter in self.combat_encounters:
+            if any(character_id not in character_id_set for character_id in encounter.participant_ids):
+                raise ValueError(f"combat encounter {encounter.encounter_id} references an unknown participant")
+            if encounter.started_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"combat encounter {encounter.encounter_id} is ahead of the world clock")
+            if encounter.status == "진행중":
+                overlap = active_combatants.intersection(encounter.participant_ids)
+                if overlap:
+                    raise ValueError("a character cannot participate in multiple active combat encounters")
+                active_combatants.update(encounter.participant_ids)
+        for action in self.combat_actions:
+            encounter = combat_encounters_by_id.get(action.encounter_id)
+            if encounter is None:
+                raise ValueError(f"combat action {action.action_id} references an unknown encounter")
+            if action.actor_id not in encounter.participant_ids or action.target_id not in encounter.participant_ids:
+                raise ValueError(f"combat action {action.action_id} references a non-participant")
+            if action.occurred_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"combat action {action.action_id} is ahead of the world clock")
+            event = events_by_id.get(action.event_id)
+            if event is None or event.event_type != "전투 행동" or not {
+                action.action_id, action.encounter_id, action.actor_id, action.target_id
+            }.issubset(set(event.related_entities)):
+                raise ValueError(f"combat action {action.action_id} has an invalid event")
 
         transactions_by_id = {tx.transaction_id: tx for tx in self.currency_transactions}
         events_by_id = {event.event_id: event for event in self.events}
@@ -1057,6 +1164,8 @@ __all__ = [
     "CurrencyTransactionRecord",
     "TradeRecord",
     "TradeOfferRecord",
+    "CombatEncounterRecord",
+    "CombatActionRecord",
     "EventRecord",
     "GameState",
     "ItemRecord",
