@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from app.domain.models import GameState, QuestParticipationRecord, QuestRecord
 from app.services.rewards import distribute_integer_reward
+from app.domain.models import EventRecord
+from app.services.currency import transfer_currency
 
 _REOPEN_DELAY_SHIJIN = {
     "F": 1,
@@ -225,9 +227,90 @@ def allocate_quest_shared_reward(
     return distribute_integer_reward(total_units, contributions)
 
 
+
+def claim_quest_currency_reward(
+    state: GameState,
+    *,
+    quest_id: str,
+    character_id: str,
+    total_amount_wen: int,
+    payer_id: str,
+    claim_id: str,
+    transaction_id: str,
+    event_id: str,
+    occurred_at: str,
+    current_shijin: int,
+) -> GameState:
+    """Atomically pay a completed participant's contribution share exactly once.
+
+    The total reward and payer are explicit inputs; this service never invents
+    a quest reward amount or assumes who funds it.
+    """
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("reward claim time must match the current world clock")
+    if isinstance(total_amount_wen, bool) or not isinstance(total_amount_wen, int) or total_amount_wen < 0:
+        raise ValueError("total reward must be a non-negative integer number of wen")
+    _quest_and_participant(state, quest_id, character_id)
+    if any(claim.quest_id == quest_id and claim.character_id == character_id for claim in state.quest_reward_claims):
+        raise ValueError("quest reward has already been claimed by this participant")
+    participant = next(
+        (p for p in state.quest_participations
+         if p.quest_id == quest_id and p.character_id == character_id),
+        None,
+    )
+    if participant is None or participant.status != "완료":
+        raise ValueError("only a completed quest participant can claim a reward")
+    completed = {
+        p.character_id: p.contribution
+        for p in state.quest_participations
+        if p.quest_id == quest_id and p.status == "완료"
+    }
+    allocation = distribute_integer_reward(total_amount_wen, completed)
+    amount = allocation.get(character_id, 0)
+    if amount > 0:
+        if payer_id == character_id:
+            raise ValueError("reward payer and recipient must differ")
+        event = EventRecord(
+            event_id=event_id,
+            occurred_at=occurred_at,
+            cause="퀘스트 공동 보상 지급",
+            related_entities=[quest_id, payer_id, character_id],
+            event_type="화폐 이동",
+            result=f"{amount}문 지급",
+        )
+        updated = transfer_currency(
+            state,
+            transaction_id=transaction_id,
+            from_character_id=payer_id,
+            to_character_id=character_id,
+            amount_wen=amount,
+            transaction_type="보상",
+            event=event,
+            current_shijin=current_shijin,
+        )
+    else:
+        if transaction_id or event_id:
+            raise ValueError("zero-share claims must not supply transaction or event IDs")
+        updated = state
+    claim = {
+        "claim_id": claim_id,
+        "quest_id": quest_id,
+        "character_id": character_id,
+        "amount_wen": amount,
+        "claimed_at_shijin": current_shijin,
+        "transaction_id": transaction_id if amount > 0 else None,
+        "event_id": event_id if amount > 0 else None,
+    }
+    return GameState.model_validate({
+        **updated.model_dump(),
+        "quest_reward_claims": [*updated.quest_reward_claims, claim],
+    })
+
+
 __all__ = [
     "accept_quest",
     "update_quest_participation",
     "record_quest_contribution",
     "allocate_quest_shared_reward",
+    "claim_quest_currency_reward",
 ]
