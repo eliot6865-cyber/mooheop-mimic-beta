@@ -1,11 +1,14 @@
 """Pure character progression state transitions based on explicit XP inputs."""
 
 from app.domain.models import CharacterRecord
+from app.rules.character import resolve_realm_breakthrough
 from app.rules.calculations import (
     CORE_STATS,
     adjust_current_hp_for_max_change,
     calculate_hp_recovery_amount,
     calculate_default_mp_recovery,
+    calculate_max_hp_for_cultivation,
+    apply_realm_advancement,
     calculate_stat_xp_progress,
 )
 
@@ -113,6 +116,109 @@ def apply_mp_recovery(
     return CharacterRecord.model_validate(payload)
 
 
+
+SUBSTAGE_ORDER = ("초입", "완숙", "극의")
+
+
+def advance_cultivation_substage(
+    character: CharacterRecord,
+    *,
+    advancement_confirmed: bool,
+    constitution_bonus: int,
+    permanent_hp_bonus: int,
+) -> CharacterRecord:
+    """Apply one confirmed substage advance, its +1 stats, and HP max delta."""
+    if not isinstance(advancement_confirmed, bool):
+        raise ValueError("advancement_confirmed must be boolean")
+    if character.realm is None or character.realm_stage is None:
+        raise ValueError("known cultivation realm and substage are required")
+    if set(character.core_stats) != set(CORE_STATS):
+        raise ValueError("complete five-stat character data is required")
+    if character.realm_stage not in SUBSTAGE_ORDER:
+        raise ValueError("unknown cultivation substage")
+    if not advancement_confirmed:
+        return character.model_copy(deep=True)
+    current_index = SUBSTAGE_ORDER.index(character.realm_stage)
+    if current_index >= len(SUBSTAGE_ORDER) - 1:
+        raise ValueError("major-realm breakthrough is required after 극의")
+
+    next_stage = SUBSTAGE_ORDER[current_index + 1]
+    next_stats = apply_realm_advancement(
+        character.core_stats,
+        substage_advancements=1,
+    )
+    old_max_hp = calculate_max_hp_for_cultivation(
+        character.core_stats["STA"],
+        character.realm,
+        character.realm_stage,
+        constitution_bonus,
+        permanent_hp_bonus,
+    )
+    new_max_hp = calculate_max_hp_for_cultivation(
+        next_stats["STA"],
+        character.realm,
+        next_stage,
+        constitution_bonus,
+        permanent_hp_bonus,
+    )
+    payload = character.model_dump()
+    payload["core_stats"] = next_stats
+    payload["realm_stage"] = next_stage
+    advanced = CharacterRecord.model_validate(payload)
+    return apply_permanent_max_hp_change(
+        advanced,
+        old_max_hp=old_max_hp,
+        new_max_hp=new_max_hp,
+    )
+
+
+def resolve_character_realm_breakthrough(
+    character: CharacterRecord,
+    *,
+    breakthrough_basis_confirmed: bool,
+    succeeded: bool,
+    constitution_bonus: int,
+    permanent_hp_bonus: int,
+) -> CharacterRecord:
+    """Apply a confirmed major-realm outcome and the resulting permanent HP delta."""
+    if character.realm is None or character.realm_stage is None:
+        raise ValueError("known cultivation realm and substage are required")
+    result = resolve_realm_breakthrough(
+        realm=character.realm,
+        substage=character.realm_stage,
+        core_stats=character.core_stats,
+        breakthrough_basis_confirmed=breakthrough_basis_confirmed,
+        succeeded=succeeded,
+    )
+    if not result.advanced:
+        return character.model_copy(deep=True)
+
+    old_max_hp = calculate_max_hp_for_cultivation(
+        character.core_stats["STA"],
+        character.realm,
+        character.realm_stage,
+        constitution_bonus,
+        permanent_hp_bonus,
+    )
+    new_max_hp = calculate_max_hp_for_cultivation(
+        result.core_stats["STA"],
+        result.realm,
+        result.substage,
+        constitution_bonus,
+        permanent_hp_bonus,
+    )
+    payload = character.model_dump()
+    payload["realm"] = result.realm
+    payload["realm_stage"] = result.substage
+    payload["core_stats"] = result.core_stats
+    advanced = CharacterRecord.model_validate(payload)
+    return apply_permanent_max_hp_change(
+        advanced,
+        old_max_hp=old_max_hp,
+        new_max_hp=new_max_hp,
+    )
+
+
 def apply_martial_art_mastery_xp(
     character: CharacterRecord,
     *,
@@ -170,5 +276,7 @@ __all__ = [
     "apply_permanent_max_hp_change",
     "apply_hp_recovery",
     "apply_mp_recovery",
+    "advance_cultivation_substage",
+    "resolve_character_realm_breakthrough",
     "apply_martial_art_mastery_xp",
 ]
