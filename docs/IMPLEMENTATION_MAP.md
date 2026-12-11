@@ -12,7 +12,7 @@
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 모델 일부만 존재 / 상태 전이·보상 1회성·전리품/기연 통합 미구현 |
 | 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord 필드·소유/보유 분리·실제 취득 사건 ID 연결·물품+사건 원자 취득 구현 / 퀘스트 보상 청구·NPC 선행 지급·지갑·아이템 이동·스택 처리 미구현 |
 | 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only 전체 SaveRecord 저장/조회·부모/롤백 참조 무결성 구현 / 인증·외부 검증기·복원 활성화·실제 롤백 미구현 |
-| 29개 UI·도감 | UI_AND_CODEX.md | 미구현 |
+| 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 공통 탐색 셸 및 `/ui` 정적 서빙 구현 / 실제 게임 데이터/API 연결·도감·이미지·상호작용 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 미구현 |
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
 | 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 기초 모델 구현 + 캐릭터 핵심 능력치 키/XP/HP·MP/아이템 수량 검증 + 캐릭터·무공·초식 ID 중복 검증 추가 / 최신 전체 테스트 실행 미확인 |
