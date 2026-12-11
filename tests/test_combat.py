@@ -267,7 +267,7 @@ def _evasion_attack_args():
         "movement_mastered": False,
         "defender_current_ap": 2,
         "evasion_selected": True,
-        "evasion_roll": 55,
+        "evasion_roll": 56,
     }
 
 
