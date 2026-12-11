@@ -876,3 +876,28 @@ def test_public_information_can_enable_acquisition_without_direct_discovery():
     )
     assert acquired.opportunities[0].discoveries == []
     assert acquired.opportunities[0].acquisition.character_id == "npc-a"
+
+
+
+def test_historical_arrived_travel_does_not_rewind_npc_location():
+    npc = CharacterRecord(character_id="npc-a", name="NPC A", location="place-c")
+    completed_travel = NpcTravelRecord(
+        travel_id="travel-completed",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=2,
+        current_location_id="place-b",
+        distance_traveled_li=Decimal("100"),
+        status="도착",
+    )
+    state = GameState(
+        npcs=[npc],
+        travel_routes=[route_record()],
+        npc_travels=[completed_travel],
+        world_tick_shijin=2,
+    )
+    updated = advance_npc_travels(state, 1)
+    assert updated.npcs[0].location == "place-c"
+    assert updated.npc_travels[0].current_location_id == "place-b"
+    assert updated.world_tick_shijin == 3
