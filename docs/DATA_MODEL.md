@@ -63,3 +63,9 @@
 - `RewardDefinitionRecord`: 기연이 지급하는 재사용 가능한 실물 아이템 보상 템플릿.
 - `TradeRecord` 및 `TradeOfferRecord`: 합의된 전체 스택 거래, 결제/물품 사건, NPC 일정 체결 상태.
 - `QuestRewardClaimRecord`: 퀘스트 참여자별 공동 화폐 보상 청구 원장.
+
+
+## NPC 목표 데이터 (2026-12-11)
+
+- `NpcGoalRecord`: NPC/원인 사건, 목표 유형·설명, 우선순위, 긴급도, 생성/예정/기한 시진, 행동 유형·대상·선행 조건, 상태, 연결 일정, 완료 시각.
+- `NpcScheduleRecord.goal_id`: 자동 계획된 일정과 원래 NPC 목표를 연결한다. 목표는 즉시 행동 일정 실행 후 완료되며, 이동 목표는 실제 경로 도착 후 완료된다.
