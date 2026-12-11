@@ -1,6 +1,6 @@
 """Canonical domain data contracts for the wuxia RPG beta."""
 
-from app.domain.models import (
+from app.domain.npc_models import (\n    InformationRecord,\n    NpcMessageRecord,\n    NpcScheduleRecord,\n    NpcTravelRecord,\n    OpportunityAcquisitionRecord,\n    OpportunityDiscoveryRecord,\n    OpportunityRecord,\n    ScheduleExecutionRecord,\n    TravelRouteRecord,\n    TravelSegmentRecord,\n)\n\nfrom app.domain.models import (
     CharacterRecord,
     EventRecord,
     GameState,
@@ -14,7 +14,7 @@ from app.domain.models import (
 )
 
 __all__ = [
-    "CharacterRecord",
+    "InformationRecord",\n    "NpcMessageRecord",\n    "NpcScheduleRecord",\n    "NpcTravelRecord",\n    "OpportunityAcquisitionRecord",\n    "OpportunityDiscoveryRecord",\n    "OpportunityRecord",\n    "ScheduleExecutionRecord",\n    "TravelRouteRecord",\n    "TravelSegmentRecord",\n    "CharacterRecord",
     "EventRecord",
     "GameState",
     "ItemRecord",
