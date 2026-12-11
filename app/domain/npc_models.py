@@ -6,7 +6,7 @@ invent travel speeds, or execute schedules.
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 
 class NpcModel(BaseModel):
@@ -133,7 +133,7 @@ class NpcMessageRecord(NpcModel):
     sent_at_shijin: StrictInt = Field(ge=0)
     arrival_at_shijin: StrictInt = Field(ge=0)
     delivered_at_shijin: StrictInt | None = Field(default=None, ge=0)
-    sent: bool = False
+    sent: StrictBool = False
 
 
 class OpportunityDiscoveryRecord(NpcModel):
