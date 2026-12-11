@@ -283,11 +283,15 @@ def calculate_manual_defense_bonus(
     _non_negative_int("DUR", dur)
     if martial_grade not in WEAPON_GRADE_DEFENSE_BONUS:
         raise ValueError("unknown martial art grade")
-    overall_bonus = _mastery_bonus(
-        overall_mastery_stars, overall_mastered, D("0.02")
+    overall_level = _star_level("overall_mastery_stars", overall_mastery_stars)
+    technique_level = _star_level("technique_mastery_stars", technique_mastery_stars)
+    if not isinstance(overall_mastered, bool) or not isinstance(technique_mastered, bool):
+        raise ValueError("mastered flags must be boolean")
+    overall_bonus = D(overall_level) * D("0.02") + (
+        D("0.25") if overall_mastered else D("0")
     )
-    technique_bonus = _mastery_bonus(
-        technique_mastery_stars, technique_mastered, D("0.02")
+    technique_bonus = D(technique_level) * D("0.02") + (
+        D("0.25") if technique_mastered else D("0")
     )
     return (
         D(dur)
