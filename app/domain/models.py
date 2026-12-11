@@ -494,6 +494,11 @@ class GameState(CanonicalModel):
         for schedule in self.npc_schedules:
             if schedule.npc_id not in npc_ids:
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown NPC")
+            if schedule.action_type == "trade" and schedule.status == "executed":
+                raise ValueError(
+                    f"trade schedule {schedule.schedule_id} cannot be marked executed "
+                    "without a modeled trade result"
+                )
             if schedule.action_type == "travel" and schedule.target_id not in routes_by_id:
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown travel route")
             if schedule.action_type in ("discover", "acquire") and schedule.target_id not in opportunities_by_id:
