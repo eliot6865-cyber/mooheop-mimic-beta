@@ -1,6 +1,16 @@
 """Deterministic calculations directly specified by the canonical rulebook."""
 
-from app.rules.combat import (\n    AttackResolution,\n    CultivationPosition,\n    CultivationRealm,\n    CultivationSubstage,\n    calculate_round_ap,\n    resolve_attack,\n    spend_action_points,\n)\n\nfrom app.rules.calculations import (
+from app.rules.combat import (
+    AttackResolution,
+    CultivationPosition,
+    CultivationRealm,
+    CultivationSubstage,
+    calculate_round_ap,
+    resolve_attack,
+    spend_action_points,
+)
+
+from app.rules.calculations import (
     adjust_current_hp_for_max_change,
     apply_realm_advancement,
     calculate_base_realm_hp_bonus,
@@ -23,7 +33,14 @@ from app.rules.combat import (\n    AttackResolution,\n    CultivationPosition,\
 )
 
 __all__ = [
-    "AttackResolution",\n    "CultivationPosition",\n    "CultivationRealm",\n    "CultivationSubstage",\n    "calculate_round_ap",\n    "resolve_attack",\n    "spend_action_points",\n    "adjust_current_hp_for_max_change",
+    "AttackResolution",
+    "CultivationPosition",
+    "CultivationRealm",
+    "CultivationSubstage",
+    "calculate_round_ap",
+    "resolve_attack",
+    "spend_action_points",
+    "adjust_current_hp_for_max_change",
     "apply_realm_advancement",
     "calculate_base_realm_hp_bonus",
     "calculate_critical_chance_percent",
