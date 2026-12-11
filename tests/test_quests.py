@@ -92,7 +92,7 @@ def test_contribution_recording_and_shared_reward_allocation():
         )
     state = record_quest_contribution(
         state, quest_id="quest-1", character_id="npc-a",
-        category="combat", rating=100,
+        category="combat.damage", rating=100,
     )
     state = record_quest_contribution(
         state, quest_id="quest-1", character_id="npc-b",
@@ -133,5 +133,5 @@ def test_contribution_rejects_unknown_category_and_invalid_score():
     with pytest.raises(ValueError):
         record_quest_contribution(
             state, quest_id="quest-1", character_id="npc-a",
-            category="combat", rating=101,
+            category="combat.damage", rating=101,
         )
