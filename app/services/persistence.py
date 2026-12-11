@@ -130,4 +130,44 @@ class SQLiteSaveStore:
         ]
 
 
-__all__ = ["SQLiteSaveStore"]
+def restore_verified_game_state(
+    store: SQLiteSaveStore,
+    account_id: str,
+    save_id: str,
+    *,
+    expected_rule_version: str,
+    expected_world_version: str,
+    expected_rules_hash: str,
+    expected_validator_version: str | None = None,
+):
+    """Return a deep GameState copy only from a matching externally verified save.
+
+    This does not run or impersonate the external validator and does not mutate
+    a running session. The caller must atomically install the returned state.
+    """
+    for name, value in (
+        ("expected_rule_version", expected_rule_version),
+        ("expected_world_version", expected_world_version),
+        ("expected_rules_hash", expected_rules_hash),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} must be a non-empty string")
+    record = store.load(account_id, save_id)
+    if record.validation_result != "검증 통과":
+        raise ValueError("only externally verified saves can be restored")
+    if record.rule_version != expected_rule_version:
+        raise ValueError("save rule version does not match the active rules")
+    if record.world_version != expected_world_version:
+        raise ValueError("save world version does not match the active world")
+    if record.rules_hash != expected_rules_hash:
+        raise ValueError("save rules hash does not match the active rules")
+    if (
+        expected_validator_version is not None
+        and record.validator_version != expected_validator_version
+    ):
+        raise ValueError("save validator version does not match the active validator")
+    return record.state.model_copy(deep=True)
+
+
+__all__ = ["SQLiteSaveStore", "restore_verified_game_state"]
+

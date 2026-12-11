@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app.domain.models import GameState, ItemRecord, SaveRecord
-from app.services.persistence import SQLiteSaveStore
+from app.services.persistence import SQLiteSaveStore, restore_verified_game_state
 
 
 def save_record(save_id, *, parent=None, rollback=None, validation="미검증"):
@@ -123,3 +123,59 @@ def test_sqlite_save_store_preserves_decimal_item_weight(tmp_path):
 def test_sqlite_save_store_rejects_ephemeral_memory_database_path():
     with pytest.raises(ValueError, match="persistent file"):
         SQLiteSaveStore(":memory:")
+
+
+def verified_save_record(save_id):
+    return save_record(save_id, validation="검증 통과").model_copy(update={
+        "rules_hash": "sha256:canonical-rules",
+        "validator_version": "validator-1",
+        "validation_execution_id": "validation-run-1",
+        "last_validated_at": "2026-12-11T00:00:00Z",
+    })
+
+
+def test_restore_verified_game_state_requires_validation_and_matching_versions(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "saves.sqlite3")
+    store.save("account-a", save_record("unverified"))
+    with pytest.raises(ValueError, match="only externally verified"):
+        restore_verified_game_state(
+            store, "account-a", "unverified",
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:canonical-rules",
+        )
+
+    record = verified_save_record("verified")
+    store.save("account-a", record)
+    restored = restore_verified_game_state(
+        store, "account-a", "verified",
+        expected_rule_version="1.1",
+        expected_world_version="2.0",
+        expected_rules_hash="sha256:canonical-rules",
+        expected_validator_version="validator-1",
+    )
+    assert restored.model_dump() == record.state.model_dump()
+    assert restored is not record.state
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"expected_rule_version": "2.0"}, "rule version"),
+        ({"expected_world_version": "3.0"}, "world version"),
+        ({"expected_rules_hash": "sha256:other"}, "rules hash"),
+        ({"expected_validator_version": "validator-2"}, "validator version"),
+    ],
+)
+def test_restore_verified_game_state_rejects_mismatched_validation_context(tmp_path, kwargs, message):
+    store = SQLiteSaveStore(tmp_path / "saves.sqlite3")
+    store.save("account-a", verified_save_record("verified"))
+    expected = {
+        "expected_rule_version": "1.1",
+        "expected_world_version": "2.0",
+        "expected_rules_hash": "sha256:canonical-rules",
+        "expected_validator_version": "validator-1",
+    }
+    expected.update(kwargs)
+    with pytest.raises(ValueError, match=message):
+        restore_verified_game_state(store, "account-a", "verified", **expected)
