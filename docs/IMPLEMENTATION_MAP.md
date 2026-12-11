@@ -15,17 +15,17 @@
 | 29개 UI·도감 | UI_AND_CODEX.md | 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 미구현 |
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
-| 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 모델 구현 완료 / 테스트 7개 통과 |
+| 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 기초 모델 구현 / 최신 전체 테스트 실행 미확인 |
 | 무공·초식 데이터 계약 | GAME_RULEBOOK.md, QUICK_GUIDE.md | MartialArtRecord·TechniqueRecord 추가 / 실행 테스트 미확인 |
-| 무기 적성 데이터 계약 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | WeaponAffinityRecord(무기 종류·적성 등급) 및 전투 보정 연결 / 실행 테스트 미확인 |
-| 명시된 핵심 계산 규칙 | GAME_RULEBOOK.md | 구현 완료 / 계산 테스트 15개 통과; AP·최대 MP 등 미확정 항목 보류 |
+| 무기 적성 데이터 계약 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | WeaponAffinityRecord(무기 종류·7단계 적성 등급·D100 roll) 및 전투 보정 연결 / 실행 테스트 미확인 |
+| 명시된 핵심 계산 규칙 | GAME_RULEBOOK.md 및 승인 통합 규칙 | HP/MP·성장·전투 계산 일부 구현 / 최대 HP 소경지·최대 MP·HP 회복 추가 / 성장·상태 전이 미구현 / 최신 테스트 미확인 |
 | 계정·인증·계정별 데이터 격리 | 별도 제품 기능(원본 7개 문서 외) | 미착수 / 인증 방식 미확정 |
 
 ## 이전 대화·기능 누락 감사
 
 전체 대조 기록은 docs/audits/LEGACY_FEATURE_GAP_AUDIT.md를 참조한다. 이전 저장소의 구현 보고는 현재 저장소에서 검증되지 않았으므로 완료로 계산하지 않는다.
 
-## 구현상 주의
+## 단계별 구현 보완 기록\n\n- 2026-12-11: 무기 적성 7단계 D100 분류와 명중/피해 보정 추가.\n- 2026-12-11: 최대 HP 소경지 보정, 최대 MP 공식, HP 휴식/수면 회복 계산 추가. 시진 흐름 및 캐릭터 상태 변경과의 통합은 미완료.\n- 무기 품질별 공격력 표/기본 공격 피해 공식은 승인된 세부 값이 확인되지 않아 구현하지 않는다. B-18 초안의 품질별 수치 표는 승인 근거가 없고 원본 품질 원칙과 충돌하므로 제외한다.\n\n## 구현상 주의
 - 원본 문서에서 미확정인 세부 수치·공식·효과는 구현하지 않는다.
 - 보상은 해당 조건을 충족할 때 한 번만 지급하며, 아이템 소유권과 보유 상태를 분리한다.
 - 저장 상태 변경은 원자적으로 처리하고 실패 시 직전 검증 상태를 유지해야 한다.
