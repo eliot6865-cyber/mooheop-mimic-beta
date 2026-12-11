@@ -448,6 +448,8 @@ class GameState(CanonicalModel):
                 raise ValueError(f"travel {travel.travel_id} is marked arrived before route completion")
             if travel.status == "이동중" and expected_status != "이동중":
                 raise ValueError(f"travel {travel.travel_id} is marked moving after route completion")
+            if travel.status == "중단" and expected_status == "도착":
+                raise ValueError(f"travel {travel.travel_id} is marked stopped after route completion")
             if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
 
