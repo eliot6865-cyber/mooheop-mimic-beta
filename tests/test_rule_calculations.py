@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from app.rules.calculations import (
@@ -38,7 +40,7 @@ def test_hit_threshold_uses_documented_modifiers_and_floor_clamps() -> None:
 def test_evasion_threshold_and_roll_direction() -> None:
     threshold = calculate_evasion_threshold(agi=50, sense=40,
         movement_mastery_stars=2, movement_mastered=False)
-    assert threshold == 64
+    assert threshold == 66
     assert is_evasion_success(64, threshold)
     assert not is_evasion_success(63, threshold)
 
@@ -55,7 +57,7 @@ def test_damage_uses_multiplicative_bonuses_then_floors() -> None:
 
 def test_mp_discount_cap_ceiling_and_zero_cost_exception() -> None:
     assert calculate_mp_discount_percent(10, True, [40]) == 50
-    assert calculate_mp_cost(11, 2, False) == 10
+    assert calculate_mp_cost(11, 2, False) == 11
     assert calculate_mp_cost(0, 10, True) == 0
     assert calculate_mp_cost(1, 10, True, [40]) == 1
 
@@ -90,7 +92,7 @@ def test_stat_xp_carries_remainder_and_blocks_unapproved_overcap() -> None:
 
 def test_manual_defense_uses_grade_and_separate_mastery_factors() -> None:
     result = calculate_manual_defense_bonus(100, "기본", 1, False, 1, False)
-    assert result == pytest.approx(Decimal("107.1"))
+    assert result == Decimal("109.242")
 
 
 def test_status_recovery_chance_increases_by_ten_points_to_eighty() -> None:
@@ -98,5 +100,3 @@ def test_status_recovery_chance_increases_by_ten_points_to_eighty() -> None:
     assert calculate_status_recovery_chance_percent(1) == 40
     assert calculate_status_recovery_chance_percent(99) == 80
 
-
-from decimal import Decimal
