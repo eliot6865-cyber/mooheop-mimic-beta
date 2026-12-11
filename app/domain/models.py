@@ -75,6 +75,19 @@ class ItemRecord(CanonicalModel):
         return value
 
 
+class RewardDefinitionRecord(CanonicalModel):
+    """A reusable item reward template referenced by a unique opportunity."""
+
+    reward_definition_id: str = Field(min_length=1)
+    category: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    quantity: StrictInt = Field(gt=0)
+    weight: Decimal | str | None = None
+    status: Any = None
+    effect: Any = None
+    information_confidence: str | None = None
+
+
 class TechniqueRecord(CanonicalModel):
     """A named martial-art technique; absent values remain explicitly unknown."""
 
@@ -436,6 +449,7 @@ class GameState(CanonicalModel):
     player: CharacterRecord | None = None
     npcs: list[CharacterRecord] = Field(default_factory=list)
     items: list[ItemRecord] = Field(default_factory=list)
+    reward_definitions: list[RewardDefinitionRecord] = Field(default_factory=list)
     events: list[EventRecord] = Field(default_factory=list)
     currency_transactions: list[CurrencyTransactionRecord] = Field(default_factory=list)
     trades: list[TradeRecord] = Field(default_factory=list)
@@ -465,6 +479,7 @@ class GameState(CanonicalModel):
             for character in ([self.player] if self.player is not None else []) + self.npcs
         ]
         item_ids = [item.item_id for item in self.items]
+        reward_definition_ids = [reward.reward_definition_id for reward in self.reward_definitions]
         event_ids = [event.event_id for event in self.events]
         quest_ids = [quest.quest_id for quest in self.quests]
         family_ids = [family.family_id for family in self.families]
@@ -530,6 +545,7 @@ class GameState(CanonicalModel):
         for label, values in (
             ("character_id", character_ids),
             ("item_id", item_ids),
+            ("reward_definition_id", reward_definition_ids),
             ("event_id", event_ids),
             ("quest_id", quest_ids),
             ("family_id", family_ids),
@@ -1040,6 +1056,7 @@ __all__ = [
     "EventRecord",
     "GameState",
     "ItemRecord",
+    "RewardDefinitionRecord",
     "MartialArtRecord",
     "TechniqueRecord",
     "WeaponAffinityRecord",

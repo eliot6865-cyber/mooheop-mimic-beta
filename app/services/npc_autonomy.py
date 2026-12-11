@@ -5,7 +5,7 @@ by the caller. These services do not generate IDs or invent travel speeds.
 """
 from decimal import Decimal
 
-from app.domain.models import EventRecord, GameState
+from app.domain.models import EventRecord, GameState, ItemRecord
 from app.services.quests import accept_quest as accept_npc_quest
 from app.services.trading import settle_item_trade
 from app.domain.npc_models import (
@@ -393,7 +393,8 @@ def record_opportunity_discovery(
     return _replace_state(
         state,
         opportunities=updated_opportunities,
-        events=[*state.events, event],
+        items=[*state.items, *reward_items],
+        events=[*state.events, event, *reward_events],
     )
 
 
@@ -461,6 +462,50 @@ def record_opportunity_acquisition(
         event_type="기연 획득",
         result="획득",
     )
+
+    reward_definitions = {
+        reward.reward_definition_id: reward
+        for reward in state.reward_definitions
+    }
+    reward_items = []
+    reward_events = []
+    for reward_id in opportunity.reward_definition_ids:
+        reward = reward_definitions[reward_id]
+        item_id = f"item:{acquisition_id}:{reward_id}"
+        reward_event_id = f"{event_id}:reward:{reward_id}"
+        reward_events.append(
+            EventRecord(
+                event_id=reward_event_id,
+                occurred_at=occurred_at,
+                location=location_id,
+                cause="기연 획득 보상",
+                related_entities=[character_id, opportunity_id, reward_id, item_id],
+                event_type="물품 취득",
+                result=f"{reward.name} 획득",
+            )
+        )
+        reward_items.append(
+            ItemRecord(
+                item_id=item_id,
+                category=reward.category,
+                name=reward.name,
+                quantity=reward.quantity,
+                weight=reward.weight,
+                owner_id=character_id,
+                holder_id=character_id,
+                current_location=location_id,
+                status=reward.status,
+                effect=reward.effect,
+                source={
+                    "source_type": "기연 보상",
+                    "opportunity_id": opportunity_id,
+                    "reward_definition_id": reward_id,
+                    "acquisition_id": acquisition_id,
+                },
+                acquisition_event_id=reward_event_id,
+                information_confidence=reward.information_confidence,
+            )
+        )
     updated_opportunities = [
         OpportunityRecord(
             **{
@@ -628,29 +673,20 @@ def execute_npc_schedule(
             return state
         if schedule.result_id is None:
             raise ValueError("acquisition schedule requires an acquisition ID")
-        acquisition = OpportunityAcquisitionRecord(
-            acquisition_id=schedule.result_id,
+        effective_preconditions = dict(world_preconditions)
+        effective_preconditions[opportunity.precondition_key] = True
+        updated_state = record_opportunity_acquisition(
+            state,
+            opportunity_id=opportunity.opportunity_id,
             character_id=npc.character_id,
-            acquired_at_shijin=current_shijin,
+            location_id=opportunity.location_id,
+            current_shijin=current_shijin,
+            preconditions=effective_preconditions,
+            acquisition_id=schedule.result_id,
             event_id=schedule.event_id,
+            occurred_at=occurred_at,
         )
-        updated_opportunities = [
-            OpportunityRecord(
-                **{**item.model_dump(), "acquisition": acquisition}
-            ) if item.opportunity_id == opportunity.opportunity_id else item
-            for item in state.opportunities
-        ]
-        new_events.append(
-            EventRecord(
-                event_id=schedule.event_id,
-                occurred_at=occurred_at,
-                location=opportunity.location_id,
-                cause="기연 획득",
-                related_entities=[npc.character_id, opportunity.opportunity_id],
-                event_type="기연 획득",
-                result="획득",
-            )
-        )
+        updated_opportunities = list(updated_state.opportunities)
         result_text = "기연 획득"
 
 

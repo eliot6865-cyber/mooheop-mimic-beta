@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models import CharacterRecord, EventRecord, GameState, QuestRecord
+from app.domain.models import CharacterRecord, EventRecord, GameState, QuestRecord, RewardDefinitionRecord
 from app.domain.npc_models import (
     InformationRecord,
     OpportunityAcquisitionRecord,
@@ -1481,3 +1481,95 @@ def test_npc_exclusive_quest_schedule_waits_for_reopening_window():
     )
     assert tick2.npc_schedules[0].status == "executed"
     assert {p.character_id for p in tick2.quest_participations} == {"npc-a", "npc-b"}
+
+
+def test_opportunity_acquisition_grants_defined_items_to_actual_acquirer():
+    reward = RewardDefinitionRecord(
+        reward_definition_id="reward-manual",
+        category="비급",
+        name="청풍검결 잔본",
+        quantity=1,
+        weight="미확인",
+        effect={"knowledge": "검법"},
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-rewarded",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+        reward_definition_ids=["reward-manual"],
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-b", player_location="place-c")
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [reward.model_dump()],
+    })
+    discovered = record_opportunity_discovery(
+        state, opportunity_id="opportunity-rewarded", character_id="npc-a",
+        location_id="place-b", current_shijin=0,
+        preconditions={"opportunity_open": True},
+        discovery_id="discovery-rewarded", event_id="event-discovery-rewarded",
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+    acquired = record_opportunity_acquisition(
+        discovered, opportunity_id="opportunity-rewarded", character_id="npc-a",
+        location_id="place-b", current_shijin=0,
+        preconditions={"opportunity_open": True},
+        acquisition_id="acquisition-rewarded", event_id="event-acquisition-rewarded",
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+    item = acquired.items[0]
+    assert item.name == "청풍검결 잔본"
+    assert item.owner_id == "npc-a"
+    assert item.holder_id == "npc-a"
+    assert item.current_location == "place-b"
+    assert item.acquisition_event_id == "event-acquisition-rewarded:reward:reward-manual"
+    assert acquired.opportunities[0].acquisition.character_id == "npc-a"
+
+
+def test_npc_scheduled_opportunity_acquisition_grants_reward_item():
+    reward = RewardDefinitionRecord(
+        reward_definition_id="reward-scheduled",
+        category="영약",
+        name="청령단",
+        quantity=1,
+        weight="미확인",
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-scheduled-reward",
+        location_id="place-a",
+        available_from_shijin=1,
+        precondition_key="opportunity_open",
+        discoveries=[
+            OpportunityDiscoveryRecord(
+                discovery_id="discovery-scheduled-reward",
+                character_id="npc-a",
+                discovered_at_shijin=0,
+                event_id="source-event",
+            )
+        ],
+        reward_definition_ids=["reward-scheduled"],
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-acquire-reward",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="acquire",
+        target_id="opportunity-scheduled-reward",
+        precondition_key="opportunity_open",
+        execution_id="execution-acquire-reward",
+        event_id="event-acquire-reward",
+        result_id="acquisition-scheduled-reward",
+    )
+    state = npc_state(schedule=schedule, opportunity=opportunity)
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [reward.model_dump()],
+    })
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.opportunities[0].acquisition.character_id == "npc-a"
+    assert updated.items[0].name == "청령단"
+    assert updated.items[0].owner_id == "npc-a"
+    assert updated.npc_schedules[0].status == "executed"
