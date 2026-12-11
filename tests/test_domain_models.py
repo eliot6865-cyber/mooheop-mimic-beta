@@ -129,10 +129,10 @@ def test_character_stores_weapon_affinity_by_weapon_type_and_grade():
     character = CharacterRecord(
         character_id="char-affinity",
         name="무기 적성 보유자",
-        weapon_affinity=WeaponAffinityRecord(weapon_type="검", grade="천부"),
+        weapon_affinity=WeaponAffinityRecord(weapon_type="검", grade="천부적"),
     )
     assert character.weapon_affinity.weapon_type == "검"
-    assert character.weapon_affinity.grade == "천부"
+    assert character.weapon_affinity.grade == "천부적"
 
 
 def test_weapon_affinity_rejects_unknown_grade():
