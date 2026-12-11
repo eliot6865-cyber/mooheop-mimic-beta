@@ -568,8 +568,9 @@ def execute_npc_schedule(
             raise ValueError("scheduled message route or recipient is missing")
         if _location_id(npc.location) != route.origin_location_id:
             return state
-        if _location_id(recipient.location) != route.destination_location_id:
-            return state
+        # The recipient need not be waiting at the destination when the message
+        # is sent. Delivery is physical and remains pending until arrival and
+        # the recipient's later presence at the destination.
         if message.sent or current_shijin != schedule.due_at_shijin:
             return state
         updated_messages = [
