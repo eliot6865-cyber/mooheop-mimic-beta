@@ -202,7 +202,7 @@ class EventRecord(CanonicalModel):
     """Event fields listed in DATA_SCHEMA_AND_SAVE.md."""
 
     event_id: str = Field(min_length=1)
-    occurred_at: str
+    occurred_at: str = Field(min_length=1)
     location: Any = None
     cause: Any = None
     related_entities: list[str] = Field(default_factory=list)
