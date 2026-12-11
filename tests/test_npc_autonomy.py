@@ -1137,3 +1137,25 @@ def test_unimplemented_npc_trade_schedule_cannot_be_marked_executed():
                 )
             ],
         )
+
+
+
+def test_game_state_rejects_active_travel_behind_world_clock():
+    npc = CharacterRecord(character_id="npc-a", name="NPC A", location="place-a")
+    stale_travel = NpcTravelRecord(
+        travel_id="travel-stale",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=1,
+        current_location_id="place-a",
+        distance_traveled_li=Decimal("50"),
+        status="이동중",
+    )
+    with pytest.raises(ValidationError, match="behind the world clock"):
+        GameState(
+            npcs=[npc],
+            travel_routes=[route_record()],
+            npc_travels=[stale_travel],
+            world_tick_shijin=2,
+        )
