@@ -515,3 +515,25 @@ def test_quest_accepts_canonical_difficulty_grades(grade):
 def test_quest_rejects_grade_outside_f_to_ss_scale():
     with pytest.raises(ValidationError):
         QuestRecord(quest_id="quest-invalid-grade", grade="SSS")
+
+
+
+@pytest.mark.parametrize("grade", ["F", "E", "D", "C", "B", "A", "S", "SS"])
+def test_event_accepts_approved_scale_grades_without_automatic_effects(grade):
+    event = EventRecord(
+        event_id=f"event-grade-{grade}",
+        grade=grade,
+        occurred_at="시각",
+        event_type="기록",
+    )
+    assert event.grade == grade
+
+
+def test_event_rejects_grade_outside_approved_scale():
+    with pytest.raises(ValidationError):
+        EventRecord(
+            event_id="event-grade-invalid",
+            grade="SSS",
+            occurred_at="시각",
+            event_type="기록",
+        )
