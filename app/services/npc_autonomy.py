@@ -14,6 +14,9 @@ from app.domain.npc_models import (
     OpportunityDiscoveryRecord,
     TravelRouteRecord,
     calculate_travel_progress,
+    schedule_precondition_is_met,
+    NpcScheduleRecord,
+    ScheduleExecutionRecord,
 )
 
 
@@ -343,6 +346,223 @@ def record_opportunity_acquisition(
     )
 
 
+def execute_npc_schedule(
+    state: GameState,
+    *,
+    schedule_id: str,
+    current_shijin: int,
+    occurred_at: str,
+    world_preconditions: dict[str, bool],
+) -> GameState:
+    """Execute one due schedule only when its explicit world precondition is true.
+
+    Ineligible actions remain pending. No action cost or execution record is
+    written for a deferred schedule. Trade dispatch is connected separately.
+    """
+    schedule = next((item for item in state.npc_schedules if item.schedule_id == schedule_id), None)
+    if schedule is None:
+        raise ValueError("unknown NPC schedule")
+    if schedule.status != "pending" or schedule.due_at_shijin > current_shijin:
+        return state
+    if not schedule_precondition_is_met(schedule, world_preconditions):
+        return state
+
+    npc = next((item for item in state.npcs if item.character_id == schedule.npc_id), None)
+    if npc is None:
+        raise ValueError("scheduled NPC does not exist")
+
+    next_state = state
+    result_text = ""
+
+    if schedule.action_type == "travel":
+        route = next((item for item in state.travel_routes if item.route_id == schedule.target_id), None)
+        if route is None:
+            raise ValueError("scheduled route does not exist")
+        if _location_id(npc.location) != route.origin_location_id:
+            return state
+        if any(item.npc_id == npc.character_id and item.status == "이동중" for item in state.npc_travels):
+            return state
+        next_state = start_npc_travel(
+            state,
+            npc_id=schedule.npc_id,
+            route_id=schedule.target_id,
+            travel_id=schedule.result_id,
+            event_id=schedule.event_id,
+            occurred_at=occurred_at,
+            started_at_shijin=current_shijin,
+        )
+        result_text = "이동 시작"
+
+    elif schedule.action_type == "discover":
+        opportunity = next(
+            (item for item in state.opportunities if item.opportunity_id == schedule.target_id),
+            None,
+        )
+        if opportunity is None:
+            raise ValueError("scheduled opportunity does not exist")
+        if any(item.npc_id == npc.character_id and item.status == "이동중" for item in state.npc_travels):
+            return state
+        if _location_id(npc.location) != opportunity.location_id:
+            return state
+        if opportunity.acquisition is not None or any(
+            item.character_id == npc.character_id for item in opportunity.discoveries
+        ):
+            return state
+        if current_shijin < opportunity.available_from_shijin or (
+            opportunity.expires_at_shijin is not None
+            and current_shijin >= opportunity.expires_at_shijin
+        ):
+            return state
+        if world_preconditions.get(opportunity.precondition_key) is not True:
+            return state
+        next_state = record_opportunity_discovery(
+            state,
+            opportunity_id=schedule.target_id,
+            character_id=schedule.npc_id,
+            location_id=opportunity.location_id,
+            current_shijin=current_shijin,
+            preconditions=world_preconditions,
+            discovery_id=schedule.result_id,
+            event_id=schedule.event_id,
+            occurred_at=occurred_at,
+            source="현장",
+        )
+        result_text = "기연 발견"
+
+    elif schedule.action_type == "acquire":
+        opportunity = next(
+            (item for item in state.opportunities if item.opportunity_id == schedule.target_id),
+            None,
+        )
+        if opportunity is None:
+            raise ValueError("scheduled opportunity does not exist")
+        if any(item.npc_id == npc.character_id and item.status == "이동중" for item in state.npc_travels):
+            return state
+        if _location_id(npc.location) != opportunity.location_id:
+            return state
+        if opportunity.acquisition is not None:
+            return state
+        if current_shijin < opportunity.available_from_shijin or (
+            opportunity.expires_at_shijin is not None
+            and current_shijin >= opportunity.expires_at_shijin
+        ):
+            return state
+        if world_preconditions.get(opportunity.precondition_key) is not True:
+            return state
+        knows_opportunity = any(
+            item.character_id == npc.character_id for item in opportunity.discoveries
+        ) or any(
+            info.subject_id == opportunity.opportunity_id
+            and info.visibility == "공개"
+            and npc.character_id in info.known_by
+            for info in state.information
+        )
+        if not knows_opportunity:
+            return state
+        next_state = record_opportunity_acquisition(
+            state,
+            opportunity_id=schedule.target_id,
+            character_id=schedule.npc_id,
+            location_id=opportunity.location_id,
+            current_shijin=current_shijin,
+            preconditions=world_preconditions,
+            acquisition_id=schedule.result_id,
+            event_id=schedule.event_id,
+            occurred_at=occurred_at,
+        )
+        result_text = "기연 획득"
+
+    elif schedule.action_type == "send_message":
+        message = next(
+            (item for item in state.npc_messages if item.message_id == schedule.target_id),
+            None,
+        )
+        if message is None:
+            raise ValueError("scheduled message does not exist")
+        if message.sender_id != npc.character_id or message.sent_at_shijin != schedule.due_at_shijin:
+            raise ValueError("scheduled message sender/time mismatch")
+        if message.sent:
+            return state
+        updated_message = NpcMessageRecord(
+            **{**message.model_dump(), "sent": True}
+        )
+        updated_messages = [
+            updated_message if item.message_id == message.message_id else item
+            for item in state.npc_messages
+        ]
+        event = EventRecord(
+            event_id=schedule.event_id,
+            occurred_at=occurred_at,
+            location=_location_id(npc.location),
+            cause="NPC 서신 발송",
+            related_entities=[npc.character_id, message.recipient_id, message.message_id],
+            event_type="서신 발송",
+            result="전달 대기",
+        )
+        next_state = _replace_state(
+            state,
+            npc_messages=updated_messages,
+            events=[*state.events, event],
+        )
+        result_text = "서신 발송"
+
+    elif schedule.action_type == "trade":
+        return state
+
+    else:
+        raise ValueError(f"unsupported NPC schedule action: {schedule.action_type}")
+
+    updated_schedule = NpcScheduleRecord(
+        **{**schedule.model_dump(), "status": "executed"}
+    )
+    updated_schedules = [
+        updated_schedule if item.schedule_id == schedule.schedule_id else item
+        for item in next_state.npc_schedules
+    ]
+    execution = ScheduleExecutionRecord(
+        execution_id=schedule.execution_id,
+        schedule_id=schedule.schedule_id,
+        npc_id=schedule.npc_id,
+        executed_at_shijin=current_shijin,
+        event_id=schedule.event_id,
+        result=result_text,
+    )
+    return _replace_state(
+        next_state,
+        npc_schedules=updated_schedules,
+        schedule_executions=[*next_state.schedule_executions, execution],
+    )
+
+
+def run_due_npc_schedules(
+    state: GameState,
+    *,
+    current_shijin: int,
+    occurred_at: str,
+    world_preconditions: dict[str, bool],
+) -> GameState:
+    """Run due NPC schedules in deterministic NPC-ID order as one pure update."""
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin < 0:
+        raise ValueError("current_shijin must be a non-negative integer")
+    due = sorted(
+        (
+            item for item in state.npc_schedules
+            if item.status == "pending" and item.due_at_shijin <= current_shijin
+        ),
+        key=lambda item: (item.npc_id, item.due_at_shijin, item.schedule_id),
+    )
+    updated = state
+    for schedule in due:
+        updated = execute_npc_schedule(
+            updated,
+            schedule_id=schedule.schedule_id,
+            current_shijin=current_shijin,
+            occurred_at=occurred_at,
+            world_preconditions=world_preconditions,
+        )
+    return updated
+
+
 __all__ = [
     "advance_npc_travel_record",
     "advance_npc_travels",
@@ -350,4 +570,6 @@ __all__ = [
     "record_opportunity_acquisition",
     "record_opportunity_discovery",
     "start_npc_travel",
+    "execute_npc_schedule",
+    "run_due_npc_schedules",
 ]
