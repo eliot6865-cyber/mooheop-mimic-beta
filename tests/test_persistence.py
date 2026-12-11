@@ -83,3 +83,15 @@ def test_sqlite_save_store_rejects_blank_account_or_save_ids(tmp_path):
     store.save("account-a", save_record("save-one"))
     with pytest.raises(ValueError, match="save_id"):
         store.load("account-a", " ")
+
+
+
+def test_sqlite_save_store_rejects_parent_reference_from_another_account(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "saves.sqlite3")
+    store.save("account-a", save_record("account-a-base"))
+    with pytest.raises(ValueError, match="parent/rollback save is missing"):
+        store.save(
+            "account-b",
+            save_record("account-b-child", parent="account-a-base"),
+        )
+    assert store.list_saves("account-b") == []
