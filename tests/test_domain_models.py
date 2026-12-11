@@ -429,7 +429,7 @@ def test_martial_mastery_flags_reject_coercible_non_boolean_values(bad_boolean):
 
 
 
-@pytest.mark.parametrize("bad_weight", [True, False, -0.1, float("nan"), float("inf")])
+@pytest.mark.parametrize("bad_weight", [True, False, -0.1, float("nan"), float("inf"), " "])
 def test_item_rejects_invalid_numeric_weight_values(bad_weight):
     with pytest.raises(ValidationError):
         ItemRecord(
