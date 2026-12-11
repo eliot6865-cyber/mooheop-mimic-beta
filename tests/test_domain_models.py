@@ -405,3 +405,21 @@ def test_save_record_rejects_unknown_status_and_blank_required_metadata():
             validation_result="미검증",
             state=GameState(),
         )
+
+
+
+@pytest.mark.parametrize("bad_boolean", [0, 1, "false", "true"])
+def test_martial_mastery_flags_reject_coercible_non_boolean_values(bad_boolean):
+    with pytest.raises(ValidationError):
+        TechniqueRecord(
+            technique_id="tech-strict-bool",
+            name="엄격한 숙련 상태",
+            kind="공격",
+            mastered=bad_boolean,
+        )
+    with pytest.raises(ValidationError):
+        MartialArtRecord(
+            martial_art_id="art-strict-bool",
+            name="엄격한 통달 상태",
+            overall_mastered=bad_boolean,
+        )
