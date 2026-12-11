@@ -165,9 +165,13 @@ class CharacterRecord(CanonicalModel):
     @field_validator("xp")
     @classmethod
     def validate_xp_values(cls, value: dict[str, int]) -> dict[str, int]:
+        allowed = {"STR", "AGI", "STA", "DUR", "SENSE"}
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown core-stat XP keys: {sorted(unknown)}")
         for key, xp_value in value.items():
-            if isinstance(xp_value, bool) or not isinstance(xp_value, int) or xp_value < 0:
-                raise ValueError(f"XP for {key} must be a non-negative integer")
+            if isinstance(xp_value, bool) or not isinstance(xp_value, int) or not 0 <= xp_value < 100:
+                raise ValueError(f"XP for {key} must be from 0 to 99 after carryover")
         return value
 
     @field_validator("insights")
