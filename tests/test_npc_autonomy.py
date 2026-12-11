@@ -26,6 +26,7 @@ from app.services.npc_autonomy import (
     record_opportunity_acquisition,
     record_opportunity_discovery,
     run_due_npc_schedules,
+    plan_npc_goal_schedules,
 )
 
 
