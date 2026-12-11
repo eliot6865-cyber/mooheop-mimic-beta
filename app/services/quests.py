@@ -51,8 +51,8 @@ def accept_quest(
     current_shijin: int,
 ) -> GameState:
     """Accept a cooperative quest or join an exclusive quest after its window."""
-    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin < state.world_tick_shijin:
-        raise ValueError("acceptance time cannot precede the world clock")
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("acceptance time must match the current world clock")
     quest = _quest_and_participant(state, quest_id, character_id)
     if quest.acceptance_mode not in ("협력", "선점"):
         raise ValueError("quest acceptance mode must be specified")
@@ -112,8 +112,8 @@ def update_quest_participation(
 ) -> GameState:
     """Advance one participant; reservation owner abandonment/failure releases immediately."""
     quest = _quest_and_participant(state, quest_id, character_id)
-    if current_shijin < state.world_tick_shijin:
-        raise ValueError("participation time cannot precede the world clock")
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("participation time must match the current world clock")
     target = next(
         (p for p in state.quest_participations
          if p.quest_id == quest_id and p.character_id == character_id),
@@ -129,7 +129,7 @@ def update_quest_participation(
         for p in state.quest_participations
     ]
     changed_quest = quest
-    if quest.reserved_by == character_id and status in ("포기", "실패"):
+    if quest.reserved_by == character_id and status in _TERMINAL:
         changed_quest = quest.model_copy(update={
             "reserved_by": None,
             "reservation_started_at_shijin": None,
