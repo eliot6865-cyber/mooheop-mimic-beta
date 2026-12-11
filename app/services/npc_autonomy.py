@@ -645,7 +645,8 @@ def advance_world_time(
         updated = advance_npc_travels(updated, 1)
         updated = deliver_due_npc_messages(updated, tick)
         timestamp = occurred_at_by_tick.get(tick) or updated.world_state.get("last_known_datetime")
-        preconditions = world_preconditions_by_tick.get(tick, {})
+        preconditions = world_preconditions_by_tick.get(tick, updated.world_preconditions)
+        updated = _replace_state(updated, world_preconditions=preconditions)
         needs_timestamp = any(
             item.status == "pending"
             and item.due_at_shijin <= tick
