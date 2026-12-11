@@ -225,7 +225,7 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
                 update={"location": updated.current_location_id}
             )
     return _replace_state(
-        updated_state,
+        state,
         npc_travels=updated_travels,
         npcs=updated_npcs,
         world_tick_shijin=state.world_tick_shijin + elapsed_shijin_delta,
@@ -723,7 +723,7 @@ def execute_npc_schedule(
         result=result_text,
     )
     return _replace_state(
-        state,
+        updated_state,
         npc_travels=updated_travels,
         opportunities=updated_opportunities,
         npc_messages=updated_messages,
