@@ -169,6 +169,28 @@ class InformationRecord(NpcModel):
         return _validate_nonempty_id_list(value)
 
 
+class InformationTransmissionRecord(NpcModel):
+    transmission_id: str = Field(min_length=1)
+    source_information_id: str = Field(min_length=1)
+    resulting_information_id: str = Field(min_length=1)
+    sender_id: str = Field(min_length=1)
+    recipient_id: str = Field(min_length=1)
+    mode: Literal["정확전달", "소문", "왜곡", "유출"]
+    recipient_belief: Literal["신뢰", "의심", "보류"] = "보류"
+    occurred_at_shijin: StrictInt = Field(ge=0)
+    event_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_transmission(self) -> "InformationTransmissionRecord":
+        if self.sender_id == self.recipient_id:
+            raise ValueError("information sender and recipient must differ")
+        if self.mode == "정확전달" and self.source_information_id != self.resulting_information_id:
+            raise ValueError("accurate transmission must retain the original information ID")
+        if self.mode != "정확전달" and self.source_information_id == self.resulting_information_id:
+            raise ValueError("rumor, distortion, and leak require a distinct information ID")
+        return self
+
+
 class NpcMessageRecord(NpcModel):
     """A physical message carrying references to information already known by its sender."""
 

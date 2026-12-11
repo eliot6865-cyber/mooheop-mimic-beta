@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_
 from app.domain.life_models import FamilyRecord
 from app.domain.npc_models import (
     InformationRecord,
+    InformationTransmissionRecord,
     NpcMessageRecord,
     NpcGoalRecord,
     NpcScheduleRecord,
@@ -551,6 +552,7 @@ class GameState(CanonicalModel):
     npc_goals: list[NpcGoalRecord] = Field(default_factory=list)
     schedule_executions: list[ScheduleExecutionRecord] = Field(default_factory=list)
     information: list[InformationRecord] = Field(default_factory=list)
+    information_transmissions: list[InformationTransmissionRecord] = Field(default_factory=list)
     npc_messages: list[NpcMessageRecord] = Field(default_factory=list)
     opportunities: list[OpportunityRecord] = Field(default_factory=list)
     world_tick_shijin: StrictInt = Field(default=0, ge=0)
@@ -615,6 +617,7 @@ class GameState(CanonicalModel):
             execution.schedule_id for execution in self.schedule_executions
         ]
         information_ids = [info.information_id for info in self.information]
+        information_transmission_ids = [item.transmission_id for item in self.information_transmissions]
         message_ids = [message.message_id for message in self.npc_messages]
         opportunity_ids = [opportunity.opportunity_id for opportunity in self.opportunities]
         discovery_ids = [
@@ -662,6 +665,7 @@ class GameState(CanonicalModel):
             ("execution_id", execution_ids),
             ("executed_schedule_id", executed_schedule_ids),
             ("information_id", information_ids),
+            ("information_transmission_id", information_transmission_ids),
             ("message_id", message_ids),
             ("opportunity_id", opportunity_ids),
             ("discovery_id", discovery_ids),
@@ -846,6 +850,42 @@ class GameState(CanonicalModel):
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
 
         events_by_id = {event.event_id: event for event in self.events}
+        information_by_id = {info.information_id: info for info in self.information}
+        for transmission in self.information_transmissions:
+            source_info = information_by_id.get(transmission.source_information_id)
+            result_info = information_by_id.get(transmission.resulting_information_id)
+            if source_info is None or result_info is None:
+                raise ValueError(f"information transmission {transmission.transmission_id} references unknown information")
+            if transmission.sender_id not in character_id_set or transmission.recipient_id not in character_id_set:
+                raise ValueError(f"information transmission {transmission.transmission_id} references an unknown character")
+            if transmission.sender_id not in source_info.known_by:
+                raise ValueError(f"information transmission {transmission.transmission_id} sender does not know the source")
+            if transmission.recipient_id not in result_info.known_by:
+                raise ValueError(f"information transmission {transmission.transmission_id} recipient does not know the result")
+            if transmission.occurred_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"information transmission {transmission.transmission_id} is ahead of the world clock")
+            event = events_by_id.get(transmission.event_id)
+            if event is None or event.event_type != "정보 전달" or not {
+                transmission.transmission_id,
+                transmission.source_information_id,
+                transmission.resulting_information_id,
+                transmission.sender_id,
+                transmission.recipient_id,
+            }.issubset(set(event.related_entities)):
+                raise ValueError(f"information transmission {transmission.transmission_id} has an invalid event")
+            if transmission.mode == "정확전달":
+                if result_info.information_id != source_info.information_id or transmission.recipient_id not in source_info.known_by:
+                    raise ValueError("accurate information transmission must add the recipient to the original record")
+            else:
+                expected_confidence = "미검증" if transmission.mode == "왜곡" else "소문"
+                if (
+                    result_info.subject_id != source_info.subject_id
+                    or result_info.source_event_id != source_info.source_event_id
+                    or result_info.confidence != expected_confidence
+                    or result_info.visibility != source_info.visibility
+                ):
+                    raise ValueError("rumor or distorted information must preserve its source and visibility metadata")
+
         active_combatants: set[str] = set()
         combat_encounters_by_id = {encounter.encounter_id: encounter for encounter in self.combat_encounters}
         for encounter in self.combat_encounters:
