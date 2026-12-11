@@ -737,7 +737,13 @@ def test_schedule_reference_ids_are_unique_within_their_record_type(second_updat
         result_id="result-a",
     )
     second = first.model_copy(
-        update={"schedule_id": "schedule-b", **second_update}
+        update={
+            "schedule_id": "schedule-b",
+            "event_id": "event-b",
+            "execution_id": "execution-b",
+            "result_id": "result-b",
+            **second_update,
+        }
     )
     with pytest.raises(ValidationError, match=expected):
         GameState.model_validate(
