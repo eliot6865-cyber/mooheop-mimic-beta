@@ -37,4 +37,56 @@ def apply_core_stat_xp(
     return CharacterRecord.model_validate(payload)
 
 
-__all__ = ["apply_core_stat_xp"]
+def apply_martial_art_mastery_xp(
+    character: CharacterRecord,
+    *,
+    martial_art_id: str,
+    gained_xp: int,
+    technique_id: str | None = None,
+) -> CharacterRecord:
+    """Apply explicit XP to overall art mastery or one technique mastery.
+
+    Each 100 XP advances the selected mastery track by one star. The mastered
+    flag is deliberately unchanged: ten stars do not automatically confer
+    mastery. XP beyond ten stars is rejected because the separate post-mastery
+    deepening track has not yet been defined in the canonical data contract.
+    """
+    if isinstance(gained_xp, bool) or not isinstance(gained_xp, int) or gained_xp < 0:
+        raise ValueError("gained_xp must be a non-negative integer")
+    payload = character.model_dump()
+    arts = payload["martial_arts"]
+    art = next((item for item in arts if item["martial_art_id"] == martial_art_id), None)
+    if art is None:
+        raise ValueError("unknown martial art")
+
+    if technique_id is None:
+        stars = art["overall_mastery_stars"]
+        current_xp = art["overall_mastery_xp"]
+        if stars is None or current_xp is None:
+            raise ValueError("overall mastery stars and XP must be known before progression")
+        increase, remainder = divmod(current_xp + gained_xp, 100)
+        if stars + increase > 10:
+            raise ValueError("post-ten-star deepening data is not defined")
+        art["overall_mastery_stars"] = stars + increase
+        art["overall_mastery_xp"] = remainder
+    else:
+        technique = next(
+            (item for item in art["techniques"] if item["technique_id"] == technique_id),
+            None,
+        )
+        if technique is None:
+            raise ValueError("unknown technique in the selected martial art")
+        stars = technique["mastery_stars"]
+        current_xp = technique["mastery_xp"]
+        if stars is None or current_xp is None:
+            raise ValueError("technique mastery stars and XP must be known before progression")
+        increase, remainder = divmod(current_xp + gained_xp, 100)
+        if stars + increase > 10:
+            raise ValueError("post-ten-star deepening data is not defined")
+        technique["mastery_stars"] = stars + increase
+        technique["mastery_xp"] = remainder
+
+    return CharacterRecord.model_validate(payload)
+
+
+__all__ = ["apply_core_stat_xp", "apply_martial_art_mastery_xp"]
