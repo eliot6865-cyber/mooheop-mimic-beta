@@ -1,0 +1,712 @@
+"""Typed data contracts derived from the approved canonical specifications.
+
+This module deliberately does not generate IDs, calculate game rules, define
+missing state transitions, or connect persistence/authentication services.
+Unknown canonical payload shapes remain opaque until separately specified.
+"""
+
+from decimal import Decimal, InvalidOperation
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
+
+from app.domain.npc_models import (
+    InformationRecord,
+    NpcMessageRecord,
+    NpcScheduleRecord,
+    NpcTravelRecord,
+    OpportunityRecord,
+    ScheduleExecutionRecord,
+    TravelRouteRecord,
+    calculate_travel_progress,
+)
+
+
+
+
+
+def _validate_nonempty_id_list(value: list[str]) -> list[str]:
+    if any(not item.strip() for item in value):
+        raise ValueError("ID lists cannot contain blank values")
+    return value
+
+
+class CanonicalModel(BaseModel):
+    """Base for explicitly named canonical fields; unknown fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class ItemRecord(CanonicalModel):
+    """Item fields explicitly listed in DATA_SCHEMA_AND_SAVE.md."""
+
+    item_id: str = Field(min_length=1)
+    category: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    quantity: StrictInt = Field(gt=0)
+    weight: Decimal | str | None
+    owner_id: str | None = Field(default=None, min_length=1)
+    holder_id: str | None = Field(default=None, min_length=1)
+    current_location: Any = None
+    status: Any = None
+    effect: Any = None
+    source: Any = None
+    acquisition_event_id: str | None = Field(default=None, min_length=1)
+    information_confidence: str | None = None
+
+    @field_validator("weight", mode="before")
+    @classmethod
+    def validate_weight(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("weight cannot be boolean")
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("weight cannot be blank")
+        if isinstance(value, (int, float, Decimal, str)):
+            try:
+                numeric_weight = Decimal(str(value))
+            except (InvalidOperation, TypeError, ValueError):
+                if isinstance(value, str):
+                    return value
+                raise ValueError("numeric weight must be finite and non-negative")
+            if not numeric_weight.is_finite() or numeric_weight < 0:
+                raise ValueError("numeric weight must be finite and non-negative")
+            return numeric_weight
+        return value
+
+
+class TechniqueRecord(CanonicalModel):
+    """A named martial-art technique; absent values remain explicitly unknown."""
+
+    technique_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    kind: str = Field(min_length=1)
+    ap_cost: StrictInt | None = Field(default=None, ge=0)
+    mp_cost: StrictInt | None = Field(default=None, ge=0)
+    base_damage: StrictInt | None = Field(default=None, ge=0)
+    hit_modifier: StrictInt | None = None
+    mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
+    mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
+    mastered: StrictBool = False
+    effects: Any = None
+    conditions: Any = None
+    duration: Any = None
+    notes: Any = None
+
+
+class MartialArtRecord(CanonicalModel):
+    """Martial art identity, progression, compatibility, and its known techniques."""
+
+    martial_art_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    category: str | None = None
+    grade: Literal["기본", "일반", "고급", "절학", "비전", "신공", "전설"] | None = None
+    martial_realm_stars: StrictInt | None = Field(default=None, ge=1, le=10)
+    overall_mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
+    overall_mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
+    overall_mastered: StrictBool = False
+    manual_completeness: Any = None
+    learn_conditions: Any = None
+    compatible_weapons: list[str] = Field(default_factory=list)
+    compatible_constitutions: list[str] = Field(default_factory=list)
+    compatible_yin_yang: list[str] = Field(default_factory=list)
+    techniques: list[TechniqueRecord] = Field(default_factory=list)
+
+    @field_validator("compatible_weapons", "compatible_constitutions", "compatible_yin_yang")
+    @classmethod
+    def validate_compatibility_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
+    advantages: Any = None
+    weaknesses: Any = None
+    countermeasures: Any = None
+    mastery_conditions: Any = None
+    known_limits: Any = None
+    information_confidence: Any = None
+
+
+class WeaponAffinityRecord(CanonicalModel):
+    """A character weapon aptitude grade for one weapon category."""
+
+    weapon_type: str = Field(min_length=1)
+    grade: Literal["둔함", "부족", "평균", "양호", "우수", "천부적", "절대 적성"]
+    roll: StrictInt | None = Field(default=None, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def validate_roll_grade_pair(self) -> "WeaponAffinityRecord":
+        if self.roll is not None:
+            expected = (
+                "둔함" if self.roll <= 20 else
+                "부족" if self.roll <= 40 else
+                "평균" if self.roll <= 60 else
+                "양호" if self.roll <= 75 else
+                "우수" if self.roll <= 90 else
+                "천부적" if self.roll <= 99 else
+                "절대 적성"
+            )
+            if self.grade != expected:
+                raise ValueError("weapon affinity grade does not match its D100 roll")
+        return self
+
+
+class CharacterRecord(CanonicalModel):
+    """Character/NPC fields listed in DATA_SCHEMA_AND_SAVE.md."""
+
+    character_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    age: StrictInt | None = Field(default=None, ge=0)
+    gender: str | None = None
+    origin: Any = None
+    occupation: Any = None
+    faction: Any = None
+    talent: Literal["범부", "수재", "천재", "절세천재", "무학의 기재"] | None = None
+    constitution: Any = None
+    yin_yang: Any = None
+    weapon_affinity: WeaponAffinityRecord | None = None
+    realm: Literal["삼류", "이류", "일류", "절정", "초절정", "화경", "현경", "생사경"] | None = None
+    realm_stage: Literal["초입", "완숙", "극의"] | None = None
+    hp: StrictInt | None = Field(default=None, ge=0)
+    mp: StrictInt | None = Field(default=None, ge=0)
+    core_stats: dict[str, StrictInt] = Field(default_factory=dict)
+    xp: dict[str, StrictInt] = Field(default_factory=dict)
+    insights: dict[str, StrictInt] = Field(default_factory=dict)
+    meridians_dantian: dict[str, Any] = Field(default_factory=dict)
+    martial_arts: list[MartialArtRecord] = Field(default_factory=list)
+    injuries: list[Any] = Field(default_factory=list)
+    status_conditions: list[Any] = Field(default_factory=list)
+    personality: Any = None
+    goals: list[Any] = Field(default_factory=list)
+    relationships: list[Any] = Field(default_factory=list)
+    known_information: list[Any] = Field(default_factory=list)
+    secrets: list[Any] = Field(default_factory=list)
+    location: Any = None
+    schedule: Any = None
+    life_status: Any = None
+
+    @field_validator("core_stats")
+    @classmethod
+    def validate_core_stat_keys_and_values(cls, value: dict[str, int]) -> dict[str, int]:
+        allowed = {"STR", "AGI", "STA", "DUR", "SENSE"}
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown core stat keys: {sorted(unknown)}")
+        if value and set(value) != allowed:
+            missing = sorted(allowed - set(value))
+            raise ValueError(f"core stats must be complete; missing: {missing}")
+        for key, stat_value in value.items():
+            if isinstance(stat_value, bool) or not isinstance(stat_value, int) or stat_value < 1:
+                raise ValueError(f"{key} must be a positive integer")
+        return value
+
+    @field_validator("xp")
+    @classmethod
+    def validate_xp_values(cls, value: dict[str, int]) -> dict[str, int]:
+        allowed = {"STR", "AGI", "STA", "DUR", "SENSE"}
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown core-stat XP keys: {sorted(unknown)}")
+        for key, xp_value in value.items():
+            if isinstance(xp_value, bool) or not isinstance(xp_value, int) or not 0 <= xp_value < 100:
+                raise ValueError(f"XP for {key} must be from 0 to 99 after carryover")
+        return value
+
+    @field_validator("insights")
+    @classmethod
+    def validate_insight_areas(cls, value: dict[str, int]) -> dict[str, int]:
+        allowed = {
+            "internal_cultivation",
+            "sword",
+            "saber",
+            "spear",
+            "fist_palm",
+            "finger_claw",
+            "lightness_footwork",
+            "external_body",
+            "combat_practice",
+            "martial_principles",
+        }
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown insight areas: {sorted(unknown)}")
+        for area, progress in value.items():
+            if isinstance(progress, bool) or not isinstance(progress, int) or not 1 <= progress <= 100:
+                raise ValueError(f"insight progress for {area} must be from 1 to 100")
+        return value
+
+
+class EventRecord(CanonicalModel):
+    """Event fields plus the separately approved F-to-SS event scale."""
+
+    event_id: str = Field(min_length=1)
+    grade: Literal["F", "E", "D", "C", "B", "A", "S", "SS"] | None = None
+    occurred_at: str = Field(min_length=1)
+    location: Any = None
+    cause: Any = None
+    related_entities: list[str] = Field(default_factory=list)
+    event_type: str = Field(min_length=1)
+    conditions: Any = None
+    deadline: Any = None
+    result: Any = None
+    impact: Any = None
+    witnesses: list[str] = Field(default_factory=list)
+    information_visibility: Any = None
+    information_confidence: Any = None
+
+    @field_validator("related_entities", "witnesses")
+    @classmethod
+    def validate_event_entity_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
+
+
+class RelationshipRecord(CanonicalModel):
+    """Separate relationship axes; only affection has a canonical numeric range."""
+
+    subject_id: str = Field(min_length=1)
+    target_id: str = Field(min_length=1)
+    trust: Any = None
+    affection: StrictInt | None = Field(default=None, ge=-100, le=100)
+    wariness: Any = None
+    hostility: Any = None
+    debt_or_favor: Any = None
+    grudge: Any = None
+    promises: list[Any] = Field(default_factory=list)
+    cause_event_id: str | None = Field(default=None, min_length=1)
+
+
+class QuestRecord(CanonicalModel):
+    """Quest fields described in GAME_RULEBOOK.md and QUICK_GUIDE.md."""
+
+    quest_id: str = Field(min_length=1)
+    grade: Literal["F", "E", "D", "C", "B", "A", "S", "SS"] | None = None
+    client: Any = None
+    objective: Any = None
+    conditions: Any = None
+    restrictions: Any = None
+    rewards: Any = None
+    deadline: Any = None
+    related_entities: list[str] = Field(default_factory=list)
+    risk: Any = None
+    contribution: Any = None
+    status: Any = None
+    result: Any = None
+
+    @field_validator("related_entities")
+    @classmethod
+    def validate_quest_entity_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
+
+
+def _location_id_for_validation(location: Any) -> str | None:
+    if isinstance(location, str):
+        return location
+    if isinstance(location, dict):
+        value = location.get("location_id")
+        if isinstance(value, str):
+            return value
+    return None
+
+
+class GameState(CanonicalModel):
+    """Single shared game-state view; UI-specific state stores are not modeled."""
+
+    player: CharacterRecord | None = None
+    npcs: list[CharacterRecord] = Field(default_factory=list)
+    items: list[ItemRecord] = Field(default_factory=list)
+    events: list[EventRecord] = Field(default_factory=list)
+    quests: list[QuestRecord] = Field(default_factory=list)
+    relationships: list[RelationshipRecord] = Field(default_factory=list)
+    world_state: dict[str, Any] = Field(default_factory=dict)
+    factions: dict[str, Any] = Field(default_factory=dict)
+    schedules: dict[str, Any] = Field(default_factory=dict)
+    records_and_codex: dict[str, Any] = Field(default_factory=dict)
+    travel_routes: list[TravelRouteRecord] = Field(default_factory=list)
+    npc_travels: list[NpcTravelRecord] = Field(default_factory=list)
+    npc_schedules: list[NpcScheduleRecord] = Field(default_factory=list)
+    schedule_executions: list[ScheduleExecutionRecord] = Field(default_factory=list)
+    information: list[InformationRecord] = Field(default_factory=list)
+    npc_messages: list[NpcMessageRecord] = Field(default_factory=list)
+    opportunities: list[OpportunityRecord] = Field(default_factory=list)
+    world_tick_shijin: StrictInt = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def ensure_unique_canonical_ids(self) -> "GameState":
+        character_ids = [
+            character.character_id
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+        ]
+        item_ids = [item.item_id for item in self.items]
+        event_ids = [event.event_id for event in self.events]
+        quest_ids = [quest.quest_id for quest in self.quests]
+        martial_art_ids = [
+            art.martial_art_id
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+            for art in character.martial_arts
+        ]
+        technique_ids = [
+            technique.technique_id
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+            for art in character.martial_arts
+            for technique in art.techniques
+        ]
+        route_ids = [route.route_id for route in self.travel_routes]
+        travel_ids = [travel.travel_id for travel in self.npc_travels]
+        schedule_ids = [schedule.schedule_id for schedule in self.npc_schedules]
+        schedule_event_ids = [schedule.event_id for schedule in self.npc_schedules]
+        scheduled_execution_ids = [schedule.execution_id for schedule in self.npc_schedules]
+        scheduled_travel_result_ids = [
+            schedule.result_id for schedule in self.npc_schedules
+            if schedule.action_type == "travel" and schedule.result_id is not None
+        ]
+        scheduled_discovery_result_ids = [
+            schedule.result_id for schedule in self.npc_schedules
+            if schedule.action_type == "discover" and schedule.result_id is not None
+        ]
+        scheduled_acquisition_result_ids = [
+            schedule.result_id for schedule in self.npc_schedules
+            if schedule.action_type == "acquire" and schedule.result_id is not None
+        ]
+        execution_ids = [execution.execution_id for execution in self.schedule_executions]
+        executed_schedule_ids = [
+            execution.schedule_id for execution in self.schedule_executions
+        ]
+        information_ids = [info.information_id for info in self.information]
+        message_ids = [message.message_id for message in self.npc_messages]
+        opportunity_ids = [opportunity.opportunity_id for opportunity in self.opportunities]
+        discovery_ids = [
+            discovery.discovery_id
+            for opportunity in self.opportunities
+            for discovery in opportunity.discoveries
+        ]
+        acquisition_ids = [
+            opportunity.acquisition.acquisition_id
+            for opportunity in self.opportunities
+            if opportunity.acquisition is not None
+        ]
+
+        for label, values in (
+            ("character_id", character_ids),
+            ("item_id", item_ids),
+            ("event_id", event_ids),
+            ("quest_id", quest_ids),
+            ("martial_art_id", martial_art_ids),
+            ("technique_id", technique_ids),
+            ("route_id", route_ids),
+            ("travel_id", travel_ids),
+            ("schedule_id", schedule_ids),
+            ("scheduled_event_id", schedule_event_ids),
+            ("scheduled_execution_id", scheduled_execution_ids),
+            ("scheduled_travel_result_id", scheduled_travel_result_ids),
+            ("scheduled_discovery_result_id", scheduled_discovery_result_ids),
+            ("scheduled_acquisition_result_id", scheduled_acquisition_result_ids),
+            ("execution_id", execution_ids),
+            ("executed_schedule_id", executed_schedule_ids),
+            ("information_id", information_ids),
+            ("message_id", message_ids),
+            ("opportunity_id", opportunity_ids),
+            ("discovery_id", discovery_ids),
+            ("acquisition_id", acquisition_ids),
+        ):
+            if len(values) != len(set(values)):
+                raise ValueError(f"duplicate {label} in game state")
+
+        executed_schedule_id_set = set(executed_schedule_ids)
+        execution_id_set = set(execution_ids)
+        travel_id_set = set(travel_ids)
+        discovery_id_set = set(discovery_ids)
+        acquisition_id_set = set(acquisition_ids)
+        for schedule in self.npc_schedules:
+            if schedule.status != "executed":
+                if schedule.schedule_id in executed_schedule_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses an executed schedule ID"
+                    )
+                if schedule.execution_id in execution_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses an execution ID"
+                    )
+                if schedule.action_type == "travel" and schedule.result_id in travel_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses a travel result ID"
+                    )
+                if schedule.action_type == "discover" and schedule.result_id in discovery_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses a discovery result ID"
+                    )
+                if schedule.action_type == "acquire" and schedule.result_id in acquisition_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses an acquisition result ID"
+                    )
+
+        character_by_id = {
+            character.character_id: character
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+        }
+        npc_ids = {npc.character_id for npc in self.npcs}
+        event_ids_set = set(event_ids)
+        routes_by_id = {route.route_id: route for route in self.travel_routes}
+        information_by_id = {info.information_id: info for info in self.information}
+        opportunities_by_id = {opportunity.opportunity_id: opportunity for opportunity in self.opportunities}
+        schedules_by_id = {schedule.schedule_id: schedule for schedule in self.npc_schedules}
+
+        for route in self.travel_routes:
+            if route.origin_location_id == route.destination_location_id:
+                raise ValueError(f"route {route.route_id} origin and destination must differ")
+
+        active_travel_npc_ids = [
+            travel.npc_id for travel in self.npc_travels if travel.status == "이동중"
+        ]
+        if len(active_travel_npc_ids) != len(set(active_travel_npc_ids)):
+            raise ValueError("an NPC cannot have multiple active travel records")
+        for travel in self.npc_travels:
+            if travel.started_at_shijin + travel.elapsed_shijin > self.world_tick_shijin:
+                raise ValueError(f"travel {travel.travel_id} is ahead of the world clock")
+            if (
+                travel.status == "이동중"
+                and travel.started_at_shijin + travel.elapsed_shijin != self.world_tick_shijin
+            ):
+                raise ValueError(f"active travel {travel.travel_id} is behind the world clock")
+            if travel.npc_id not in npc_ids:
+                raise ValueError(f"travel {travel.travel_id} references an unknown NPC")
+            route = routes_by_id.get(travel.route_id)
+            if route is None:
+                raise ValueError(f"travel {travel.travel_id} references an unknown route")
+            expected_location, expected_distance, expected_status = calculate_travel_progress(
+                route, travel.elapsed_shijin
+            )
+            if travel.current_location_id != expected_location:
+                raise ValueError(f"travel {travel.travel_id} location does not match elapsed route progress")
+            if travel.distance_traveled_li != expected_distance:
+                raise ValueError(f"travel {travel.travel_id} distance does not match elapsed route progress")
+            if travel.status == "도착" and expected_status != "도착":
+                raise ValueError(f"travel {travel.travel_id} is marked arrived before route completion")
+            if travel.status == "이동중" and expected_status != "이동중":
+                raise ValueError(f"travel {travel.travel_id} is marked moving after route completion")
+            if travel.status == "중단" and expected_status == "도착":
+                raise ValueError(f"travel {travel.travel_id} is marked stopped after route completion")
+            if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
+                raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
+
+        for item in self.items:
+            if item.owner_id is not None and item.acquisition_event_id is None:
+                raise ValueError(f"owned item {item.item_id} requires an acquisition event")
+            if item.acquisition_event_id is not None and item.acquisition_event_id not in event_ids_set:
+                raise ValueError(f"item {item.item_id} references an unknown acquisition event")
+            if isinstance(item.source, dict) and item.source.get("transfer_event_id") is not None:
+                transfer_event_id = item.source["transfer_event_id"]
+                transfer_event = next(
+                    (event for event in self.events if event.event_id == transfer_event_id),
+                    None,
+                )
+                if transfer_event is None:
+                    raise ValueError(f"item {item.item_id} references an unknown transfer event")
+                if (
+                    transfer_event.event_type != "물품 소유·보유 상태 변경"
+                    or item.item_id not in transfer_event.related_entities
+                ):
+                    raise ValueError(f"item {item.item_id} has an invalid transfer event reference")
+
+        for relationship in self.relationships:
+            if relationship.subject_id not in character_by_id or relationship.target_id not in character_by_id:
+                raise ValueError("relationship references an unknown character")
+            if relationship.cause_event_id is not None and relationship.cause_event_id not in event_ids_set:
+                raise ValueError("relationship references an unknown cause event")
+
+        for info in self.information:
+            if len(info.known_by) != len(set(info.known_by)):
+                raise ValueError(f"information {info.information_id} has duplicate knowers")
+            if info.source_event_id not in event_ids_set:
+                raise ValueError(f"information {info.information_id} references an unknown source event")
+            if any(character_id not in character_by_id for character_id in info.known_by):
+                raise ValueError(f"information {info.information_id} references an unknown knower")
+
+        for message in self.npc_messages:
+            if len(message.information_ids) != len(set(message.information_ids)):
+                raise ValueError(f"message {message.message_id} has duplicate information references")
+            if message.sent and message.sent_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"message {message.message_id} is marked sent before its send time")
+            if message.delivered_at_shijin is not None and message.delivered_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"message {message.message_id} delivery is ahead of the world clock")
+            if message.sender_id not in character_by_id or message.recipient_id not in character_by_id:
+                raise ValueError(f"message {message.message_id} references an unknown participant")
+            route = routes_by_id.get(message.route_id)
+            if route is None:
+                raise ValueError(f"message {message.message_id} references an unknown route")
+            if (
+                message.origin_location_id != route.origin_location_id
+                or message.destination_location_id != route.destination_location_id
+            ):
+                raise ValueError(f"message {message.message_id} route endpoint snapshot does not match its route")
+            if message.arrival_at_shijin != message.sent_at_shijin + route.total_travel_time_shijin:
+                raise ValueError(f"message {message.message_id} arrival time does not match route duration")
+            for information_id in message.information_ids:
+                info = information_by_id.get(information_id)
+                if info is None:
+                    raise ValueError(f"message {message.message_id} references unknown information")
+                if message.sender_id not in info.known_by:
+                    raise ValueError(f"message {message.message_id} attempts to transfer information the sender does not know")
+            if message.delivered_at_shijin is not None:
+                if not message.sent or message.delivered_at_shijin < message.arrival_at_shijin:
+                    raise ValueError(f"message {message.message_id} delivery timestamp/status is inconsistent")
+
+        for schedule in self.npc_schedules:
+            if schedule.npc_id not in npc_ids:
+                raise ValueError(f"schedule {schedule.schedule_id} references an unknown NPC")
+            if schedule.action_type == "trade" and schedule.status == "executed":
+                raise ValueError(
+                    f"trade schedule {schedule.schedule_id} cannot be marked executed "
+                    "without a modeled trade result"
+                )
+            if schedule.action_type == "travel" and schedule.target_id not in routes_by_id:
+                raise ValueError(f"schedule {schedule.schedule_id} references an unknown travel route")
+            if schedule.action_type in ("discover", "acquire") and schedule.target_id not in opportunities_by_id:
+                raise ValueError(f"schedule {schedule.schedule_id} references an unknown opportunity")
+            if schedule.action_type == "send_message":
+                if schedule.target_id not in message_ids:
+                    raise ValueError(f"schedule {schedule.schedule_id} references an unknown message")
+                message = next(item for item in self.npc_messages if item.message_id == schedule.target_id)
+                if message.sender_id != schedule.npc_id or message.sent_at_shijin != schedule.due_at_shijin:
+                    raise ValueError(f"schedule {schedule.schedule_id} does not match its message sender/time")
+                if schedule.status == "executed" and not message.sent:
+                    raise ValueError(f"executed message schedule {schedule.schedule_id} has not sent its message")
+                if schedule.status != "executed" and message.sent:
+                    raise ValueError(f"unexecuted message schedule {schedule.schedule_id} already sent its message")
+            if schedule.action_type in ("travel", "discover", "acquire") and schedule.result_id is None:
+                raise ValueError(f"schedule {schedule.schedule_id} requires a result_id")
+            if schedule.status == "executed" and schedule.event_id not in event_ids_set:
+                raise ValueError(f"executed schedule {schedule.schedule_id} has no event")
+            if schedule.status != "executed" and schedule.event_id in event_ids_set:
+                raise ValueError(f"unexecuted schedule {schedule.schedule_id} already has an event")
+
+        for execution in self.schedule_executions:
+            if execution.executed_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"execution {execution.execution_id} is ahead of the world clock")
+            schedule = schedules_by_id.get(execution.schedule_id)
+            if execution.npc_id not in npc_ids or execution.event_id not in event_ids_set:
+                raise ValueError(f"execution {execution.execution_id} references an unknown NPC or event")
+            if schedule is not None:
+                if execution.npc_id != schedule.npc_id or execution.event_id != schedule.event_id:
+                    raise ValueError(f"execution {execution.execution_id} does not match its schedule actor/event")
+                if execution.execution_id != schedule.execution_id or execution.executed_at_shijin < schedule.due_at_shijin:
+                    raise ValueError(f"execution {execution.execution_id} does not match its schedule ID/time")
+                if schedule.status != "executed":
+                    raise ValueError(f"execution {execution.execution_id} exists for a non-executed schedule")
+
+        for schedule in self.npc_schedules:
+            matching = [item for item in self.schedule_executions if item.schedule_id == schedule.schedule_id]
+            if schedule.status == "executed" and len(matching) != 1:
+                raise ValueError(f"executed schedule {schedule.schedule_id} must have exactly one execution record")
+            if schedule.status != "executed" and matching:
+                raise ValueError(f"pending or cancelled schedule {schedule.schedule_id} cannot have an execution record")
+            if schedule.status == "executed" and schedule.action_type == "travel":
+                if schedule.result_id not in travel_ids:
+                    raise ValueError(f"executed travel schedule {schedule.schedule_id} has no travel record")
+            if schedule.status == "executed" and schedule.action_type == "discover":
+                if schedule.result_id not in discovery_ids:
+                    raise ValueError(f"executed discovery schedule {schedule.schedule_id} has no discovery record")
+            if schedule.status == "executed" and schedule.action_type == "acquire":
+                if schedule.result_id not in acquisition_ids:
+                    raise ValueError(f"executed acquisition schedule {schedule.schedule_id} has no acquisition record")
+
+        for opportunity in self.opportunities:
+            discovery_character_ids = [
+                discovery.character_id for discovery in opportunity.discoveries
+            ]
+            if len(discovery_character_ids) != len(set(discovery_character_ids)):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has duplicate discoverers")
+            for discovery in opportunity.discoveries:
+                if discovery.discovered_at_shijin > self.world_tick_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery ahead of the world clock")
+                if discovery.discovered_at_shijin < opportunity.available_from_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery before availability")
+                if opportunity.expires_at_shijin is not None and discovery.discovered_at_shijin >= opportunity.expires_at_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery after expiry")
+            if opportunity.acquisition is not None:
+                acquired_at = opportunity.acquisition.acquired_at_shijin
+                if acquired_at > self.world_tick_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition ahead of the world clock")
+                if acquired_at < opportunity.available_from_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition before availability")
+                if opportunity.expires_at_shijin is not None and acquired_at >= opportunity.expires_at_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition after expiry")
+            if any(discovery.character_id not in character_by_id for discovery in opportunity.discoveries):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery by an unknown character")
+            if any(discovery.event_id not in event_ids_set for discovery in opportunity.discoveries):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery without an event")
+            if opportunity.acquisition is not None:
+                if opportunity.acquisition.character_id not in character_by_id:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition by an unknown character")
+                if opportunity.acquisition.event_id not in event_ids_set:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition without an event")
+                acquired_with_direct_discovery = any(
+                    discovery.character_id == opportunity.acquisition.character_id
+                    for discovery in opportunity.discoveries
+                )
+                acquired_with_public_information = any(
+                    info.subject_id == opportunity.opportunity_id
+                    and info.visibility == "공개"
+                    and opportunity.acquisition.character_id in info.known_by
+                    for info in self.information
+                )
+                if not (acquired_with_direct_discovery or acquired_with_public_information):
+                    raise ValueError(
+                        f"opportunity {opportunity.opportunity_id} acquisition requires "
+                        "a discovery or received public information"
+                    )
+
+        return self
+
+
+class SaveRecord(CanonicalModel):
+    """Save metadata and the unified state snapshot described by the save schema."""
+
+    save_id: str = Field(min_length=1)
+    save_version: StrictInt
+    created_at: str = Field(min_length=1)
+    in_game_datetime: str = Field(min_length=1)
+    parent_save_id: str | None = Field(default=None, min_length=1)
+    rule_version: str = Field(min_length=1)
+    world_version: str = Field(min_length=1)
+    rules_hash: str | None = Field(default=None, min_length=1)
+    validator_version: str | None = Field(default=None, min_length=1)
+    validation_execution_id: str | None = Field(default=None, min_length=1)
+    last_validated_at: str | None = Field(default=None, min_length=1)
+    validation_result: Literal[
+        "미검증", "미연결", "검증 대기", "검증 통과", "검증 거부", "롤백 완료"
+    ]
+    rollback_save_id: str | None = Field(default=None, min_length=1)
+    change_summary: Any = None
+    state: GameState
+
+    @model_validator(mode="after")
+    def validate_validation_metadata(self) -> "SaveRecord":
+        if self.parent_save_id == self.save_id:
+            raise ValueError("save cannot be its own parent")
+        if self.rollback_save_id == self.save_id:
+            raise ValueError("save cannot roll back to itself")
+        if self.validation_result in ("검증 통과", "검증 거부"):
+            required = {
+                "rules_hash": self.rules_hash,
+                "validator_version": self.validator_version,
+                "validation_execution_id": self.validation_execution_id,
+                "last_validated_at": self.last_validated_at,
+            }
+            missing = [name for name, value in required.items() if value is None]
+            if missing:
+                raise ValueError(
+                    f"validator result requires metadata: {', '.join(missing)}"
+                )
+        if self.validation_result == "롤백 완료" and self.rollback_save_id is None:
+            raise ValueError("completed rollback requires rollback_save_id")
+        return self
+
+
+__all__ = [
+    "CharacterRecord",
+    "EventRecord",
+    "GameState",
+    "ItemRecord",
+    "MartialArtRecord",
+    "TechniqueRecord",
+    "WeaponAffinityRecord",
+    "QuestRecord",
+    "RelationshipRecord",
+    "SaveRecord",
+]

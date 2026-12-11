@@ -1,0 +1,61 @@
+(() => {
+  "use strict";
+
+  const panels = [
+    ["기본 상태", "날짜·시각·연호·황제·계절·날씨·위치·경지·HP/MP·은자·상태·목표."],
+    ["상세 능력치", "STR, AGI, STA, DUR, SENSE 순서로 수치·XP·효과를 조회합니다."],
+    ["신체 상태", "신체 부위별 부상·심각도·효과·회복 상태를 조회합니다."],
+    ["무공", "심법·공격·방어·경공, 숙련도·초식·MP·효과·습득 경위를 조회합니다."],
+    ["장비", "장착/휴대 장비, 성능·효과·이력·소유권과 보유 상태를 조회합니다."],
+    ["인벤토리", "돈·영약·약재·서적·상품·수량·무게·효과·사용 조건을 조회합니다."],
+    ["인물 도감", "확인된 인물 정보만 신뢰도와 함께 조회하며 숨겨진 정보는 표시하지 않습니다."],
+    ["무공 도감", "확인된 무공의 종류·등급·초식·장단점·습득/숙련 정보를 조회합니다."],
+    ["장비 도감", "장비의 외형·재료·성능·상성·획득 경위·소유권·전승을 조회합니다."],
+    ["지역 도감", "방문한 지역의 지리·기후·교통·특산·세력·인물·위험·사건을 조회합니다."],
+    ["은원 도감", "은혜·빚·약속·원한·상태·위험·출처를 호감/적대와 분리해 조회합니다."],
+    ["전투 기록", "라운드·주사위·HP/MP/AP·무공·피해·부상·깨달음·목격자를 조회합니다."],
+    ["세력 도감", "조직·계층·구성원·전력·자산·경제·영역·정치·목표·관계를 조회합니다."],
+    ["퀘스트·임무", "등급·의뢰인·목표·조건·보상·기한·적·기여도·결과를 조회합니다."],
+    ["세계 현황", "확인된 날짜·시각·세력 동향·지역 사건·소문·주요 NPC 이동을 조회합니다."],
+    ["대화·상호작용", "NPC 신원·관계·감정·상태·대화 이력 및 선택 가능한 상호작용을 표시합니다."],
+    ["저장 UI", "저장본·백업·복원·검증 상태와 규칙/검증기 메타데이터를 표시합니다."],
+    ["수련·성장", "능력치 XP·무공 수련·심법·수련 효율·깨달음·돌파·수련 기록을 조회합니다."],
+    ["상점·거래", "재고·가격·품질·구매·판매·흥정·상인 재고·희귀품 경로를 조회합니다."],
+    ["지도·이동", "지도·방문 여부·경로·거리·시간·이동 수단·사건·위험을 조회합니다."],
+    ["명성·평판·수배", "강호 명성·별호·지역/세력/개인 평판·악명·범죄·현상금·소문을 조회합니다."],
+    ["시간·일정·생활", "12시진·NPC 일정·식사·수면·휴식·목욕·체류·수련·여행·기한을 조회합니다."],
+    ["전투 준비·전술", "상대 정보·환경·HP/MP·부상·장비·무공·거리·계획·정보 신뢰도를 조회합니다."],
+    ["제작·연구", "제작·연구의 재료·도구·시설·조건·진행·예상 결과·실패 위험·이력을 조회합니다."],
+    ["감정·관찰", "확인/추정/미확인 결과와 정보 신뢰도를 표시합니다. 실제 행동은 별도 규칙을 따릅니다."],
+    ["기연·비밀 탐색", "발견한 단서·지도·소문·위험을 조회하며 미발견 비밀과 보상은 숨깁니다."],
+    ["서신·연락", "발신자·수신자·발송 시각·수단·도착 시간·상태·내용을 조회합니다."],
+    ["종합 기록·통계", "연대기·성장·전투·지역 방문·관계·재정·업적·세계 영향력을 조회합니다."],
+    ["도움말·게임 안내", "전체 메뉴와 전투·성장·무공·지도 등 분야별 안내를 표시합니다."]
+  ];
+
+  const nav = document.getElementById("panel-navigation");
+  const title = document.getElementById("panel-title");
+  const description = document.getElementById("panel-description");
+  const number = document.getElementById("panel-number");
+  const breadcrumb = document.getElementById("breadcrumb-current");
+
+  panels.forEach(([name, detail], index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "panel-link";
+    button.textContent = name;
+    button.setAttribute("aria-pressed", index === 0 ? "true" : "false");
+    button.addEventListener("click", () => {
+      nav.querySelectorAll(".panel-link").forEach((item) => {
+        item.setAttribute("aria-pressed", item === button ? "true" : "false");
+      });
+      title.textContent = name;
+      description.textContent = detail;
+      breadcrumb.textContent = name;
+      number.textContent = `PANEL ${String(index + 1).padStart(2, "0")} / ${panels.length}`;
+    });
+    nav.appendChild(button);
+  });
+
+  description.textContent = panels[0][1];
+})();

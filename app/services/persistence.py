@@ -1,0 +1,133 @@
+"""Account-scoped append-only SQLite storage for canonical save snapshots.
+
+This module stores and loads complete SaveRecord snapshots. It does not
+authenticate account IDs, run the external validator, promote unverified saves,
+or activate a restored game state.
+"""
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from app.domain.models import SaveRecord
+
+
+class SQLiteSaveStore:
+    """Persist immutable save snapshots in isolated account namespaces."""
+
+    def __init__(self, database_path: str | Path) -> None:
+        self.database_path = str(database_path)
+        if not self.database_path.strip():
+            raise ValueError("database_path must not be empty")
+        if self.database_path == ":memory:":
+            raise ValueError("database_path must be a persistent file; :memory: is not supported")
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database_path, timeout=30)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def _initialize(self) -> None:
+        with closing(self._connect()) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS saves (
+                    account_id TEXT NOT NULL,
+                    save_id TEXT NOT NULL,
+                    save_version INTEGER NOT NULL,
+                    parent_save_id TEXT,
+                    rollback_save_id TEXT,
+                    validation_result TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    PRIMARY KEY (account_id, save_id),
+                    FOREIGN KEY (account_id, parent_save_id)
+                        REFERENCES saves (account_id, save_id),
+                    FOREIGN KEY (account_id, rollback_save_id)
+                        REFERENCES saves (account_id, save_id)
+                )
+                """
+            )
+            connection.commit()
+
+    @staticmethod
+    def _validate_account_id(account_id: str) -> str:
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise ValueError("account_id must be a non-empty string")
+        return account_id.strip()
+
+    def save(self, account_id: str, record: SaveRecord) -> None:
+        """Append one complete snapshot; never overwrite an existing save ID."""
+        account = self._validate_account_id(account_id)
+        validated = SaveRecord.model_validate(record.model_dump())
+        payload = validated.model_dump_json()
+
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO saves (
+                    account_id, save_id, save_version, parent_save_id,
+                    rollback_save_id, validation_result, payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    account,
+                    validated.save_id,
+                    validated.save_version,
+                    validated.parent_save_id,
+                    validated.rollback_save_id,
+                    validated.validation_result,
+                    payload,
+                ),
+            )
+            connection.commit()
+        except sqlite3.IntegrityError as exc:
+            connection.rollback()
+            raise ValueError(
+                "save ID already exists or parent/rollback save is missing in this account"
+            ) from exc
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def load(self, account_id: str, save_id: str) -> SaveRecord:
+        """Load one full snapshot without activating it as the current game state."""
+        account = self._validate_account_id(account_id)
+        if not isinstance(save_id, str) or not save_id.strip():
+            raise ValueError("save_id must be a non-empty string")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT payload_json FROM saves
+                WHERE account_id = ? AND save_id = ?
+                """,
+                (account, save_id.strip()),
+            ).fetchone()
+        if row is None:
+            raise KeyError("save not found in this account")
+        return SaveRecord.model_validate_json(row["payload_json"])
+
+    def list_saves(self, account_id: str) -> list[SaveRecord]:
+        """Return this account's snapshots in insertion order."""
+        account = self._validate_account_id(account_id)
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT payload_json FROM saves
+                WHERE account_id = ?
+                ORDER BY rowid
+                """,
+                (account,),
+            ).fetchall()
+        return [
+            SaveRecord.model_validate_json(row["payload_json"])
+            for row in rows
+        ]
+
+
+__all__ = ["SQLiteSaveStore"]

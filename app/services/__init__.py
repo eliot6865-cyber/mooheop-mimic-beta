@@ -1,0 +1,45 @@
+"""Domain services for atomic game-state transitions."""
+
+from app.services.character_progression import (
+    apply_core_stat_xp,
+    apply_permanent_max_hp_change,
+    apply_hp_recovery,
+    apply_mp_recovery,
+    advance_cultivation_substage,
+    resolve_character_realm_breakthrough,
+    apply_martial_art_mastery_xp,
+)
+from app.services.inventory import record_item_acquisition
+from app.services.persistence import SQLiteSaveStore
+from app.services.npc_autonomy import (
+    advance_npc_travel_record,
+    advance_npc_travels,
+    advance_world_time,
+    deliver_due_npc_messages,
+    execute_npc_schedule,
+    record_opportunity_acquisition,
+    record_opportunity_discovery,
+    run_due_npc_schedules,
+    start_npc_travel,
+)
+
+__all__ = [
+    "apply_core_stat_xp",
+    "apply_permanent_max_hp_change",
+    "apply_hp_recovery",
+    "apply_mp_recovery",
+    "advance_cultivation_substage",
+    "resolve_character_realm_breakthrough",
+    "apply_martial_art_mastery_xp",
+    "record_item_acquisition",
+    "SQLiteSaveStore",
+    "advance_npc_travel_record",
+    "advance_npc_travels",
+    "advance_world_time",
+    "deliver_due_npc_messages",
+    "execute_npc_schedule",
+    "record_opportunity_acquisition",
+    "record_opportunity_discovery",
+    "run_due_npc_schedules",
+    "start_npc_travel",
+]

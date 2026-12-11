@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171b24">
+  <title>무협 RPG 베타</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">武</span>
+      <div>
+        <h1>무협 RPG 베타</h1>
+        <p>통합 강호 기록 · 플레이 콘솔</p>
+      </div>
+    </div>
+    <div class="connection-state" role="status">
+      <span class="status-dot" aria-hidden="true"></span>
+      게임 데이터 연결 대기
+    </div>
+  </header>
+
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="게임 메뉴">
+      <div class="sidebar-heading">
+        <span>게임 메뉴</span>
+        <span id="panel-count">29개</span>
+      </div>
+      <nav id="panel-navigation" class="panel-navigation" aria-label="29개 게임 패널"></nav>
+      <p class="sidebar-note">메뉴 조회는 게임 자원이나 시간을 소모하지 않습니다.</p>
+    </aside>
+
+    <main id="main-content" class="main-content">
+      <div class="breadcrumb"><span>플레이 콘솔</span><span aria-hidden="true">/</span><span id="breadcrumb-current">기본 상태</span></div>
+      <section class="panel-heading">
+        <div>
+          <p class="eyebrow" id="panel-number">PANEL 01 / 29</p>
+          <h2 id="panel-title" aria-live="polite" aria-atomic="true">기본 상태</h2>
+          <p id="panel-description"></p>
+        </div>
+        <span class="read-only-tag">통합 상태 조회</span>
+      </section>
+
+      <section class="data-pending" aria-live="polite">
+        <div class="pending-icon" aria-hidden="true">◈</div>
+        <h3>게임 데이터 연결 대기</h3>
+        <p>이 패널은 원본 규격에 따른 화면 구조입니다. 아직 통합 게임 상태 API와 연결되지 않아 캐릭터·NPC·세계 데이터를 표시하지 않습니다.</p>
+        <p class="pending-footnote">데이터 연결 전에는 예시 수치나 미확인 정보를 실제 게임 상태처럼 표시하지 않습니다.</p>
+      </section>
+
+      <footer class="main-footer">
+        <span>무협 RPG 베타 · UI 규격 1.1</span>
+        <span>외부 검증기: 미연결</span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,1255 @@
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from app.domain.models import CharacterRecord, EventRecord, GameState
+from app.domain.npc_models import (
+    InformationRecord,
+    OpportunityAcquisitionRecord,
+    OpportunityDiscoveryRecord,
+    NpcMessageRecord,
+    NpcScheduleRecord,
+    NpcTravelRecord,
+    OpportunityRecord,
+    ScheduleExecutionRecord,
+    TravelRouteRecord,
+    TravelSegmentRecord,
+)
+from app.services.npc_autonomy import (
+    advance_npc_travels,
+    advance_world_time,
+    deliver_due_npc_messages,
+    execute_npc_schedule,
+    record_opportunity_acquisition,
+    record_opportunity_discovery,
+    run_due_npc_schedules,
+)
+
+
+def route_record():
+    return TravelRouteRecord(
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        segments=[
+            TravelSegmentRecord(
+                origin_location_id="place-a",
+                destination_location_id="place-b",
+                distance_li=Decimal("100"),
+                travel_time_shijin=2,
+                travel_mode="도보",
+            )
+        ],
+    )
+
+
+def npc_state(*, schedule=None, opportunity=None, message=None, info=None, npc_location="place-a", player_location="place-b"):
+    npc = CharacterRecord(character_id="npc-a", name="NPC A", location=npc_location)
+    player = CharacterRecord(character_id="player", name="주인공", location=player_location)
+    events = [EventRecord(event_id="source-event", occurred_at="서기 900년 1월 1일 자시", event_type="정보 원천")]
+    return GameState(
+        player=player,
+        npcs=[npc],
+        events=events,
+        travel_routes=[route_record()],
+        npc_schedules=[schedule] if schedule else [],
+        opportunities=[opportunity] if opportunity else [],
+        npc_messages=[message] if message else [],
+        information=[info] if info else [],
+    )
+
+
+def test_travel_route_requires_contiguous_segments():
+    with pytest.raises(ValidationError, match="contiguous"):
+        TravelRouteRecord(
+            route_id="broken",
+            origin_location_id="a",
+            destination_location_id="c",
+            segments=[
+                TravelSegmentRecord(
+                    origin_location_id="a",
+                    destination_location_id="b",
+                    distance_li=10,
+                    travel_time_shijin=1,
+                    travel_mode="도보",
+                ),
+                TravelSegmentRecord(
+                    origin_location_id="x",
+                    destination_location_id="c",
+                    distance_li=10,
+                    travel_time_shijin=1,
+                    travel_mode="도보",
+                ),
+            ],
+        )
+
+
+def test_due_schedule_requires_explicit_true_precondition():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel",
+        event_id="event-travel",
+        result_id="travel-1",
+    )
+    state = npc_state(schedule=schedule)
+    blocked = execute_npc_schedule(
+        state,
+        schedule_id="schedule-travel",
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": False},
+    )
+    assert blocked.npc_schedules[0].status == "pending"
+    assert blocked.npc_travels == []
+    assert blocked.schedule_executions == []
+    assert len(blocked.events) == 1
+
+
+def test_travel_schedule_executes_atomically_and_starts_at_current_tick():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel",
+        event_id="event-travel",
+        result_id="travel-1",
+    )
+    state = npc_state(schedule=schedule)
+    updated = execute_npc_schedule(
+        state,
+        schedule_id="schedule-travel",
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": True},
+    )
+    assert updated.npc_schedules[0].status == "executed"
+    assert updated.npc_travels[0].status == "이동중"
+    assert updated.npc_travels[0].started_at_shijin == 0
+    assert len(updated.schedule_executions) == 1
+    assert len(updated.events) == 2
+
+
+def test_travel_continues_after_its_schedule_record_is_removed():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel",
+        event_id="event-travel",
+        result_id="travel-1",
+    )
+    state = npc_state(schedule=schedule)
+    started = execute_npc_schedule(
+        state,
+        schedule_id="schedule-travel",
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": True},
+    )
+    without_schedule = GameState.model_validate(
+        {**started.model_dump(), "npc_schedules": []}
+    )
+    moved = advance_npc_travels(without_schedule, 1)
+    assert moved.world_tick_shijin == 1
+    assert moved.npc_travels[0].elapsed_shijin == 1
+    assert moved.npc_travels[0].distance_traveled_li == Decimal("50")
+    assert moved.npc_travels[0].status == "이동중"
+
+
+def test_world_time_runs_due_npc_schedules_in_npc_id_order():
+    npc_a = CharacterRecord(character_id="npc-a", name="A", location="place-b")
+    npc_b = CharacterRecord(character_id="npc-b", name="B", location="place-b")
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-1",
+        location_id="place-b",
+        available_from_shijin=1,
+        precondition_key="opportunity_open",
+    )
+    schedules = [
+        NpcScheduleRecord(
+            schedule_id="schedule-b",
+            npc_id="npc-b",
+            due_at_shijin=1,
+            action_type="discover",
+            target_id="opportunity-1",
+            precondition_key="npc_ready",
+            execution_id="execution-b",
+            event_id="event-b",
+            result_id="discovery-b",
+        ),
+        NpcScheduleRecord(
+            schedule_id="schedule-a",
+            npc_id="npc-a",
+            due_at_shijin=1,
+            action_type="discover",
+            target_id="opportunity-1",
+            precondition_key="npc_ready",
+            execution_id="execution-a",
+            event_id="event-a",
+            result_id="discovery-a",
+        ),
+    ]
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", location="place-c"),
+        npcs=[npc_b, npc_a],
+        events=[EventRecord(event_id="source-event", occurred_at="시작", event_type="기초")],
+        opportunities=[opportunity],
+        npc_schedules=schedules,
+    )
+    updated = advance_world_time(
+        state,
+        elapsed_shijin=1,
+        occurred_at_by_tick={1: "서기 900년 1월 1일 축시"},
+        world_preconditions_by_tick={1: {"npc_ready": True, "opportunity_open": True}},
+    )
+    assert [item.character_id for item in updated.opportunities[0].discoveries] == ["npc-a", "npc-b"]
+    assert updated.world_tick_shijin == 1
+
+
+def test_moving_npc_cannot_discover_opportunity():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-1",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity)
+    travel = NpcTravelRecord(
+        travel_id="travel-1",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=0,
+        current_location_id="place-a",
+        distance_traveled_li=Decimal("0"),
+        status="이동중",
+    )
+    state = GameState.model_validate({**state.model_dump(), "npc_travels": [travel]})
+    with pytest.raises(ValueError, match="moving NPC"):
+        record_opportunity_discovery(
+            state,
+            opportunity_id="opportunity-1",
+            character_id="npc-a",
+            location_id="place-a",
+            current_shijin=0,
+            preconditions={"opportunity_open": True},
+            discovery_id="discovery-1",
+            event_id="event-discovery",
+            occurred_at="서기 900년 1월 1일 자시",
+        )
+
+
+def test_discovery_and_acquisition_are_separate_and_one_time():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-1",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-b", player_location="place-c")
+    discovered = record_opportunity_discovery(
+        state,
+        opportunity_id="opportunity-1",
+        character_id="npc-a",
+        location_id="place-b",
+        current_shijin=0,
+        preconditions={"opportunity_open": True},
+        discovery_id="discovery-1",
+        event_id="event-discovery",
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+    assert discovered.opportunities[0].acquisition is None
+    acquired = record_opportunity_acquisition(
+        discovered,
+        opportunity_id="opportunity-1",
+        character_id="npc-a",
+        location_id="place-b",
+        current_shijin=0,
+        preconditions={"opportunity_open": True},
+        acquisition_id="acquisition-1",
+        event_id="event-acquisition",
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+    assert acquired.opportunities[0].acquisition.character_id == "npc-a"
+    with pytest.raises(ValueError, match="already been acquired"):
+        record_opportunity_acquisition(
+            acquired,
+            opportunity_id="opportunity-1",
+            character_id="npc-a",
+            location_id="place-b",
+            current_shijin=0,
+            preconditions={"opportunity_open": True},
+            acquisition_id="acquisition-2",
+            event_id="event-acquisition-2",
+            occurred_at="서기 900년 1월 1일 자시",
+        )
+
+
+def test_npc_message_is_delivered_only_after_route_time_and_at_destination():
+    info = InformationRecord(
+        information_id="info-1",
+        subject_id="subject-1",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="확인된 공개 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-1",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-1"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+        sent=True,
+    )
+    state = npc_state(message=message, info=info)
+    tick1 = advance_npc_travels(state, 1)
+    early = deliver_due_npc_messages(tick1, 1)
+    assert early.npc_messages[0].delivered_at_shijin is None
+    tick2 = advance_npc_travels(early, 1)
+    delivered = deliver_due_npc_messages(tick2, 2)
+    assert delivered.npc_messages[0].delivered_at_shijin == 2
+    assert "player" in delivered.information[0].known_by
+
+
+def test_private_information_can_travel_by_direct_message_but_unknown_information_cannot():
+    private_info = InformationRecord(
+        information_id="private-info",
+        subject_id="subject-1",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="비공개 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-private",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["private-info"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+        sent=True,
+    )
+    state = npc_state(message=message, info=private_info)
+    tick1 = advance_npc_travels(state, 1)
+    tick2 = advance_npc_travels(tick1, 1)
+    delivered = deliver_due_npc_messages(tick2, 2)
+    assert delivered.information[0].visibility == "비공개"
+    assert "player" in delivered.information[0].known_by
+
+    unknown_info = InformationRecord(
+        information_id="unknown-info",
+        subject_id="subject-2",
+        source_event_id="source-event",
+        confidence="미검증",
+        visibility="공개",
+        summary="발신자가 모르는 정보",
+        known_by=[],
+    )
+    unknown_message = NpcMessageRecord(
+        message_id="message-unknown",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["unknown-info"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+        sent=True,
+    )
+    with pytest.raises(ValidationError, match="sender does not know"):
+        npc_state(message=unknown_message, info=unknown_info)
+
+
+def test_message_arrival_time_must_match_route_distance_time_record():
+    message = NpcMessageRecord(
+        message_id="message-tampered",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-1"],
+        sent_at_shijin=0,
+        arrival_at_shijin=1,
+        sent=True,
+    )
+    info = InformationRecord(
+        information_id="info-1",
+        subject_id="subject-1",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="공개 정보",
+        known_by=["npc-a"],
+    )
+    with pytest.raises(ValidationError, match="arrival time"):
+        npc_state(message=message, info=info)
+
+
+def test_schedule_runner_rejects_a_tick_that_differs_from_world_state():
+    state = npc_state()
+    with pytest.raises(ValueError, match="current world tick"):
+        run_due_npc_schedules(
+            state,
+            current_shijin=1,
+            occurred_at="서기 900년 1월 1일 축시",
+            world_preconditions={},
+        )
+
+
+def test_world_time_does_not_reuse_a_stale_calendar_timestamp():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-discover",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="discover",
+        target_id="opportunity-1",
+        precondition_key="npc_ready",
+        execution_id="execution-discover",
+        event_id="event-discover",
+        result_id="discovery-1",
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-1",
+        location_id="place-a",
+        available_from_shijin=1,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(schedule=schedule, opportunity=opportunity)
+    state = GameState.model_validate(
+        {**state.model_dump(), "world_state": {"last_known_datetime": "서기 900년 1월 1일 자시"}}
+    )
+    with pytest.raises(ValueError, match="calendar timestamp is required"):
+        advance_world_time(
+            state,
+            elapsed_shijin=1,
+            occurred_at_by_tick={},
+            world_preconditions_by_tick={
+                1: {"npc_ready": True, "opportunity_open": True}
+            },
+        )
+    assert state.world_tick_shijin == 0
+    assert state.npc_schedules[0].status == "pending"
+
+
+def test_message_waits_until_recipient_reaches_route_destination():
+    info = InformationRecord(
+        information_id="info-1",
+        subject_id="subject-1",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="확인된 공개 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-1",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-1"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+        sent=True,
+    )
+    state = npc_state(message=message, info=info, player_location="place-c")
+    tick1 = advance_npc_travels(state, 1)
+    tick2 = advance_npc_travels(tick1, 1)
+    waiting = deliver_due_npc_messages(tick2, 2)
+    assert waiting.npc_messages[0].delivered_at_shijin is None
+    assert "player" not in waiting.information[0].known_by
+    returned_player = waiting.player.model_copy(update={"location": "place-b"})
+    arrived = GameState.model_validate(
+        {**waiting.model_dump(), "player": returned_player.model_dump()}
+    )
+    delivered = deliver_due_npc_messages(arrived, 2)
+    assert delivered.npc_messages[0].delivered_at_shijin == 2
+    assert "player" in delivered.information[0].known_by
+
+
+
+@pytest.mark.parametrize(
+    ("collection", "records", "expected"),
+    [
+        (
+            "travel_routes",
+            [route_record(), route_record()],
+            "duplicate route_id",
+        ),
+        (
+            "npc_travels",
+            [
+                NpcTravelRecord(
+                    travel_id="same-travel",
+                    npc_id="npc-a",
+                    route_id="route-ab",
+                    started_at_shijin=0,
+                    elapsed_shijin=0,
+                    current_location_id="place-a",
+                    distance_traveled_li=Decimal("0"),
+                    status="이동중",
+                ),
+                NpcTravelRecord(
+                    travel_id="same-travel",
+                    npc_id="npc-a",
+                    route_id="route-ab",
+                    started_at_shijin=0,
+                    elapsed_shijin=0,
+                    current_location_id="place-a",
+                    distance_traveled_li=Decimal("0"),
+                    status="이동중",
+                ),
+            ],
+            "duplicate travel_id",
+        ),
+        (
+            "npc_schedules",
+            [
+                NpcScheduleRecord(
+                    schedule_id="same-schedule",
+                    npc_id="npc-a",
+                    due_at_shijin=0,
+                    action_type="travel",
+                    target_id="route-ab",
+                    precondition_key="ready",
+                    execution_id="execution-a",
+                    event_id="event-a",
+                    result_id="travel-a",
+                ),
+                NpcScheduleRecord(
+                    schedule_id="same-schedule",
+                    npc_id="npc-a",
+                    due_at_shijin=0,
+                    action_type="travel",
+                    target_id="route-ab",
+                    precondition_key="ready",
+                    execution_id="execution-b",
+                    event_id="event-b",
+                    result_id="travel-b",
+                ),
+            ],
+            "duplicate schedule_id",
+        ),
+        (
+            "schedule_executions",
+            [
+                ScheduleExecutionRecord(
+                    execution_id="same-execution",
+                    schedule_id="schedule-a",
+                    npc_id="npc-a",
+                    executed_at_shijin=0,
+                    event_id="event-a",
+                    result="완료",
+                ),
+                ScheduleExecutionRecord(
+                    execution_id="same-execution",
+                    schedule_id="schedule-b",
+                    npc_id="npc-a",
+                    executed_at_shijin=0,
+                    event_id="event-b",
+                    result="완료",
+                ),
+            ],
+            "duplicate execution_id",
+        ),
+        (
+            "information",
+            [
+                InformationRecord(
+                    information_id="same-information",
+                    subject_id="subject-a",
+                    source_event_id="source-event",
+                    confidence="확인",
+                    visibility="공개",
+                    summary="정보",
+                    known_by=["npc-a"],
+                ),
+                InformationRecord(
+                    information_id="same-information",
+                    subject_id="subject-b",
+                    source_event_id="source-event",
+                    confidence="소문",
+                    visibility="비공개",
+                    summary="다른 정보",
+                    known_by=["npc-a"],
+                ),
+            ],
+            "duplicate information_id",
+        ),
+        (
+            "npc_messages",
+            [
+                NpcMessageRecord(
+                    message_id="same-message",
+                    sender_id="npc-a",
+                    recipient_id="player",
+                    route_id="route-ab",
+                    origin_location_id="place-a",
+                    destination_location_id="place-b",
+                    information_ids=["information-a"],
+                    sent_at_shijin=0,
+                    arrival_at_shijin=2,
+                ),
+                NpcMessageRecord(
+                    message_id="same-message",
+                    sender_id="npc-a",
+                    recipient_id="player",
+                    route_id="route-ab",
+                    origin_location_id="place-a",
+                    destination_location_id="place-b",
+                    information_ids=["information-b"],
+                    sent_at_shijin=0,
+                    arrival_at_shijin=2,
+                ),
+            ],
+            "duplicate message_id",
+        ),
+        (
+            "opportunities",
+            [
+                OpportunityRecord(
+                    opportunity_id="same-opportunity",
+                    location_id="place-a",
+                    available_from_shijin=0,
+                    precondition_key="open",
+                ),
+                OpportunityRecord(
+                    opportunity_id="same-opportunity",
+                    location_id="place-b",
+                    available_from_shijin=0,
+                    precondition_key="open",
+                ),
+            ],
+            "duplicate opportunity_id",
+        ),
+    ],
+)
+def test_game_state_rejects_duplicate_ids_for_existing_npc_record_collections(
+    collection, records, expected
+):
+    state = npc_state()
+    with pytest.raises(ValidationError, match=expected):
+        GameState.model_validate({**state.model_dump(), collection: records})
+
+
+def test_game_state_rejects_duplicate_discovery_ids_across_opportunities():
+    state = npc_state()
+    discovery = OpportunityDiscoveryRecord(
+        discovery_id="same-discovery",
+        character_id="npc-a",
+        discovered_at_shijin=0,
+        event_id="source-event",
+        source="현장",
+    )
+    opportunities = [
+        OpportunityRecord(
+            opportunity_id="opportunity-a",
+            location_id="place-a",
+            available_from_shijin=0,
+            precondition_key="open",
+            discoveries=[discovery],
+        ),
+        OpportunityRecord(
+            opportunity_id="opportunity-b",
+            location_id="place-b",
+            available_from_shijin=0,
+            precondition_key="open",
+            discoveries=[discovery],
+        ),
+    ]
+    with pytest.raises(ValidationError, match="duplicate discovery_id"):
+        GameState.model_validate({**state.model_dump(), "opportunities": opportunities})
+
+
+def test_game_state_rejects_duplicate_acquisition_ids_across_opportunities():
+    state = npc_state()
+    acquisition = OpportunityAcquisitionRecord(
+        acquisition_id="same-acquisition",
+        character_id="npc-a",
+        acquired_at_shijin=0,
+        event_id="source-event",
+    )
+    opportunities = [
+        OpportunityRecord(
+            opportunity_id="opportunity-a",
+            location_id="place-a",
+            available_from_shijin=0,
+            precondition_key="open",
+            acquisition=acquisition,
+        ),
+        OpportunityRecord(
+            opportunity_id="opportunity-b",
+            location_id="place-b",
+            available_from_shijin=0,
+            precondition_key="open",
+            acquisition=acquisition,
+        ),
+    ]
+    with pytest.raises(ValidationError, match="duplicate acquisition_id"):
+        GameState.model_validate({**state.model_dump(), "opportunities": opportunities})
+
+
+
+@pytest.mark.parametrize(
+    ("second_update", "expected"),
+    [
+        ({"event_id": "event-a"}, "duplicate scheduled_event_id"),
+        ({"execution_id": "execution-a"}, "duplicate scheduled_execution_id"),
+        ({"result_id": "result-a"}, "duplicate scheduled_travel_result_id"),
+    ],
+)
+def test_schedule_reference_ids_are_unique_within_their_record_type(second_update, expected):
+    state = npc_state()
+    first = NpcScheduleRecord(
+        schedule_id="schedule-a",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="ready",
+        execution_id="execution-a",
+        event_id="event-a",
+        result_id="result-a",
+    )
+    second = first.model_copy(
+        update={
+            "schedule_id": "schedule-b",
+            "event_id": "event-b",
+            "execution_id": "execution-b",
+            "result_id": "result-b",
+            **second_update,
+        }
+    )
+    with pytest.raises(ValidationError, match=expected):
+        GameState.model_validate(
+            {**state.model_dump(), "npc_schedules": [first, second]}
+        )
+
+
+
+def test_game_state_rejects_multiple_execution_records_for_one_schedule():
+    state = npc_state()
+    executions = [
+        ScheduleExecutionRecord(
+            execution_id="execution-one",
+            schedule_id="same-schedule",
+            npc_id="npc-a",
+            executed_at_shijin=0,
+            event_id="source-event",
+            result="첫 실행",
+        ),
+        ScheduleExecutionRecord(
+            execution_id="execution-two",
+            schedule_id="same-schedule",
+            npc_id="npc-a",
+            executed_at_shijin=0,
+            event_id="source-event",
+            result="중복 실행",
+        ),
+    ]
+    with pytest.raises(ValidationError, match="duplicate executed_schedule_id"):
+        GameState.model_validate(
+            {**state.model_dump(), "schedule_executions": executions}
+        )
+
+
+
+def test_pending_schedule_cannot_reuse_historical_schedule_or_execution_ids():
+    state = npc_state()
+    history = ScheduleExecutionRecord(
+        execution_id="historical-execution",
+        schedule_id="historical-schedule",
+        npc_id="npc-a",
+        executed_at_shijin=0,
+        event_id="source-event",
+        result="완료",
+    )
+    state = GameState.model_validate(
+        {**state.model_dump(), "schedule_executions": [history]}
+    )
+    for schedule_id, execution_id, expected in [
+        ("historical-schedule", "new-execution", "reuses an executed schedule ID"),
+        ("new-schedule", "historical-execution", "reuses an execution ID"),
+    ]:
+        schedule = NpcScheduleRecord(
+            schedule_id=schedule_id,
+            npc_id="npc-a",
+            due_at_shijin=0,
+            action_type="travel",
+            target_id="route-ab",
+            precondition_key="ready",
+            execution_id=execution_id,
+            event_id=f"event-{schedule_id}",
+            result_id=f"result-{schedule_id}",
+        )
+        with pytest.raises(ValidationError, match=expected):
+            GameState.model_validate(
+                {**state.model_dump(), "npc_schedules": [schedule]}
+            )
+
+
+def test_pending_travel_schedule_cannot_reuse_existing_travel_result_id():
+    state = npc_state()
+    existing_travel = NpcTravelRecord(
+        travel_id="already-used-travel-id",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=0,
+        current_location_id="place-a",
+        distance_traveled_li=Decimal("0"),
+        status="이동중",
+    )
+    state = GameState.model_validate(
+        {**state.model_dump(), "npc_travels": [existing_travel]}
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="new-travel-schedule",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="ready",
+        execution_id="new-execution",
+        event_id="new-event",
+        result_id="already-used-travel-id",
+    )
+    with pytest.raises(ValidationError, match="reuses a travel result ID"):
+        GameState.model_validate(
+            {**state.model_dump(), "npc_schedules": [schedule]}
+        )
+
+
+
+def test_public_information_can_enable_acquisition_without_direct_discovery():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-public",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="info-public-opportunity",
+        subject_id="opportunity-public",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="기연의 위치에 관한 공개 정보",
+        known_by=["npc-a"],
+    )
+    state = npc_state(opportunity=opportunity, info=public_info, npc_location="place-b", player_location="place-c")
+    acquired = record_opportunity_acquisition(
+        state,
+        opportunity_id="opportunity-public",
+        character_id="npc-a",
+        location_id="place-b",
+        current_shijin=0,
+        preconditions={"opportunity_open": True},
+        acquisition_id="acquisition-public",
+        event_id="event-acquisition-public",
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+    assert acquired.opportunities[0].discoveries == []
+    assert acquired.opportunities[0].acquisition.character_id == "npc-a"
+
+
+
+def test_historical_arrived_travel_does_not_rewind_npc_location():
+    npc = CharacterRecord(character_id="npc-a", name="NPC A", location="place-c")
+    completed_travel = NpcTravelRecord(
+        travel_id="travel-completed",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=2,
+        current_location_id="place-b",
+        distance_traveled_li=Decimal("100"),
+        status="도착",
+    )
+    state = GameState(
+        npcs=[npc],
+        travel_routes=[route_record()],
+        npc_travels=[completed_travel],
+        world_tick_shijin=2,
+    )
+    updated = advance_npc_travels(state, 1)
+    assert updated.npcs[0].location == "place-c"
+    assert updated.npc_travels[0].current_location_id == "place-b"
+    assert updated.world_tick_shijin == 3
+
+
+
+@pytest.mark.parametrize("discovered_at", [1, 5])
+def test_game_state_rejects_opportunity_discovery_outside_availability_window(discovered_at):
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-window",
+        location_id="place-a",
+        available_from_shijin=2,
+        expires_at_shijin=5,
+        precondition_key="open",
+        discoveries=[
+            OpportunityDiscoveryRecord(
+                discovery_id="discovery-window",
+                character_id="npc-a",
+                discovered_at_shijin=discovered_at,
+                event_id="event-window",
+                source="현장",
+            )
+        ],
+    )
+    with pytest.raises(ValidationError, match="before availability|after expiry"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+            events=[EventRecord(event_id="event-window", occurred_at="시각", event_type="발견")],
+            opportunities=[opportunity],
+            world_tick_shijin=5,
+        )
+
+
+def test_game_state_rejects_opportunity_acquisition_at_or_after_expiry():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-expired",
+        location_id="place-a",
+        available_from_shijin=1,
+        expires_at_shijin=5,
+        precondition_key="open",
+        discoveries=[
+            OpportunityDiscoveryRecord(
+                discovery_id="discovery-before-expiry",
+                character_id="npc-a",
+                discovered_at_shijin=2,
+                event_id="event-discovery-before-expiry",
+                source="현장",
+            )
+        ],
+        acquisition=OpportunityAcquisitionRecord(
+            acquisition_id="acquisition-after-expiry",
+            character_id="npc-a",
+            acquired_at_shijin=5,
+            event_id="event-acquisition-after-expiry",
+        ),
+    )
+    with pytest.raises(ValidationError, match="acquisition after expiry"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+            events=[
+                EventRecord(event_id="event-discovery-before-expiry", occurred_at="시각", event_type="발견"),
+                EventRecord(event_id="event-acquisition-after-expiry", occurred_at="시각", event_type="획득"),
+            ],
+            opportunities=[opportunity],
+            world_tick_shijin=5,
+        )
+
+
+
+@pytest.mark.parametrize("bad_distance", [True, Decimal("Infinity"), Decimal("NaN")])
+def test_travel_segment_rejects_boolean_or_non_finite_distance(bad_distance):
+    with pytest.raises(ValidationError):
+        TravelSegmentRecord(
+            origin_location_id="a",
+            destination_location_id="b",
+            distance_li=bad_distance,
+            travel_time_shijin=1,
+            travel_mode="도보",
+        )
+
+
+@pytest.mark.parametrize("bad_distance", [True, Decimal("Infinity"), Decimal("NaN")])
+def test_npc_travel_rejects_boolean_or_non_finite_distance(bad_distance):
+    with pytest.raises(ValidationError):
+        NpcTravelRecord(
+            travel_id="travel-invalid-distance",
+            npc_id="npc-a",
+            route_id="route-ab",
+            started_at_shijin=0,
+            elapsed_shijin=0,
+            current_location_id="place-a",
+            distance_traveled_li=bad_distance,
+            status="이동중",
+        )
+
+
+
+@pytest.mark.parametrize("bad_boolean", [0, 1, "false", "true"])
+def test_npc_message_sent_flag_rejects_coercible_non_boolean_values(bad_boolean):
+    with pytest.raises(ValidationError):
+        NpcMessageRecord(
+            message_id="message-strict-bool",
+            sender_id="npc-a",
+            recipient_id="player",
+            route_id="route-ab",
+            origin_location_id="place-a",
+            destination_location_id="place-b",
+            information_ids=["info-a"],
+            sent_at_shijin=0,
+            arrival_at_shijin=2,
+            sent=bad_boolean,
+        )
+
+
+
+def test_information_based_discovery_requires_known_information():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-info-discovery",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="open",
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-b")
+    with pytest.raises(ValueError, match="requires information known"):
+        record_opportunity_discovery(
+            state,
+            opportunity_id="opportunity-info-discovery",
+            character_id="npc-a",
+            location_id="place-b",
+            current_shijin=0,
+            preconditions={"open": True},
+            discovery_id="discovery-without-info",
+            event_id="event-discovery-without-info",
+            occurred_at="서기 900년 1월 1일 자시",
+            source="정보",
+        )
+
+
+def test_information_based_discovery_accepts_known_private_information():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-info-discovery",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="open",
+    )
+    private_info = InformationRecord(
+        information_id="info-private-opportunity",
+        subject_id="opportunity-info-discovery",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="기연의 위치에 관한 비공개 정보",
+        known_by=["npc-a"],
+    )
+    state = npc_state(
+        opportunity=opportunity,
+        info=private_info,
+        npc_location="place-b",
+    )
+    discovered = record_opportunity_discovery(
+        state,
+        opportunity_id="opportunity-info-discovery",
+        character_id="npc-a",
+        location_id="place-b",
+        current_shijin=0,
+        preconditions={"open": True},
+        discovery_id="discovery-with-private-info",
+        event_id="event-discovery-with-private-info",
+        occurred_at="서기 900년 1월 1일 자시",
+        source="정보",
+    )
+    assert discovered.opportunities[0].discoveries[0].source == "정보"
+
+
+
+def test_private_information_alone_does_not_enable_opportunity_acquisition():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-private-only",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="open",
+    )
+    private_info = InformationRecord(
+        information_id="info-private-only",
+        subject_id="opportunity-private-only",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="기연에 관한 비공개 정보",
+        known_by=["npc-a"],
+    )
+    state = npc_state(
+        opportunity=opportunity,
+        info=private_info,
+        npc_location="place-b",
+    )
+    with pytest.raises(ValueError, match="neither discovered nor received public information"):
+        record_opportunity_acquisition(
+            state,
+            opportunity_id="opportunity-private-only",
+            character_id="npc-a",
+            location_id="place-b",
+            current_shijin=0,
+            preconditions={"open": True},
+            acquisition_id="acquisition-private-only",
+            event_id="event-acquisition-private-only",
+            occurred_at="서기 900년 1월 1일 자시",
+        )
+
+
+
+def test_unimplemented_npc_trade_schedule_cannot_be_marked_executed():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-trade",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="trade",
+        target_id="trade-target",
+        precondition_key="trade_ready",
+        execution_id="execution-trade",
+        event_id="event-trade",
+        status="executed",
+    )
+    with pytest.raises(ValidationError, match="cannot be marked executed"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+            events=[EventRecord(event_id="event-trade", occurred_at="시각", event_type="거래")],
+            npc_schedules=[schedule],
+            schedule_executions=[
+                ScheduleExecutionRecord(
+                    execution_id="execution-trade",
+                    schedule_id="schedule-trade",
+                    npc_id="npc-a",
+                    executed_at_shijin=0,
+                    event_id="event-trade",
+                    result="거래 완료",
+                )
+            ],
+        )
+
+
+
+def test_game_state_rejects_active_travel_behind_world_clock():
+    npc = CharacterRecord(character_id="npc-a", name="NPC A", location="place-a")
+    stale_travel = NpcTravelRecord(
+        travel_id="travel-stale",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=1,
+        current_location_id="place-a",
+        distance_traveled_li=Decimal("50"),
+        status="이동중",
+    )
+    with pytest.raises(ValidationError, match="behind the world clock"):
+        GameState(
+            npcs=[npc],
+            travel_routes=[route_record()],
+            npc_travels=[stale_travel],
+            world_tick_shijin=2,
+        )
+
+
+
+def test_game_state_rejects_stopped_travel_after_route_completion():
+    stopped_after_arrival = NpcTravelRecord(
+        travel_id="travel-stopped-after-arrival",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=2,
+        current_location_id="place-b",
+        distance_traveled_li=Decimal("100"),
+        status="중단",
+    )
+    with pytest.raises(ValidationError, match="stopped after route completion"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A", location="place-b")],
+            travel_routes=[route_record()],
+            npc_travels=[stopped_after_arrival],
+            world_tick_shijin=2,
+        )
+
+
+
+def test_world_time_failure_does_not_mutate_the_original_state():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-atomic-time",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="ready",
+        execution_id="execution-atomic-time",
+        event_id="event-atomic-time",
+        result_id="travel-atomic-time",
+    )
+    original = npc_state(schedule=schedule)
+    with pytest.raises(ValueError, match="calendar timestamp is required"):
+        advance_world_time(
+            original,
+            elapsed_shijin=1,
+            occurred_at_by_tick={},
+            world_preconditions_by_tick={1: {"ready": True}},
+        )
+    assert original.world_tick_shijin == 0
+    assert original.npc_schedules[0].status == "pending"
+    assert original.npc_travels == []
+    assert len(original.events) == 1
+
+
+
+def test_npc_information_message_and_reward_reference_lists_reject_blank_ids():
+    with pytest.raises(ValidationError):
+        InformationRecord(
+            information_id="info-blank-knower",
+            subject_id="subject",
+            source_event_id="source-event",
+            confidence="확인",
+            visibility="공개",
+            summary="정보",
+            known_by=[" "],
+        )
+    with pytest.raises(ValidationError):
+        NpcMessageRecord(
+            message_id="message-blank-info",
+            sender_id="npc-a",
+            recipient_id="player",
+            route_id="route-ab",
+            origin_location_id="place-a",
+            destination_location_id="place-b",
+            information_ids=[" "],
+            sent_at_shijin=0,
+            arrival_at_shijin=2,
+        )
+    with pytest.raises(ValidationError):
+        OpportunityRecord(
+            opportunity_id="opportunity-blank-reward",
+            location_id="place-a",
+            available_from_shijin=0,
+            precondition_key="open",
+            reward_definition_ids=[" "],
+        )
+
+
+
+def test_opportunity_rejects_duplicate_reward_definition_ids():
+    with pytest.raises(ValidationError, match="reward definition IDs must be unique"):
+        OpportunityRecord(
+            opportunity_id="opportunity-duplicate-rewards",
+            location_id="place-a",
+            available_from_shijin=0,
+            precondition_key="open",
+            reward_definition_ids=["reward-a", "reward-a"],
+        )

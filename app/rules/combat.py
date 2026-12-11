@@ -1,0 +1,603 @@
+"""Combat helpers constrained by GAME_RULEBOOK.md.
+
+Missing technique costs/effects remain unresolved. Weapon affinity uses only
+the separately documented, user-approved modifier table.
+"""
+
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR
+from enum import Enum
+
+from app.rules.calculations import (
+    calculate_critical_chance_percent,
+    calculate_critical_damage,
+    calculate_damage,
+    calculate_evasion_threshold,
+    calculate_final_damage_after_defense,
+    calculate_hit_threshold,
+    calculate_manual_defense_bonus,
+    calculate_mp_cost,
+    calculate_status_recovery_chance_percent,
+    validate_d100_roll,
+    is_evasion_success,
+    is_hit,
+)
+
+
+class WeaponAffinityGrade(str, Enum):
+    DULL = "둔함"
+    POOR = "부족"
+    AVERAGE = "평균"
+    GOOD = "양호"
+    EXCELLENT = "우수"
+    NATURAL = "천부적"
+    ABSOLUTE = "절대 적성"
+
+
+@dataclass(frozen=True)
+class WeaponAffinityModifier:
+    hit_bonus_percentage_points: int
+    damage_bonus_percent: Decimal
+
+WEAPON_AFFINITY_MODIFIERS = {
+    WeaponAffinityGrade.DULL: WeaponAffinityModifier(-4, Decimal("-3")),
+    WeaponAffinityGrade.POOR: WeaponAffinityModifier(-2, Decimal("-1.5")),
+    WeaponAffinityGrade.AVERAGE: WeaponAffinityModifier(0, Decimal("0")),
+    WeaponAffinityGrade.GOOD: WeaponAffinityModifier(1, Decimal("1")),
+    WeaponAffinityGrade.EXCELLENT: WeaponAffinityModifier(2, Decimal("1.5")),
+    WeaponAffinityGrade.NATURAL: WeaponAffinityModifier(3, Decimal("2")),
+    WeaponAffinityGrade.ABSOLUTE: WeaponAffinityModifier(4, Decimal("3")),
+}
+
+
+def _weapon_affinity_grade(grade: WeaponAffinityGrade | str) -> WeaponAffinityGrade:
+    try:
+        return grade if isinstance(grade, WeaponAffinityGrade) else WeaponAffinityGrade(grade)
+    except ValueError as exc:
+        raise ValueError(f"unknown weapon affinity grade: {grade}") from exc
+
+def classify_weapon_affinity_roll(roll: int) -> WeaponAffinityGrade:
+    """Map the canonical D100 aptitude bands to their seven named grades."""
+    validate_d100_roll(roll)
+    if roll <= 20:
+        return WeaponAffinityGrade.DULL
+    if roll <= 40:
+        return WeaponAffinityGrade.POOR
+    if roll <= 60:
+        return WeaponAffinityGrade.AVERAGE
+    if roll <= 75:
+        return WeaponAffinityGrade.GOOD
+    if roll <= 90:
+        return WeaponAffinityGrade.EXCELLENT
+    if roll <= 99:
+        return WeaponAffinityGrade.NATURAL
+    return WeaponAffinityGrade.ABSOLUTE
+
+
+def weapon_affinity_numeric_modifier(
+    grade: WeaponAffinityGrade | str,
+) -> WeaponAffinityModifier:
+    """Return the approved, deliberately modest weapon-affinity modifiers."""
+    return WEAPON_AFFINITY_MODIFIERS[_weapon_affinity_grade(grade)]
+
+
+def calculate_weapon_affinity_hit_threshold(
+    base_threshold: int, grade: WeaponAffinityGrade | str
+) -> int:
+    if (
+        isinstance(base_threshold, bool)
+        or not isinstance(base_threshold, int)
+        or not 1 <= base_threshold <= 99
+    ):
+        raise ValueError("base hit threshold must be from 1 to 99")
+    modifier = weapon_affinity_numeric_modifier(grade)
+    return max(1, min(99, base_threshold - modifier.hit_bonus_percentage_points))
+
+
+def calculate_weapon_affinity_damage(
+    damage: int | Decimal, grade: WeaponAffinityGrade | str
+) -> int:
+    if isinstance(damage, bool):
+        raise ValueError("damage must be a finite non-negative number")
+    try:
+        value = Decimal(str(damage))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError("damage must be a finite non-negative number") from exc
+    if not value.is_finite() or value < 0:
+        raise ValueError("damage must be a finite non-negative number")
+    modifier = weapon_affinity_numeric_modifier(grade)
+    adjusted = value * (Decimal(1) + modifier.damage_bonus_percent / Decimal(100))
+    return int(adjusted.to_integral_value(rounding=ROUND_FLOOR))
+
+
+class CultivationRealm(str, Enum):
+    SAMRYU = "삼류"
+    IRYU = "이류"
+    ILLYU = "일류"
+    JEOLJEONG = "절정"
+    CHOJEOLJEONG = "초절정"
+    HWAGYEONG = "화경"
+    HYEONGYEONG = "현경"
+    SAENGSAGYEONG = "생사경"
+
+
+class CultivationSubstage(str, Enum):
+    BEGINNER = "초입"
+    MATURE = "완숙"
+    PEAK = "극의"
+
+
+REALM_ORDER = tuple(CultivationRealm)
+SUBSTAGE_ORDER = tuple(CultivationSubstage)
+
+
+@dataclass(frozen=True)
+class CultivationPosition:
+    realm: CultivationRealm
+    substage: CultivationSubstage
+
+    @property
+    def continuous_rank(self) -> int:
+        realm_index = REALM_ORDER.index(self.realm)
+        substage_index = SUBSTAGE_ORDER.index(self.substage)
+        return realm_index * len(SUBSTAGE_ORDER) + substage_index
+
+
+@dataclass(frozen=True)
+class CombatRoundAP:
+    lower_rank_ap: int
+    higher_rank_ap: int
+    rank_difference: int
+
+
+def calculate_round_ap(
+    first: CultivationPosition,
+    second: CultivationPosition,
+) -> tuple[int, int]:
+    """Return (first AP, second AP) for one round.
+
+    Equal continuous ranks receive 2 AP each. Otherwise the lower-ranked
+    combatant receives 2 AP and the higher-ranked combatant receives
+    2 + one AP per continuous substage of difference.
+    """
+    first_rank = first.continuous_rank
+    second_rank = second.continuous_rank
+    difference = abs(first_rank - second_rank)
+    if difference == 0:
+        return 2, 2
+    higher_ap = 2 + difference
+    if first_rank > second_rank:
+        return higher_ap, 2
+    return 2, higher_ap
+
+
+def calculate_combat_hit_threshold(
+    agi: int,
+    sense: int,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    technique_mastery_stars: int,
+    technique_mastered: bool,
+) -> int:
+    return calculate_hit_threshold(
+        agi,
+        sense,
+        overall_mastery_stars,
+        overall_mastered,
+        technique_mastery_stars,
+        technique_mastered,
+    )
+
+
+def calculate_combat_evasion_threshold(
+    agi: int,
+    sense: int,
+    movement_mastery_stars: int,
+    movement_mastered: bool,
+) -> int:
+    return calculate_evasion_threshold(
+        agi, sense, movement_mastery_stars, movement_mastered
+    )
+
+
+def resolve_hit(roll: int, threshold: int) -> bool:
+    return is_hit(roll, threshold)
+
+
+def resolve_evasion(roll: int, threshold: int) -> bool:
+    return is_evasion_success(roll, threshold)
+
+
+def calculate_attack_damage(
+    base_damage: int,
+    martial_realm_stars: int,
+    martial_realm_mastered: bool,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    technique_mastery_stars: int,
+    technique_mastered: bool,
+    critical: bool = False,
+):
+    if not isinstance(critical, bool):
+        raise ValueError("critical must be boolean")
+    damage = calculate_damage(
+        base_damage,
+        martial_realm_stars,
+        martial_realm_mastered,
+        overall_mastery_stars,
+        overall_mastered,
+        technique_mastery_stars,
+        technique_mastered,
+    )
+    return calculate_critical_damage(damage) if critical else damage
+
+
+def calculate_total_manual_defense(
+    dur: int,
+    martial_grade: str,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    technique_mastery_stars: int,
+    technique_mastered: bool,
+):
+    additional = calculate_manual_defense_bonus(
+        dur,
+        martial_grade,
+        overall_mastery_stars,
+        overall_mastered,
+        technique_mastery_stars,
+        technique_mastered,
+    )
+    return dur + additional
+
+
+def resolve_damage_after_defense(
+    attack_damage,
+    attack_base_damage: int,
+    defense_value,
+):
+    return calculate_final_damage_after_defense(
+        attack_damage, attack_base_damage, defense_value
+    )
+
+
+def calculate_critical_chance(agi: int, sense: int) -> int:
+    return calculate_critical_chance_percent(agi, sense)
+
+
+def calculate_technique_mp_cost(
+    base_cost: int | None,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    additional_discount_percentages=(),
+) -> int:
+    if base_cost is None:
+        raise ValueError("technique MP cost is not specified in its data")
+    return calculate_mp_cost(
+        base_cost,
+        overall_mastery_stars,
+        overall_mastered,
+        additional_discount_percentages,
+    )
+
+
+def validate_technique_ap_cost(ap_cost: int | None) -> int:
+    if ap_cost is None:
+        raise ValueError("technique AP cost is not specified in its data")
+    if isinstance(ap_cost, bool) or not isinstance(ap_cost, int) or ap_cost < 0:
+        raise ValueError("technique AP cost must be a non-negative integer")
+    return ap_cost
+
+
+def spend_action_points(current_ap: int, ap_cost: int | None) -> int:
+    if isinstance(current_ap, bool) or not isinstance(current_ap, int) or current_ap < 0:
+        raise ValueError("current AP must be a non-negative integer")
+    cost = validate_technique_ap_cost(ap_cost)
+    if cost > current_ap:
+        raise ValueError("insufficient AP")
+    return current_ap - cost
+
+
+def spend_action_resources(
+    current_ap: int,
+    current_mp: int,
+    ap_cost: int | None,
+    mp_cost: int | None,
+) -> tuple[int, int]:
+    """Validate and spend AP/MP together; return unchanged values on no partial path.
+
+    Costs must be explicit. This pure function performs no mutation, so an
+    insufficient value rejects the entire spend without partially charging.
+    """
+    for name, value in (("current AP", current_ap), ("current MP", current_mp)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if ap_cost is None or mp_cost is None:
+        raise ValueError("both AP and MP costs must be explicitly specified")
+    for name, value in (("AP cost", ap_cost), ("MP cost", mp_cost)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if ap_cost > current_ap:
+        raise ValueError("insufficient AP")
+    if mp_cost > current_mp:
+        raise ValueError("insufficient MP")
+    return current_ap - ap_cost, current_mp - mp_cost
+
+
+
+
+def spend_counter_resources(
+    *,
+    block_or_parry_succeeded: bool,
+    current_ap: int,
+    current_mp: int,
+    counter_mp_cost: int | None,
+    counter_chain_depth: int,
+) -> tuple[int, int, int]:
+    """Spend a special counter's AP/MP after a successful block or parry.
+
+    A chain permits the initial counter and one counter-counter only.
+    """
+    if block_or_parry_succeeded is not True:
+        raise ValueError("a successful block or parry is required before countering")
+    if isinstance(counter_chain_depth, bool) or not isinstance(counter_chain_depth, int) or not 0 <= counter_chain_depth <= 2:
+        raise ValueError("counter chain depth must be 0, 1, or 2")
+    if counter_chain_depth >= 2:
+        raise ValueError("the counter-counter limit has already been reached")
+    if counter_mp_cost is None:
+        raise ValueError("counter MP cost is not specified")
+    if isinstance(current_ap, bool) or not isinstance(current_ap, int) or current_ap < 2:
+        raise ValueError("insufficient AP; at least one AP must remain after countering")
+    next_ap, next_mp = spend_action_resources(
+        current_ap=current_ap,
+        current_mp=current_mp,
+        ap_cost=1,
+        mp_cost=counter_mp_cost,
+    )
+    return next_ap, next_mp, counter_chain_depth + 1
+
+
+@dataclass(frozen=True)
+class AttackResolution:
+    hit: bool
+    critical: bool
+    critical_chance_percent: int
+    calculated_attack_damage: int | object
+    final_damage: object
+
+
+def resolve_attack(
+    *,
+    hit_roll: int,
+    critical_roll: int | None,
+    hit_threshold: int,
+    attacker_agi: int,
+    attacker_sense: int,
+    base_damage: int,
+    martial_realm_stars: int,
+    martial_realm_mastered: bool,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    technique_mastery_stars: int,
+    technique_mastered: bool,
+    target_defense: int | object,
+    weapon_affinity: WeaponAffinityGrade | str | None = None,
+):
+    """Resolve one attack from supplied D100 results; never rolls randomness.
+
+    Affinity is applied only when the caller supplies the grade for the
+    currently used weapon. A missing grade leaves the attack unmodified.
+    """
+    validate_d100_roll(hit_roll)
+    effective_hit_threshold = (
+        calculate_weapon_affinity_hit_threshold(hit_threshold, weapon_affinity)
+        if weapon_affinity is not None
+        else hit_threshold
+    )
+    hit = is_hit(hit_roll, effective_hit_threshold)
+    chance = calculate_critical_chance_percent(attacker_agi, attacker_sense)
+    if not hit:
+        return AttackResolution(False, False, chance, 0, Decimal("0"))
+    if critical_roll is None:
+        raise ValueError("critical D100 result is required after a hit")
+    validate_d100_roll(critical_roll)
+    critical = critical_roll <= chance
+    attack_damage = calculate_attack_damage(
+        base_damage,
+        martial_realm_stars,
+        martial_realm_mastered,
+        overall_mastery_stars,
+        overall_mastered,
+        technique_mastery_stars,
+        technique_mastered,
+        False,
+    )
+    if weapon_affinity is not None:
+        attack_damage = calculate_weapon_affinity_damage(attack_damage, weapon_affinity)
+    if critical:
+        attack_damage = calculate_critical_damage(attack_damage)
+    final_damage = resolve_damage_after_defense(
+        attack_damage, base_damage, target_defense
+    )
+    return AttackResolution(hit, critical, chance, attack_damage, final_damage)
+
+
+@dataclass(frozen=True)
+class EvasionAttackResolution:
+    attack: AttackResolution
+    evasion_attempted: bool
+    evasion_succeeded: bool | None
+    defender_ap_remaining: int
+
+
+def resolve_attack_with_evasion(
+    *,
+    hit_roll: int,
+    critical_roll: int | None,
+    hit_threshold: int,
+    attacker_agi: int,
+    attacker_sense: int,
+    base_damage: int,
+    martial_realm_stars: int,
+    martial_realm_mastered: bool,
+    overall_mastery_stars: int,
+    overall_mastered: bool,
+    technique_mastery_stars: int,
+    technique_mastered: bool,
+    target_defense: int | Decimal,
+    defender_agi: int,
+    defender_sense: int,
+    movement_mastery_stars: int,
+    movement_mastered: bool,
+    defender_current_ap: int,
+    evasion_selected: bool,
+    evasion_roll: int | None,
+    weapon_affinity: WeaponAffinityGrade | str | None = None,
+) -> EvasionAttackResolution:
+    """Resolve hit first, then an independently rolled AP-costing evasion.
+
+    A missed attack does not trigger an evasion attempt or spend defender AP.
+    A successful evasion prevents damage and therefore needs no critical roll.
+    """
+    if not isinstance(evasion_selected, bool):
+        raise ValueError("evasion_selected must be boolean")
+    if isinstance(defender_current_ap, bool) or not isinstance(defender_current_ap, int) or defender_current_ap < 0:
+        raise ValueError("defender_current_ap must be a non-negative integer")
+    validate_d100_roll(hit_roll)
+    effective_hit_threshold = (
+        calculate_weapon_affinity_hit_threshold(hit_threshold, weapon_affinity)
+        if weapon_affinity is not None else hit_threshold
+    )
+    if not is_hit(hit_roll, effective_hit_threshold):
+        missed = AttackResolution(
+            False,
+            False,
+            calculate_critical_chance_percent(attacker_agi, attacker_sense),
+            0,
+            Decimal("0"),
+        )
+        if evasion_roll is not None:
+            raise ValueError("evasion roll must not be supplied when the attack misses")
+        return EvasionAttackResolution(missed, False, None, defender_current_ap)
+
+    if evasion_selected:
+        if evasion_roll is None:
+            raise ValueError("independent evasion D100 result is required")
+        remaining_ap = spend_action_points(defender_current_ap, 1)
+        evasion_threshold = calculate_combat_evasion_threshold(
+            defender_agi,
+            defender_sense,
+            movement_mastery_stars,
+            movement_mastered,
+        )
+        evaded = resolve_evasion(evasion_roll, evasion_threshold)
+        if evaded:
+            avoided = AttackResolution(
+                True,
+                False,
+                calculate_critical_chance_percent(attacker_agi, attacker_sense),
+                0,
+                Decimal("0"),
+            )
+            return EvasionAttackResolution(avoided, True, True, remaining_ap)
+    else:
+        if evasion_roll is not None:
+            raise ValueError("evasion roll supplied without selecting evasion")
+        remaining_ap = defender_current_ap
+        evaded = None
+
+    attack = resolve_attack(
+        hit_roll=hit_roll,
+        critical_roll=critical_roll,
+        hit_threshold=hit_threshold,
+        attacker_agi=attacker_agi,
+        attacker_sense=attacker_sense,
+        base_damage=base_damage,
+        martial_realm_stars=martial_realm_stars,
+        martial_realm_mastered=martial_realm_mastered,
+        overall_mastery_stars=overall_mastery_stars,
+        overall_mastered=overall_mastered,
+        technique_mastery_stars=technique_mastery_stars,
+        technique_mastered=technique_mastered,
+        target_defense=target_defense,
+        weapon_affinity=weapon_affinity,
+    )
+    return EvasionAttackResolution(attack, evasion_selected, evaded, remaining_ap)
+
+
+def spend_defense_activation_resources(
+    *,
+    current_ap: int,
+    current_mp: int,
+    initial_mp_cost: int | None,
+) -> tuple[int, int]:
+    """Pay the canonical AP 1 and explicit initial MP cost for a defense art.
+
+    This validates and returns resource balances only. It does not choose the
+    defense art, replace an existing active defense, or persist an active state.
+    """
+    if initial_mp_cost is None:
+        raise ValueError("defense activation MP cost is not specified")
+    return spend_action_resources(
+        current_ap=current_ap,
+        current_mp=current_mp,
+        ap_cost=1,
+        mp_cost=initial_mp_cost,
+    )
+
+
+def apply_passive_defense_upkeep(
+    *,
+    passive_defense_active: bool,
+    current_mp: int,
+    upkeep_mp_cost: int | None,
+    conditions_allow: bool = True,
+) -> tuple[bool, int]:
+    """Pay one turn of passive-guard upkeep or end it without partial payment.
+
+    The caller supplies the technique's explicit upkeep cost and whether
+    circulation/interruption conditions still permit the guard. This function
+    never activates or automatically reactivates a passive defense.
+    """
+    if not isinstance(passive_defense_active, bool) or not isinstance(conditions_allow, bool):
+        raise ValueError("defense state flags must be boolean")
+    if isinstance(current_mp, bool) or not isinstance(current_mp, int) or current_mp < 0:
+        raise ValueError("current MP must be a non-negative integer")
+    if not passive_defense_active:
+        return False, current_mp
+    if not conditions_allow:
+        return False, current_mp
+    if upkeep_mp_cost is None:
+        raise ValueError("passive defense upkeep MP cost is not specified")
+    if isinstance(upkeep_mp_cost, bool) or not isinstance(upkeep_mp_cost, int) or upkeep_mp_cost < 0:
+        raise ValueError("passive defense upkeep MP cost must be a non-negative integer")
+    if current_mp < upkeep_mp_cost:
+        return False, current_mp
+    return True, current_mp - upkeep_mp_cost
+
+
+@dataclass(frozen=True)
+class StatusRecoveryResolution:
+    succeeded: bool
+    success_chance_percent: int
+    remaining_ap: int
+    failed_attempts: int
+
+
+def resolve_status_recovery_attempt(
+    *,
+    current_ap: int,
+    failed_attempts: int,
+    d100_roll: int,
+) -> StatusRecoveryResolution:
+    """Resolve one AP-costing status recovery attempt with canonical escalation."""
+    chance = calculate_status_recovery_chance_percent(failed_attempts)
+    validate_d100_roll(d100_roll)
+    remaining_ap = spend_action_points(current_ap, 1)
+    succeeded = d100_roll <= chance
+    return StatusRecoveryResolution(
+        succeeded=succeeded,
+        success_chance_percent=chance,
+        remaining_ap=remaining_ap,
+        failed_attempts=0 if succeeded else failed_attempts + 1,
+    )
