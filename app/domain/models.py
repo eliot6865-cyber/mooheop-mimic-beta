@@ -51,12 +51,12 @@ class TechniqueRecord(CanonicalModel):
     technique_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     kind: str = Field(min_length=1)
-    ap_cost: int | None = Field(default=None, ge=0)
-    mp_cost: int | None = Field(default=None, ge=0)
-    base_damage: int | None = Field(default=None, ge=0)
+    ap_cost: StrictInt | None = Field(default=None, ge=0)
+    mp_cost: StrictInt | None = Field(default=None, ge=0)
+    base_damage: StrictInt | None = Field(default=None, ge=0)
     hit_modifier: int | None = None
-    mastery_stars: int | None = Field(default=None, ge=1, le=10)
-    mastery_xp: int | None = Field(default=None, ge=0, lt=100)
+    mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
+    mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
     mastered: bool = False
     effects: Any = None
     conditions: Any = None
@@ -71,9 +71,9 @@ class MartialArtRecord(CanonicalModel):
     name: str = Field(min_length=1)
     category: str | None = None
     grade: Literal["기본", "일반", "고급", "절학", "비전", "신공", "전설"] | None = None
-    martial_realm_stars: int | None = Field(default=None, ge=1, le=10)
-    overall_mastery_stars: int | None = Field(default=None, ge=1, le=10)
-    overall_mastery_xp: int | None = Field(default=None, ge=0, lt=100)
+    martial_realm_stars: StrictInt | None = Field(default=None, ge=1, le=10)
+    overall_mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
+    overall_mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
     overall_mastered: bool = False
     manual_completeness: Any = None
     learn_conditions: Any = None
@@ -94,7 +94,7 @@ class WeaponAffinityRecord(CanonicalModel):
 
     weapon_type: str = Field(min_length=1)
     grade: Literal["둔함", "부족", "평균", "양호", "우수", "천부적", "절대 적성"]
-    roll: int | None = Field(default=None, ge=1, le=100)
+    roll: StrictInt | None = Field(default=None, ge=1, le=100)
 
     @model_validator(mode="after")
     def validate_roll_grade_pair(self) -> "WeaponAffinityRecord":
@@ -222,7 +222,7 @@ class RelationshipRecord(CanonicalModel):
     subject_id: str = Field(min_length=1)
     target_id: str = Field(min_length=1)
     trust: Any = None
-    affection: int | None = Field(default=None, ge=-100, le=100)
+    affection: StrictInt | None = Field(default=None, ge=-100, le=100)
     wariness: Any = None
     hostility: Any = None
     debt_or_favor: Any = None
