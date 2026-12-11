@@ -4,6 +4,7 @@ from app.services.character_progression import (
     apply_core_stat_xp,
     apply_martial_art_mastery_xp,
 )
+from app.services.inventory import record_item_acquisition
 from app.services.npc_autonomy import (
     advance_npc_travel_record,
     advance_npc_travels,
@@ -19,6 +20,7 @@ from app.services.npc_autonomy import (
 __all__ = [
     "apply_core_stat_xp",
     "apply_martial_art_mastery_xp",
+    "record_item_acquisition",
     "advance_npc_travel_record",
     "advance_npc_travels",
     "advance_world_time",
