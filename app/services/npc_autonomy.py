@@ -126,6 +126,20 @@ def _schedule_precondition_is_met(
             and item.owner_id == offer.seller_id and item.holder_id == offer.seller_id
             and _location_id(item.current_location) == offer.location_id
         )
+    if condition == "information_ready":
+        plan = next((item for item in state.information_transmission_plans if item.plan_id == schedule.target_id), None)
+        if plan is None or plan.status != "대기" or schedule.npc_id != plan.sender_id:
+            return False
+        characters = ([state.player] if state.player is not None else []) + state.npcs
+        by_id = {character.character_id: character for character in characters}
+        sender, recipient = by_id.get(plan.sender_id), by_id.get(plan.recipient_id)
+        source = next((info for info in state.information if info.information_id == plan.source_information_id), None)
+        return bool(
+            sender is not None and recipient is not None and source is not None
+            and sender.character_id in source.known_by
+            and _location_id(sender.location) is not None
+            and _location_id(sender.location) == _location_id(recipient.location)
+        )
     if condition == "message_ready":
         message = next(
             (item for item in state.npc_messages if item.message_id == schedule.target_id),
@@ -827,6 +841,69 @@ def execute_npc_schedule(
         updated_opportunities = list(updated_state.opportunities)
         result_text = "기연 획득"
 
+
+
+    elif schedule.action_type == "share_information":
+        plan = next(
+            (item for item in state.information_transmission_plans if item.plan_id == schedule.target_id),
+            None,
+        )
+        if plan is None or plan.status != "대기":
+            raise ValueError("scheduled information plan does not exist or is not pending")
+        if schedule.npc_id != plan.sender_id or schedule.event_id in {
+            plan.plan_event_id, plan.transmission_event_id,
+        }:
+            raise ValueError("information schedule sender or event ID does not match its plan")
+        transmission_input = GameState.model_validate({
+            **state.model_dump(),
+            "npc_schedules": [
+                item.model_dump() for item in state.npc_schedules
+                if item.schedule_id != schedule.schedule_id
+            ],
+            "npc_goals": [
+                item.model_dump() for item in state.npc_goals
+                if item.schedule_id != schedule.schedule_id
+            ],
+            "information_transmission_plans": [
+                item.model_dump() for item in state.information_transmission_plans
+                if item.plan_id != plan.plan_id
+            ],
+        })
+        from app.services.information import transmit_information
+        updated_state = transmit_information(
+            transmission_input,
+            transmission_id=plan.transmission_id,
+            source_information_id=plan.source_information_id,
+            sender_id=plan.sender_id,
+            recipient_id=plan.recipient_id,
+            mode=plan.mode,
+            event_id=plan.transmission_event_id,
+            occurred_at=occurred_at,
+            current_shijin=current_shijin,
+            resulting_information_id=plan.resulting_information_id,
+            transmitted_summary=plan.transmitted_summary,
+            recipient_belief=plan.recipient_belief,
+        )
+        delivered_plan = plan.model_copy(update={"status": "전달"})
+        updated_state = GameState.model_validate({
+            **updated_state.model_dump(),
+            "information_transmission_plans": [
+                *updated_state.information_transmission_plans,
+                delivered_plan.model_dump(),
+            ],
+        })
+        new_events.append(
+            EventRecord(
+                event_id=schedule.event_id,
+                occurred_at=occurred_at,
+                location=_location_id(next(npc for npc in state.npcs if npc.character_id == plan.sender_id).location),
+                cause="NPC 정보 전달 일정 실행",
+                related_entities=[schedule.npc_id, plan.plan_id],
+                event_type="NPC 정보 전달 실행",
+                result=plan.mode,
+            )
+        )
+        result_text = "정보 전달"
 
     elif schedule.action_type == "accept_quest":
         quest = next(

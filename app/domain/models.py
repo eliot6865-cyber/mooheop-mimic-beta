@@ -14,6 +14,7 @@ from app.domain.life_models import FamilyRecord
 from app.domain.npc_models import (
     InformationRecord,
     InformationTransmissionRecord,
+    InformationTransmissionPlanRecord,
     NpcMessageRecord,
     NpcGoalRecord,
     NpcScheduleRecord,
@@ -553,6 +554,7 @@ class GameState(CanonicalModel):
     schedule_executions: list[ScheduleExecutionRecord] = Field(default_factory=list)
     information: list[InformationRecord] = Field(default_factory=list)
     information_transmissions: list[InformationTransmissionRecord] = Field(default_factory=list)
+    information_transmission_plans: list[InformationTransmissionPlanRecord] = Field(default_factory=list)
     npc_messages: list[NpcMessageRecord] = Field(default_factory=list)
     opportunities: list[OpportunityRecord] = Field(default_factory=list)
     world_tick_shijin: StrictInt = Field(default=0, ge=0)
@@ -618,6 +620,8 @@ class GameState(CanonicalModel):
         ]
         information_ids = [info.information_id for info in self.information]
         information_transmission_ids = [item.transmission_id for item in self.information_transmissions]
+        information_plan_ids = [item.plan_id for item in self.information_transmission_plans]
+        information_plan_transmission_ids = [item.transmission_id for item in self.information_transmission_plans]
         message_ids = [message.message_id for message in self.npc_messages]
         opportunity_ids = [opportunity.opportunity_id for opportunity in self.opportunities]
         discovery_ids = [
@@ -666,6 +670,8 @@ class GameState(CanonicalModel):
             ("executed_schedule_id", executed_schedule_ids),
             ("information_id", information_ids),
             ("information_transmission_id", information_transmission_ids),
+            ("information_plan_id", information_plan_ids),
+            ("information_plan_transmission_id", information_plan_transmission_ids),
             ("message_id", message_ids),
             ("opportunity_id", opportunity_ids),
             ("discovery_id", discovery_ids),
@@ -851,6 +857,37 @@ class GameState(CanonicalModel):
 
         events_by_id = {event.event_id: event for event in self.events}
         information_by_id = {info.information_id: info for info in self.information}
+        information_plans_by_id = {plan.plan_id: plan for plan in self.information_transmission_plans}
+        transmissions_by_id = {item.transmission_id: item for item in self.information_transmissions}
+        for plan in self.information_transmission_plans:
+            source = information_by_id.get(plan.source_information_id)
+            if source is None or plan.sender_id not in source.known_by:
+                raise ValueError(f"information plan {plan.plan_id} sender must know its source information")
+            if plan.sender_id not in character_id_set or plan.recipient_id not in character_id_set:
+                raise ValueError(f"information plan {plan.plan_id} references an unknown character")
+            if plan.created_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"information plan {plan.plan_id} is ahead of the world clock")
+            if plan.mode == "유출" and source.visibility != "비공개":
+                raise ValueError("information leak plans require private source information")
+            plan_event = events_by_id.get(plan.plan_event_id)
+            if plan_event is None or plan_event.event_type != "정보 전달 계획" or not {
+                plan.plan_id, plan.sender_id, plan.recipient_id, plan.source_information_id
+            }.issubset(set(plan_event.related_entities)):
+                raise ValueError(f"information plan {plan.plan_id} has an invalid plan event")
+            transmission = transmissions_by_id.get(plan.transmission_id)
+            if plan.status == "전달":
+                if transmission is None or (
+                    transmission.source_information_id != plan.source_information_id
+                    or transmission.sender_id != plan.sender_id
+                    or transmission.recipient_id != plan.recipient_id
+                    or transmission.mode != plan.mode
+                    or transmission.event_id != plan.transmission_event_id
+                ):
+                    raise ValueError(f"delivered information plan {plan.plan_id} has no matching transmission")
+            elif transmission is not None:
+                raise ValueError(f"pending or cancelled information plan {plan.plan_id} already has a transmission")
+            elif plan.transmission_event_id in event_ids_set:
+                raise ValueError(f"information plan {plan.plan_id} reuses a reserved transmission event ID")
         for transmission in self.information_transmissions:
             source_info = information_by_id.get(transmission.source_information_id)
             result_info = information_by_id.get(transmission.resulting_information_id)
@@ -1092,6 +1129,14 @@ class GameState(CanonicalModel):
         for schedule in self.npc_schedules:
             if schedule.npc_id not in npc_ids:
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown NPC")
+            if schedule.action_type == "share_information":
+                plan = next((item for item in self.information_transmission_plans if item.plan_id == schedule.target_id), None)
+                if plan is None:
+                    raise ValueError(f"information schedule {schedule.schedule_id} references an unknown plan")
+                if schedule.status == "executed" and plan.status != "전달":
+                    raise ValueError(f"information schedule {schedule.schedule_id} requires a delivered plan")
+                if schedule.status != "executed" and plan.status == "전달":
+                    raise ValueError(f"information schedule {schedule.schedule_id} cannot remain pending after delivery")
             if schedule.action_type == "trade":
                 offer = next((item for item in self.trade_offers if item.offer_id == schedule.target_id), None)
                 trade = next((item for item in self.trades if item.trade_id == schedule.target_id), None)

@@ -75,3 +75,9 @@
 
 - `InformationTransmissionRecord`: 원본/결과 정보 ID, 발신자/수신자, 정확전달·소문·왜곡·유출 방식, 수신자 신뢰 반응, 시각, 사건 ID.
 - 정확전달은 원본 정보의 지식 보유자만 추가한다. 소문/왜곡/유출은 원천 사건과 공개 범위를 보존한 별도 정보 레코드를 생성한다.
+
+
+## 정보 전달 계획 데이터 (2026-12-11)
+
+- `InformationTransmissionPlanRecord`: NPC 발신자/수신자, 원본 정보, 전송 방식, 결과 정보/요약, 계획 사건/전송 사건 ID, 대기/전달 상태.
+- `NpcGoalRecord.action_type=share_information`와 `NpcScheduleRecord`를 연결해 수신자 위치와 발신자 지식 조건이 맞을 때 자동 실행한다.

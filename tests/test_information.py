@@ -1,8 +1,10 @@
 import pytest
 
 from app.domain.models import CharacterRecord, EventRecord, GameState
-from app.domain.npc_models import InformationRecord
-from app.services.information import transmit_information
+from app.domain.npc_models import InformationRecord, NpcGoalRecord
+from app.services.information import create_information_transmission_plan, transmit_information
+from app.services.npc_autonomy import create_npc_goal
+from app.services.world_clock import advance_world_time_on_canonical_calendar
 
 
 def information_state(*, visibility="공개", recipient_location="place-a"):
@@ -126,3 +128,69 @@ def test_direct_information_transmission_requires_shared_location():
     state = information_state(recipient_location="far-away")
     with pytest.raises(ValueError, match="same location"):
         transmit(state)
+
+
+def test_npc_goal_executes_planned_rumor_when_recipient_is_present():
+    state = information_state(visibility="공개")
+    planned = create_information_transmission_plan(
+        state,
+        plan_id="plan-rumor",
+        transmission_id="transmission-rumor",
+        sender_id="npc-a",
+        recipient_id="npc-b",
+        source_information_id="info-source",
+        mode="소문",
+        plan_event_id="event-plan-rumor",
+        transmission_event_id="event-send-rumor",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+        resulting_information_id="info-rumor-planned",
+        transmitted_summary="그곳에 비급이 숨겨져 있다는 소문",
+    )
+    goal = NpcGoalRecord(
+        goal_id="goal-rumor",
+        npc_id="npc-a",
+        goal_type="소문 유포",
+        description="기연에 관한 소문을 퍼뜨린다",
+        priority=70,
+        urgency=50,
+        created_at_shijin=2,
+        action_type="share_information",
+        target_id="plan-rumor",
+        precondition_key="information_ready",
+        source_event_id="event-plan-rumor",
+    )
+    planned = GameState.model_validate({**planned.model_dump(), "npc_goals": [goal.model_dump()]})
+    updated = advance_world_time_on_canonical_calendar(
+        planned, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.information_transmission_plans[0].status == "전달"
+    assert updated.information_transmissions[0].mode == "소문"
+    assert updated.npc_goals[0].status == "완료"
+    assert updated.npc_schedules[0].status == "executed"
+    assert "npc-b" in next(info for info in updated.information if info.information_id == "info-rumor-planned").known_by
+
+
+def test_npc_information_goal_waits_until_recipient_is_at_the_same_location():
+    state = information_state(recipient_location="far-away")
+    planned = create_information_transmission_plan(
+        state, plan_id="plan-remote", transmission_id="transmission-remote",
+        sender_id="npc-a", recipient_id="npc-b", source_information_id="info-source",
+        mode="정확전달", plan_event_id="event-plan-remote",
+        transmission_event_id="event-send-remote",
+        occurred_at="서기 900년 1월 1일 축시", current_shijin=2,
+    )
+    goal = NpcGoalRecord(
+        goal_id="goal-remote", npc_id="npc-a", goal_type="정보 전달",
+        description="수신자가 도착하면 정보를 전달한다", priority=60, urgency=40,
+        created_at_shijin=2, action_type="share_information", target_id="plan-remote",
+        precondition_key="information_ready", source_event_id="event-plan-remote",
+    )
+    planned = GameState.model_validate({**planned.model_dump(), "npc_goals": [goal.model_dump()]})
+    updated = advance_world_time_on_canonical_calendar(
+        planned, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.information_transmission_plans[0].status == "대기"
+    assert updated.information_transmissions == []
+    assert updated.npc_schedules[0].status == "pending"
+    assert updated.npc_goals[0].status == "계획됨"

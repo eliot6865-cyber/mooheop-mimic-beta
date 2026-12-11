@@ -115,4 +115,73 @@ def transmit_information(
     })
 
 
-__all__ = ["transmit_information"]
+def create_information_transmission_plan(
+    state: GameState,
+    *,
+    plan_id: str,
+    transmission_id: str,
+    sender_id: str,
+    recipient_id: str,
+    source_information_id: str,
+    mode: str,
+    plan_event_id: str,
+    transmission_event_id: str,
+    occurred_at: str,
+    current_shijin: int,
+    resulting_information_id: str | None = None,
+    transmitted_summary: str | None = None,
+    recipient_belief: str = "보류",
+) -> GameState:
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("information plan must use the current world clock")
+    if any(plan.plan_id == plan_id for plan in state.information_transmission_plans):
+        raise ValueError("information plan ID already exists")
+    if any(item.transmission_id == transmission_id for item in state.information_transmissions) or any(
+        plan.transmission_id == transmission_id for plan in state.information_transmission_plans
+    ):
+        raise ValueError("information transmission ID already exists or is reserved")
+    if plan_event_id == transmission_event_id or plan_event_id in {event.event_id for event in state.events}:
+        raise ValueError("information plan event ID is invalid or already used")
+    if transmission_event_id in {event.event_id for event in state.events}:
+        raise ValueError("information transmission event ID is already used")
+    characters = ([state.player] if state.player is not None else []) + state.npcs
+    by_id = {character.character_id: character for character in characters}
+    if sender_id not in {npc.character_id for npc in state.npcs} or recipient_id not in by_id:
+        raise ValueError("information plan requires a known NPC sender and known recipient")
+    source = next((info for info in state.information if info.information_id == source_information_id), None)
+    if source is None or sender_id not in source.known_by:
+        raise ValueError("information plan sender must know the source information")
+    plan = InformationTransmissionPlanRecord(
+        plan_id=plan_id,
+        transmission_id=transmission_id,
+        sender_id=sender_id,
+        recipient_id=recipient_id,
+        source_information_id=source_information_id,
+        mode=mode,
+        resulting_information_id=resulting_information_id,
+        transmitted_summary=transmitted_summary,
+        recipient_belief=recipient_belief,
+        created_at_shijin=current_shijin,
+        plan_event_id=plan_event_id,
+        transmission_event_id=transmission_event_id,
+        status="대기",
+    )
+    event = EventRecord(
+        event_id=plan_event_id,
+        occurred_at=occurred_at,
+        location=_location_id(by_id[sender_id].location),
+        cause="NPC 정보 전달 계획",
+        related_entities=[plan_id, sender_id, recipient_id, source_information_id],
+        event_type="정보 전달 계획",
+        result=mode,
+    )
+    return GameState.model_validate({
+        **state.model_dump(),
+        "information_transmission_plans": [
+            *state.information_transmission_plans, plan.model_dump(),
+        ],
+        "events": [*state.events, event.model_dump()],
+    })
+
+
+__all__ = ["transmit_information", "create_information_transmission_plan"]

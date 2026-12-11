@@ -106,7 +106,7 @@ class NpcGoalRecord(NpcModel):
     created_at_shijin: StrictInt = Field(ge=0)
     due_at_shijin: StrictInt | None = Field(default=None, ge=0)
     deadline_shijin: StrictInt | None = Field(default=None, ge=0)
-    action_type: Literal["travel", "discover", "acquire", "accept_quest", "trade", "send_message"]
+    action_type: Literal["travel", "discover", "acquire", "accept_quest", "trade", "send_message", "share_information"]
     target_id: str = Field(min_length=1)
     precondition_key: str = Field(min_length=1)
     source_event_id: str = Field(min_length=1)
@@ -188,6 +188,39 @@ class InformationTransmissionRecord(NpcModel):
             raise ValueError("accurate transmission must retain the original information ID")
         if self.mode != "정확전달" and self.source_information_id == self.resulting_information_id:
             raise ValueError("rumor, distortion, and leak require a distinct information ID")
+        return self
+
+
+class InformationTransmissionPlanRecord(NpcModel):
+    plan_id: str = Field(min_length=1)
+    transmission_id: str = Field(min_length=1)
+    sender_id: str = Field(min_length=1)
+    recipient_id: str = Field(min_length=1)
+    source_information_id: str = Field(min_length=1)
+    mode: Literal["정확전달", "소문", "왜곡", "유출"]
+    resulting_information_id: str | None = None
+    transmitted_summary: str | None = None
+    recipient_belief: Literal["신뢰", "의심", "보류"] = "보류"
+    created_at_shijin: StrictInt = Field(ge=0)
+    plan_event_id: str = Field(min_length=1)
+    transmission_event_id: str = Field(min_length=1)
+    status: Literal["대기", "전달", "취소"] = "대기"
+
+    @model_validator(mode="after")
+    def validate_plan(self) -> "InformationTransmissionPlanRecord":
+        if self.sender_id == self.recipient_id:
+            raise ValueError("information plan sender and recipient must differ")
+        if self.plan_event_id == self.transmission_event_id:
+            raise ValueError("information plan and transmission events must be distinct")
+        if self.mode == "정확전달":
+            if self.resulting_information_id not in (None, self.source_information_id) or self.transmitted_summary is not None:
+                raise ValueError("accurate information plan must retain original ID and summary")
+        elif (
+            not self.resulting_information_id
+            or self.resulting_information_id == self.source_information_id
+            or not self.transmitted_summary
+        ):
+            raise ValueError("rumor, distortion, and leak plans require a new information ID and summary")
         return self
 
 
