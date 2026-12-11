@@ -103,7 +103,7 @@ def test_private_leak_is_visible_only_to_the_sender_and_named_recipient():
 @pytest.mark.parametrize(
     "overrides,match",
     [
-        ({"sender_id": "npc-b"}, "already know"),
+        ({"sender_id": "player"}, "already know"),
         ({"mode": "유출"}, "reserved for private"),
         ({"current_shijin": 1}, "current world clock"),
     ],
