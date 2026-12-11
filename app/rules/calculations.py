@@ -412,12 +412,10 @@ def calculate_hp_recovery_amount(
         raise ValueError("activity must be rest, sleep, or combat")
     if duration_shijin == 0:
         return 0
-    amount = int(
-        (D(max_hp) * rate * D(duration_shijin)).to_integral_value(
-            rounding=ROUND_FLOOR
-        )
+    per_shijin = int(
+        (D(max_hp) * rate).to_integral_value(rounding=ROUND_FLOOR)
     )
-    return max(1, amount)
+    return max(1, per_shijin) * duration_shijin
 
 
 def calculate_final_damage_after_defense(
