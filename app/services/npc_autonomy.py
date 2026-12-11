@@ -132,9 +132,11 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
         route = routes.get(travel.route_id)
         if route is None:
             raise ValueError(f"missing route for travel {travel.travel_id}")
+        was_moving = travel.status == "이동중"
         updated = advance_npc_travel_record(travel, route, elapsed_shijin_delta)
         updated_travels.append(updated)
-        if updated.current_location_id != _location_id(npc_by_id[updated.npc_id].location):
+        # Historical arrived/stopped records must never rewind an NPC's later location.
+        if was_moving and updated.current_location_id != _location_id(npc_by_id[updated.npc_id].location):
             index = next(i for i, npc in enumerate(updated_npcs) if npc.character_id == updated.npc_id)
             updated_npcs[index] = updated_npcs[index].model_copy(
                 update={"location": updated.current_location_id}
