@@ -361,6 +361,34 @@ class GameState(CanonicalModel):
             if len(values) != len(set(values)):
                 raise ValueError(f"duplicate {label} in game state")
 
+        executed_schedule_id_set = set(executed_schedule_ids)
+        execution_id_set = set(execution_ids)
+        travel_id_set = set(travel_ids)
+        discovery_id_set = set(discovery_ids)
+        acquisition_id_set = set(acquisition_ids)
+        for schedule in self.npc_schedules:
+            if schedule.status != "executed":
+                if schedule.schedule_id in executed_schedule_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses an executed schedule ID"
+                    )
+                if schedule.execution_id in execution_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses an execution ID"
+                    )
+                if schedule.action_type == "travel" and schedule.result_id in travel_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses a travel result ID"
+                    )
+                if schedule.action_type == "discover" and schedule.result_id in discovery_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses a discovery result ID"
+                    )
+                if schedule.action_type == "acquire" and schedule.result_id in acquisition_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses an acquisition result ID"
+                    )
+
         character_by_id = {
             character.character_id: character
             for character in ([self.player] if self.player is not None else []) + self.npcs
