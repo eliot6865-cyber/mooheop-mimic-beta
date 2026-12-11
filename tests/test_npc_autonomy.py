@@ -1497,12 +1497,12 @@ def test_opportunity_acquisition_grants_defined_items_to_actual_acquirer():
         location_id="place-b",
         available_from_shijin=0,
         precondition_key="opportunity_open",
-        reward_definition_ids=["reward-manual"],
     )
     state = npc_state(opportunity=opportunity, npc_location="place-b", player_location="place-c")
     state = GameState.model_validate({
         **state.model_dump(),
         "reward_definitions": [reward.model_dump()],
+        "opportunities": [opportunity.model_copy(update={"reward_definition_ids": ["reward-manual"]}).model_dump()],
     })
     discovered = record_opportunity_discovery(
         state, opportunity_id="opportunity-rewarded", character_id="npc-a",
@@ -1549,7 +1549,6 @@ def test_npc_scheduled_opportunity_acquisition_grants_reward_item():
                 source="현장",
             )
         ],
-        reward_definition_ids=["reward-scheduled"],
     )
     schedule = NpcScheduleRecord(
         schedule_id="schedule-acquire-reward",
@@ -1566,6 +1565,7 @@ def test_npc_scheduled_opportunity_acquisition_grants_reward_item():
     state = GameState.model_validate({
         **state.model_dump(),
         "reward_definitions": [reward.model_dump()],
+        "opportunities": [opportunity.model_copy(update={"reward_definition_ids": ["reward-scheduled"]}).model_dump()],
     })
     updated = advance_world_time_on_canonical_calendar(
         state, elapsed_shijin=1, world_preconditions_by_tick={},
