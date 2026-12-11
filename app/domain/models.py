@@ -536,10 +536,21 @@ class GameState(CanonicalModel):
             ]
             if len(discovery_character_ids) != len(set(discovery_character_ids)):
                 raise ValueError(f"opportunity {opportunity.opportunity_id} has duplicate discoverers")
-            if any(discovery.discovered_at_shijin > self.world_tick_shijin for discovery in opportunity.discoveries):
-                raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery ahead of the world clock")
-            if opportunity.acquisition is not None and opportunity.acquisition.acquired_at_shijin > self.world_tick_shijin:
-                raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition ahead of the world clock")
+            for discovery in opportunity.discoveries:
+                if discovery.discovered_at_shijin > self.world_tick_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery ahead of the world clock")
+                if discovery.discovered_at_shijin < opportunity.available_from_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery before availability")
+                if opportunity.expires_at_shijin is not None and discovery.discovered_at_shijin >= opportunity.expires_at_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery after expiry")
+            if opportunity.acquisition is not None:
+                acquired_at = opportunity.acquisition.acquired_at_shijin
+                if acquired_at > self.world_tick_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition ahead of the world clock")
+                if acquired_at < opportunity.available_from_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition before availability")
+                if opportunity.expires_at_shijin is not None and acquired_at >= opportunity.expires_at_shijin:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition after expiry")
             if any(discovery.character_id not in character_by_id for discovery in opportunity.discoveries):
                 raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery by an unknown character")
             if any(discovery.event_id not in event_ids_set for discovery in opportunity.discoveries):
