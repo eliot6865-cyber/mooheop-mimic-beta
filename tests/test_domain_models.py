@@ -553,3 +553,26 @@ def test_item_numeric_weight_remains_decimal_after_json_round_trip():
     restored = ItemRecord.model_validate_json(item.model_dump_json())
     assert isinstance(restored.weight, Decimal)
     assert restored.weight == Decimal("1.25")
+
+
+
+@pytest.mark.parametrize(
+    ("reference_field", "error"),
+    [
+        ("parent_save_id", "own parent"),
+        ("rollback_save_id", "roll back to itself"),
+    ],
+)
+def test_save_record_rejects_self_referential_save_ids(reference_field, error):
+    with pytest.raises(ValidationError, match=error):
+        SaveRecord(
+            save_id="save-self",
+            save_version=1,
+            created_at="2026-12-11T00:00:00Z",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="미검증",
+            state=GameState(),
+            **{reference_field: "save-self"},
+        )
