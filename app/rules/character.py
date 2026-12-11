@@ -2,9 +2,10 @@
 
 Random numbers are supplied by the caller; this module never rolls dice.
 """
+from dataclasses import dataclass
 from enum import Enum
 
-from app.rules.calculations import validate_d100_roll
+from app.rules.calculations import apply_realm_advancement, validate_d100_roll
 
 
 class TalentGrade(str, Enum):
@@ -45,3 +46,64 @@ def simultaneous_meditation_method_limit(talent: TalentGrade | str) -> int:
     except ValueError as exc:
         raise ValueError(f"unknown talent grade: {talent}") from exc
     return TALENT_METHOD_LIMITS[grade]
+
+
+
+CULTIVATION_REALMS = (
+    "삼류", "이류", "일류", "절정", "초절정", "화경", "현경", "생사경"
+)
+
+
+@dataclass(frozen=True)
+class RealmBreakthroughResult:
+    realm: str
+    substage: str
+    core_stats: dict[str, int]
+    advanced: bool
+
+
+def resolve_realm_breakthrough(
+    *,
+    realm: str,
+    substage: str,
+    core_stats: dict[str, int],
+    breakthrough_basis_confirmed: bool,
+    succeeded: bool,
+) -> RealmBreakthroughResult:
+    """Apply only the canonical breakthrough gate and supplied outcome.
+
+    This function does not invent a success probability, roll dice, consume an
+    item, or determine what qualifies as breakthrough evidence. Those facts
+    must be established by the caller from the current game state.
+    """
+    if realm not in CULTIVATION_REALMS:
+        raise ValueError("unknown cultivation realm")
+    if substage not in ("초입", "완숙", "극의"):
+        raise ValueError("unknown cultivation substage")
+    if substage != "극의":
+        raise ValueError("major-realm breakthrough requires the current realm's 극의 stage")
+    if breakthrough_basis_confirmed is not True:
+        raise ValueError("a special pill or equivalent verified insight/opportunity is required")
+    if not isinstance(succeeded, bool):
+        raise ValueError("breakthrough outcome must be boolean")
+    if not succeeded:
+        return RealmBreakthroughResult(
+            realm=realm,
+            substage=substage,
+            core_stats=dict(core_stats),
+            advanced=False,
+        )
+    index = CULTIVATION_REALMS.index(realm)
+    if index == len(CULTIVATION_REALMS) - 1:
+        raise ValueError("there is no cultivation realm beyond 생사경")
+    next_realm = CULTIVATION_REALMS[index + 1]
+    next_stats = apply_realm_advancement(
+        core_stats,
+        major_realm_advancements=1,
+    )
+    return RealmBreakthroughResult(
+        realm=next_realm,
+        substage="초입",
+        core_stats=next_stats,
+        advanced=True,
+    )
