@@ -1,5 +1,7 @@
 """Domain services for atomic game-state transitions."""
 
+from app.services.character_progression import apply_core_stat_xp
+
 from app.services.npc_autonomy import (
     advance_npc_travel_record,
     advance_npc_travels,
@@ -13,6 +15,7 @@ from app.services.npc_autonomy import (
 )
 
 __all__ = [
+    "apply_core_stat_xp",
     "advance_npc_travel_record",
     "advance_npc_travels",
     "advance_world_time",
