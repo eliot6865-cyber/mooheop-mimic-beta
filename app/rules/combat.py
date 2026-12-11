@@ -5,6 +5,7 @@ rejected or left as descriptive data; no values are synthesized here.
 """
 
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_FLOOR
 from enum import Enum
 
 from app.rules.calculations import (
@@ -21,6 +22,56 @@ from app.rules.calculations import (
     is_hit,
 )
 
+
+class WeaponAffinityGrade(str, Enum):
+    INCOMPATIBLE = "부적합"
+    UNFAMILIAR = "미숙"
+    AVERAGE = "보통"
+    COMPATIBLE = "적합"
+    NATURAL = "천부"
+
+@dataclass(frozen=True)
+class WeaponAffinityModifier:
+    hit_bonus_percentage_points: int
+    damage_bonus_percent: Decimal
+
+WEAPON_AFFINITY_MODIFIERS = {
+    WeaponAffinityGrade.INCOMPATIBLE: WeaponAffinityModifier(-4, Decimal("-3")) ,
+    WeaponAffinityGrade.UNFAMILIAR: WeaponAffinityModifier(-2, Decimal("-1.5")),
+    WeaponAffinityGrade.AVERAGE: WeaponAffinityModifier(0, Decimal("0")),
+    WeaponAffinityGrade.COMPATIBLE: WeaponAffinityModifier(2, Decimal("1.5")),
+    WeaponAffinityGrade.NATURAL: WeaponAffinityModifier(4, Decimal("3")),
+}
+
+def _weapon_affinity_grade(grade: WeaponAffinityGrade | str) -> WeaponAffinityGrade:
+    try:
+        return grade if isinstance(grade, WeaponAffinityGrade) else WeaponAffinityGrade(grade)
+    except ValueError as exc:
+        raise ValueError(f"unknown weapon affinity grade: {grade}") from exc
+
+def weapon_affinity_numeric_modifier(
+    grade: WeaponAffinityGrade | str,
+) -> WeaponAffinityModifier:
+    """Return the approved, deliberately modest weapon-affinity modifiers."""
+    return WEAPON_AFFINITY_MODIFIERS[_weapon_affinity_grade(grade)]
+
+def calculate_weapon_affinity_hit_threshold(
+    base_threshold: int, grade: WeaponAffinityGrade | str
+) -> int:
+    if isinstance(base_threshold, bool) or not isinstance(base_threshold, int) or not 1 <= base_threshold <= 99:
+        raise ValueError("base hit threshold must be from 1 to 99")
+    modifier = weapon_affinity_numeric_modifier(grade)
+    return max(1, min(99, base_threshold - modifier.hit_bonus_percentage_points))
+
+def calculate_weapon_affinity_damage(
+    damage: int | Decimal, grade: WeaponAffinityGrade | str
+) -> int:
+    value = Decimal(str(damage))
+    if value < 0:
+        raise ValueError("damage must be non-negative")
+    modifier = weapon_affinity_numeric_modifier(grade)
+    adjusted = value * (Decimal(1) + modifier.damage_bonus_percent / Decimal(100))
+    return int(adjusted.to_integral_value(rounding=ROUND_FLOOR))
 
 class CultivationRealm(str, Enum):
     SAMRYU = "삼류"
@@ -208,12 +259,6 @@ def spend_action_points(current_ap: int, ap_cost: int | None) -> int:
     return current_ap - cost
 
 
-def weapon_affinity_numeric_modifier(*_args, **_kwargs):
-    """No canonical numeric weapon-affinity modifier is specified."""
-    raise NotImplementedError(
-        "weapon-affinity numeric effect is not defined in canonical specifications"
-    )
-
 
 @dataclass(frozen=True)
 class AttackResolution:
@@ -239,16 +284,20 @@ def resolve_attack(
     technique_mastery_stars: int,
     technique_mastered: bool,
     target_defense: int | object,
+    weapon_affinity: WeaponAffinityGrade | str | None = None,
 ):
     """Resolve one attack from supplied D100 results; never rolls randomness.
 
-    A critical roll is only required after a successful hit. Critical damage is
-    multiplied before the target's normal defense is applied.
+    Affinity is applied only when the caller supplies the grade for the
+    currently used weapon. A missing grade leaves the attack unmodified.
     """
-    from decimal import Decimal
-
     validate_d100_roll(hit_roll)
-    hit = is_hit(hit_roll, hit_threshold)
+    effective_hit_threshold = (
+        calculate_weapon_affinity_hit_threshold(hit_threshold, weapon_affinity)
+        if weapon_affinity is not None
+        else hit_threshold
+    )
+    hit = is_hit(hit_roll, effective_hit_threshold)
     chance = calculate_critical_chance_percent(attacker_agi, attacker_sense)
     if not hit:
         return AttackResolution(False, False, chance, 0, Decimal("0"))
@@ -264,8 +313,12 @@ def resolve_attack(
         overall_mastered,
         technique_mastery_stars,
         technique_mastered,
-        critical,
+        False,
     )
+    if weapon_affinity is not None:
+        attack_damage = calculate_weapon_affinity_damage(attack_damage, weapon_affinity)
+    if critical:
+        attack_damage = calculate_critical_damage(attack_damage)
     final_damage = resolve_damage_after_defense(
         attack_damage, base_damage, target_defense
     )
