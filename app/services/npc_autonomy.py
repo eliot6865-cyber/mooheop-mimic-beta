@@ -630,17 +630,19 @@ def advance_world_time(
         updated = _replace_state(updated, world_tick_shijin=tick)
         updated = advance_npc_travels(updated, 1)
         updated = deliver_due_npc_messages(updated, tick)
-        timestamp = occurred_at_by_tick.get(tick)
-        if timestamp is None:
-            timestamp = updated.world_state.get("last_known_datetime")
-        if not isinstance(timestamp, str) or not timestamp:
-            if any(
-                item.status == "pending" and item.due_at_shijin <= tick
-                for item in updated.npc_schedules
-            ):
-                raise ValueError(f"calendar timestamp is required for scheduled actions at shijin tick {tick}")
-            timestamp = f"shijin_tick:{tick}"
+        timestamp = occurred_at_by_tick.get(tick) or updated.world_state.get("last_known_datetime")
         preconditions = world_preconditions_by_tick.get(tick, {})
+        needs_timestamp = any(
+            item.status == "pending"
+            and item.due_at_shijin <= tick
+            and item.action_type != "trade"
+            and preconditions.get(item.precondition_key) is True
+            for item in updated.npc_schedules
+        )
+        if needs_timestamp and (not isinstance(timestamp, str) or not timestamp):
+            raise ValueError(f"calendar timestamp is required for scheduled actions at shijin tick {tick}")
+        if not isinstance(timestamp, str):
+            timestamp = ""
         updated = run_due_npc_schedules(
             updated,
             current_shijin=tick,
