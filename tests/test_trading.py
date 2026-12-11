@@ -206,3 +206,51 @@ def test_trade_offer_rejects_reserved_settlement_ids_that_are_already_in_use():
             currency_transaction_id="tx-new", currency_event_id="event-acquire",
             item_event_id="event-item-new", occurred_at="시각", current_shijin=2,
         )
+
+
+def test_npc_goal_plans_and_completes_a_mutually_agreed_trade():
+    from app.domain.npc_models import NpcGoalRecord
+    from app.services.npc_autonomy import create_npc_goal
+    from app.services.world_clock import advance_world_time_on_canonical_calendar
+    from app.services.trading import create_trade_offer
+
+    state = trade_state()
+    offered = create_trade_offer(
+        state,
+        offer_id="trade-goal-1",
+        buyer_id="buyer",
+        seller_id="seller",
+        item_id="item-trade",
+        amount_wen=500,
+        location_id="market",
+        buyer_agreed=True,
+        seller_agreed=True,
+        offer_event_id="event-goal-offer",
+        currency_transaction_id="tx-goal-trade",
+        currency_event_id="event-goal-money",
+        item_event_id="event-goal-item",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+    )
+    goal = NpcGoalRecord(
+        goal_id="goal-trade",
+        npc_id="seller",
+        goal_type="거래",
+        description="합의된 물품을 판매한다",
+        priority=70,
+        urgency=60,
+        created_at_shijin=2,
+        action_type="trade",
+        target_id="trade-goal-1",
+        precondition_key="trade_ready",
+        source_event_id="event-goal-offer",
+    )
+    offered = GameState.model_validate({**offered.model_dump(), "npc_goals": [goal.model_dump()]})
+    updated = advance_world_time_on_canonical_calendar(
+        offered, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.trade_offers[0].status == "체결"
+    assert updated.npc_goals[0].status == "완료"
+    assert updated.npc_schedules[0].status == "executed"
+    assert updated.trades[0].trade_id == "trade-goal-1"
+    assert updated.items[0].owner_id == "buyer"
