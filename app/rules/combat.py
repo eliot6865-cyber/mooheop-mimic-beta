@@ -24,11 +24,13 @@ from app.rules.calculations import (
 
 
 class WeaponAffinityGrade(str, Enum):
-    INCOMPATIBLE = "부적합"
-    UNFAMILIAR = "미숙"
-    AVERAGE = "보통"
-    COMPATIBLE = "적합"
-    NATURAL = "천부"
+    DULL = "둔함"
+    POOR = "부족"
+    AVERAGE = "평균"
+    GOOD = "양호"
+    EXCELLENT = "우수"
+    NATURAL = "천부적"
+    ABSOLUTE = "절대 적성"
 
 
 @dataclass(frozen=True)
@@ -37,11 +39,13 @@ class WeaponAffinityModifier:
     damage_bonus_percent: Decimal
 
 WEAPON_AFFINITY_MODIFIERS = {
-    WeaponAffinityGrade.INCOMPATIBLE: WeaponAffinityModifier(-4, Decimal("-3")),
-    WeaponAffinityGrade.UNFAMILIAR: WeaponAffinityModifier(-2, Decimal("-1.5")),
+    WeaponAffinityGrade.DULL: WeaponAffinityModifier(-4, Decimal("-3")),
+    WeaponAffinityGrade.POOR: WeaponAffinityModifier(-2, Decimal("-1.5")),
     WeaponAffinityGrade.AVERAGE: WeaponAffinityModifier(0, Decimal("0")),
-    WeaponAffinityGrade.COMPATIBLE: WeaponAffinityModifier(2, Decimal("1.5")),
-    WeaponAffinityGrade.NATURAL: WeaponAffinityModifier(4, Decimal("3")),
+    WeaponAffinityGrade.GOOD: WeaponAffinityModifier(1, Decimal("1")),
+    WeaponAffinityGrade.EXCELLENT: WeaponAffinityModifier(2, Decimal("1.5")),
+    WeaponAffinityGrade.NATURAL: WeaponAffinityModifier(3, Decimal("2")),
+    WeaponAffinityGrade.ABSOLUTE: WeaponAffinityModifier(4, Decimal("3")),
 }
 
 
@@ -50,6 +54,24 @@ def _weapon_affinity_grade(grade: WeaponAffinityGrade | str) -> WeaponAffinityGr
         return grade if isinstance(grade, WeaponAffinityGrade) else WeaponAffinityGrade(grade)
     except ValueError as exc:
         raise ValueError(f"unknown weapon affinity grade: {grade}") from exc
+
+def classify_weapon_affinity_roll(roll: int) -> WeaponAffinityGrade:
+    """Map the canonical D100 aptitude bands to their seven named grades."""
+    validate_d100_roll(roll)
+    if roll <= 20:
+        return WeaponAffinityGrade.DULL
+    if roll <= 40:
+        return WeaponAffinityGrade.POOR
+    if roll <= 60:
+        return WeaponAffinityGrade.AVERAGE
+    if roll <= 75:
+        return WeaponAffinityGrade.GOOD
+    if roll <= 90:
+        return WeaponAffinityGrade.EXCELLENT
+    if roll <= 99:
+        return WeaponAffinityGrade.NATURAL
+    return WeaponAffinityGrade.ABSOLUTE
+
 
 def weapon_affinity_numeric_modifier(
     grade: WeaponAffinityGrade | str,
