@@ -22,6 +22,15 @@ from app.domain.npc_models import (
 )
 
 
+
+
+
+def _validate_nonempty_id_list(value: list[str]) -> list[str]:
+    if any(not item.strip() for item in value):
+        raise ValueError("ID lists cannot contain blank values")
+    return value
+
+
 class CanonicalModel(BaseModel):
     """Base for explicitly named canonical fields; unknown fields are rejected."""
 
@@ -36,13 +45,13 @@ class ItemRecord(CanonicalModel):
     name: str = Field(min_length=1)
     quantity: StrictInt = Field(gt=0)
     weight: Any
-    owner_id: str | None = None
-    holder_id: str | None = None
+    owner_id: str | None = Field(default=None, min_length=1)
+    holder_id: str | None = Field(default=None, min_length=1)
     current_location: Any = None
     status: Any = None
     effect: Any = None
     source: Any = None
-    acquisition_event_id: str | None = None
+    acquisition_event_id: str | None = Field(default=None, min_length=1)
     information_confidence: str | None = None
 
     @field_validator("weight", mode="before")
@@ -96,6 +105,11 @@ class MartialArtRecord(CanonicalModel):
     compatible_constitutions: list[str] = Field(default_factory=list)
     compatible_yin_yang: list[str] = Field(default_factory=list)
     techniques: list[TechniqueRecord] = Field(default_factory=list)
+
+    @field_validator("compatible_weapons", "compatible_constitutions", "compatible_yin_yang")
+    @classmethod
+    def validate_compatibility_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
     advantages: Any = None
     weaknesses: Any = None
     countermeasures: Any = None
@@ -230,6 +244,11 @@ class EventRecord(CanonicalModel):
     information_visibility: Any = None
     information_confidence: Any = None
 
+    @field_validator("related_entities", "witnesses")
+    @classmethod
+    def validate_event_entity_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
+
 
 class RelationshipRecord(CanonicalModel):
     """Separate relationship axes; only affection has a canonical numeric range."""
@@ -243,7 +262,7 @@ class RelationshipRecord(CanonicalModel):
     debt_or_favor: Any = None
     grudge: Any = None
     promises: list[Any] = Field(default_factory=list)
-    cause_event_id: str | None = None
+    cause_event_id: str | None = Field(default=None, min_length=1)
 
 
 class QuestRecord(CanonicalModel):
@@ -261,6 +280,11 @@ class QuestRecord(CanonicalModel):
     contribution: Any = None
     status: Any = None
     result: Any = None
+
+    @field_validator("related_entities")
+    @classmethod
+    def validate_quest_entity_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
 
 
 def _location_id_for_validation(location: Any) -> str | None:
