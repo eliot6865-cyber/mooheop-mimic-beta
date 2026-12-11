@@ -11,7 +11,7 @@
 | NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 경로/이동 시진/일정/기연 발견·획득/물리 서신의 결정론적 기초 서비스 및 검증 구현 / 목표 기반 자율 판단·세력 정보전·NPC 성장/전투/거래 미구현 / 최신 전체 테스트 미확인 |
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 모델 일부만 존재 / 상태 전이·보상 1회성·전리품/기연 통합 미구현 |
 | 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord 필드·소유/보유 분리·실제 취득 사건 ID 연결·물품+사건 원자 취득 구현 / 퀘스트 보상 청구·NPC 선행 지급·지갑·아이템 이동·스택 처리 미구현 |
-| 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | 미구현 |
+| 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only 전체 SaveRecord 저장/조회·부모/롤백 참조 무결성 구현 / 인증·외부 검증기·복원 활성화·실제 롤백 미구현 |
 | 29개 UI·도감 | UI_AND_CODEX.md | 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 미구현 |
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
@@ -107,3 +107,6 @@
 
 
 - 2026-12-11: 경맥·단전의 독립 XP(100 XP당 +1, 잔여 이월) 계산 helper를 추가했다. 실제 캐릭터 저장 필드 연결은 항목별 데이터 계약과 한계가 미확정이라 보류한다.
+
+
+- 2026-12-11: 표준 라이브러리 SQLite 기반 계정별 저장본 저장/조회 서비스를 추가했다. 저장은 원자적·append-only이며, 인증·외부 검증기·검증된 저장본 활성화·롤백은 아직 연결하지 않았다. 상세: `docs/PERSISTENCE_IMPLEMENTATION.md`.
