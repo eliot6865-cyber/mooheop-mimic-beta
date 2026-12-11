@@ -269,6 +269,9 @@ class GameState(CanonicalModel):
         route_ids = [route.route_id for route in self.travel_routes]
         travel_ids = [travel.travel_id for travel in self.npc_travels]
         schedule_ids = [schedule.schedule_id for schedule in self.npc_schedules]
+        schedule_event_ids = [schedule.event_id for schedule in self.npc_schedules]
+        scheduled_execution_ids = [schedule.execution_id for schedule in self.npc_schedules]
+        schedule_result_ids = [schedule.result_id for schedule in self.npc_schedules if schedule.result_id is not None]
         execution_ids = [execution.execution_id for execution in self.schedule_executions]
         information_ids = [info.information_id for info in self.information]
         message_ids = [message.message_id for message in self.npc_messages]
@@ -294,6 +297,9 @@ class GameState(CanonicalModel):
             ("route_id", route_ids),
             ("travel_id", travel_ids),
             ("schedule_id", schedule_ids),
+            ("scheduled_event_id", schedule_event_ids),
+            ("scheduled_execution_id", scheduled_execution_ids),
+            ("schedule_result_id", schedule_result_ids),
             ("execution_id", execution_ids),
             ("information_id", information_ids),
             ("message_id", message_ids),
@@ -367,8 +373,18 @@ class GameState(CanonicalModel):
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown travel route")
             if schedule.action_type in ("discover", "acquire") and schedule.target_id not in opportunities_by_id:
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown opportunity")
-            if schedule.action_type == "send_message" and schedule.target_id not in message_ids:
-                raise ValueError(f"schedule {schedule.schedule_id} references an unknown message")
+            if schedule.action_type == "send_message":
+                if schedule.target_id not in message_ids:
+                    raise ValueError(f"schedule {schedule.schedule_id} references an unknown message")
+                message = next(item for item in self.npc_messages if item.message_id == schedule.target_id)
+                if message.sender_id != schedule.npc_id or message.sent_at_shijin != schedule.due_at_shijin:
+                    raise ValueError(f"schedule {schedule.schedule_id} does not match its message sender/time")
+            if schedule.action_type in ("travel", "discover", "acquire") and schedule.result_id is None:
+                raise ValueError(f"schedule {schedule.schedule_id} requires a result_id")
+            if schedule.status == "executed" and schedule.event_id not in event_ids_set:
+                raise ValueError(f"executed schedule {schedule.schedule_id} has no event")
+            if schedule.status != "executed" and schedule.event_id in event_ids_set:
+                raise ValueError(f"unexecuted schedule {schedule.schedule_id} already has an event")
 
         for execution in self.schedule_executions:
             schedule = schedules_by_id.get(execution.schedule_id)
@@ -387,6 +403,15 @@ class GameState(CanonicalModel):
                 raise ValueError(f"executed schedule {schedule.schedule_id} must have exactly one execution record")
             if schedule.status != "executed" and matching:
                 raise ValueError(f"pending or cancelled schedule {schedule.schedule_id} cannot have an execution record")
+            if schedule.status == "executed" and schedule.action_type == "travel":
+                if schedule.result_id not in travel_ids:
+                    raise ValueError(f"executed travel schedule {schedule.schedule_id} has no travel record")
+            if schedule.status == "executed" and schedule.action_type == "discover":
+                if schedule.result_id not in discovery_ids:
+                    raise ValueError(f"executed discovery schedule {schedule.schedule_id} has no discovery record")
+            if schedule.status == "executed" and schedule.action_type == "acquire":
+                if schedule.result_id not in acquisition_ids:
+                    raise ValueError(f"executed acquisition schedule {schedule.schedule_id} has no acquisition record")
 
         for opportunity in self.opportunities:
             if any(discovery.character_id not in character_by_id for discovery in opportunity.discoveries):
