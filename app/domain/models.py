@@ -327,6 +327,8 @@ class GameState(CanonicalModel):
                 raise ValueError(f"route {route.route_id} origin and destination must differ")
 
         for travel in self.npc_travels:
+            if travel.started_at_shijin + travel.elapsed_shijin > self.world_tick_shijin:
+                raise ValueError(f"travel {travel.travel_id} is ahead of the world clock")
             if travel.npc_id not in npc_ids:
                 raise ValueError(f"travel {travel.travel_id} references an unknown NPC")
             route = routes_by_id.get(travel.route_id)
@@ -351,6 +353,10 @@ class GameState(CanonicalModel):
                 raise ValueError(f"information {info.information_id} references an unknown knower")
 
         for message in self.npc_messages:
+            if message.sent and message.sent_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"message {message.message_id} is marked sent before its send time")
+            if message.delivered_at_shijin is not None and message.delivered_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"message {message.message_id} delivery is ahead of the world clock")
             if message.sender_id not in character_by_id or message.recipient_id not in character_by_id:
                 raise ValueError(f"message {message.message_id} references an unknown participant")
             route = routes_by_id.get(message.route_id)
@@ -393,11 +399,15 @@ class GameState(CanonicalModel):
                 raise ValueError(f"unexecuted schedule {schedule.schedule_id} already has an event")
 
         for execution in self.schedule_executions:
+            if execution.executed_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"execution {execution.execution_id} is ahead of the world clock")
             schedule = schedules_by_id.get(execution.schedule_id)
             if schedule is None:
                 raise ValueError(f"execution {execution.execution_id} references an unknown schedule")
             if execution.npc_id != schedule.npc_id or execution.event_id != schedule.event_id:
                 raise ValueError(f"execution {execution.execution_id} does not match its schedule actor/event")
+            if execution.execution_id != schedule.execution_id or execution.executed_at_shijin < schedule.due_at_shijin:
+                raise ValueError(f"execution {execution.execution_id} does not match its schedule ID/time")
             if schedule.status != "executed":
                 raise ValueError(f"execution {execution.execution_id} exists for a non-executed schedule")
             if execution.event_id not in event_ids_set:
@@ -420,6 +430,10 @@ class GameState(CanonicalModel):
                     raise ValueError(f"executed acquisition schedule {schedule.schedule_id} has no acquisition record")
 
         for opportunity in self.opportunities:
+            if any(discovery.discovered_at_shijin > self.world_tick_shijin for discovery in opportunity.discoveries):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery ahead of the world clock")
+            if opportunity.acquisition is not None and opportunity.acquisition.acquired_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition ahead of the world clock")
             if any(discovery.character_id not in character_by_id for discovery in opportunity.discoveries):
                 raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery by an unknown character")
             if any(discovery.event_id not in event_ids_set for discovery in opportunity.discoveries):
