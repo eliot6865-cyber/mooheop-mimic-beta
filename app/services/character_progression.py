@@ -57,6 +57,8 @@ def apply_permanent_max_hp_change(
         old_max_hp,
         new_max_hp,
     )
+    if character.hp > old_max_hp:
+        raise ValueError("current HP cannot exceed old maximum HP before the change")
     payload = character.model_dump()
     payload["hp"] = next_hp
     return CharacterRecord.model_validate(payload)
