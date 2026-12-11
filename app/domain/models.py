@@ -96,6 +96,22 @@ class WeaponAffinityRecord(CanonicalModel):
     grade: Literal["둔함", "부족", "평균", "양호", "우수", "천부적", "절대 적성"]
     roll: int | None = Field(default=None, ge=1, le=100)
 
+    @model_validator(mode="after")
+    def validate_roll_grade_pair(self) -> "WeaponAffinityRecord":
+        if self.roll is not None:
+            expected = (
+                "둔함" if self.roll <= 20 else
+                "부족" if self.roll <= 40 else
+                "평균" if self.roll <= 60 else
+                "양호" if self.roll <= 75 else
+                "우수" if self.roll <= 90 else
+                "천부적" if self.roll <= 99 else
+                "절대 적성"
+            )
+            if self.grade != expected:
+                raise ValueError("weapon affinity grade does not match its D100 roll")
+        return self
+
 
 class CharacterRecord(CanonicalModel):
     """Character/NPC fields listed in DATA_SCHEMA_AND_SAVE.md."""
@@ -111,8 +127,8 @@ class CharacterRecord(CanonicalModel):
     constitution: Any = None
     yin_yang: Any = None
     weapon_affinity: WeaponAffinityRecord | None = None
-    realm: Any = None
-    realm_stage: Any = None
+    realm: Literal["삼류", "이류", "일류", "절정", "초절정", "화경", "현경", "생사경"] | None = None
+    realm_stage: Literal["초입", "완숙", "극의"] | None = None
     hp: StrictInt | None = Field(default=None, ge=0)
     mp: StrictInt | None = Field(default=None, ge=0)
     core_stats: dict[str, StrictInt] = Field(default_factory=dict)
@@ -138,6 +154,9 @@ class CharacterRecord(CanonicalModel):
         unknown = set(value) - allowed
         if unknown:
             raise ValueError(f"unknown core stat keys: {sorted(unknown)}")
+        if value and set(value) != allowed:
+            missing = sorted(allowed - set(value))
+            raise ValueError(f"core stats must be complete; missing: {missing}")
         for key, stat_value in value.items():
             if isinstance(stat_value, bool) or not isinstance(stat_value, int) or stat_value < 1:
                 raise ValueError(f"{key} must be a positive integer")
