@@ -96,7 +96,7 @@ class CharacterRecord(CanonicalModel):
     origin: Any = None
     occupation: Any = None
     faction: Any = None
-    talent: Any = None
+    talent: Literal["범부", "수재", "천재", "절세천재", "무학의 기재"] | None = None
     constitution: Any = None
     yin_yang: Any = None
     weapon_affinity: WeaponAffinityRecord | None = None
