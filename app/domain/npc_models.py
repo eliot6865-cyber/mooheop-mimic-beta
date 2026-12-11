@@ -69,6 +69,7 @@ class NpcScheduleRecord(NpcModel):
     precondition_key: str = Field(min_length=1)
     execution_id: str = Field(min_length=1)
     event_id: str = Field(min_length=1)
+    result_id: str | None = None
     status: Literal["pending", "executed", "cancelled"] = "pending"
 
 
