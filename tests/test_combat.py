@@ -451,3 +451,19 @@ def test_defense_activation_requires_explicit_mp_and_sufficient_resources():
             current_mp=5,
             initial_mp_cost=12,
         )
+
+
+
+@pytest.mark.parametrize("bad_critical", [0, 1, "false", "true"])
+def test_attack_damage_rejects_non_boolean_critical_flag(bad_critical):
+    with pytest.raises(ValueError, match="critical must be boolean"):
+        calculate_attack_damage(
+            base_damage=100,
+            martial_realm_stars=1,
+            martial_realm_mastered=False,
+            overall_mastery_stars=1,
+            overall_mastered=False,
+            technique_mastery_stars=1,
+            technique_mastered=False,
+            critical=bad_critical,
+        )
