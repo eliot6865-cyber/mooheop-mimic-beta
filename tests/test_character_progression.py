@@ -2,7 +2,10 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models import CharacterRecord, MartialArtRecord, TechniqueRecord
-from app.rules.calculations import calculate_stat_xp_progress
+from app.rules.calculations import (
+    calculate_stat_xp_progress,
+    calculate_independent_xp_progress,
+)
 from app.services.character_progression import (
     apply_core_stat_xp,
     apply_permanent_max_hp_change,
@@ -405,3 +408,16 @@ def test_failed_major_realm_breakthrough_preserves_character_state():
         permanent_hp_bonus=0,
     )
     assert unchanged.model_dump() == original.model_dump()
+
+
+
+def test_independent_attribute_xp_advances_each_hundred_and_carries_remainder():
+    assert calculate_independent_xp_progress(12, 75, 50) == (13, 25)
+    assert calculate_independent_xp_progress(12, 0, 250) == (14, 50)
+
+
+def test_independent_attribute_xp_rejects_invalid_values():
+    with pytest.raises(ValueError, match="current_xp"):
+        calculate_independent_xp_progress(12, 100, 0)
+    with pytest.raises(ValueError):
+        calculate_independent_xp_progress(12, 0, True)
