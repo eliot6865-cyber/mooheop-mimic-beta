@@ -15,6 +15,7 @@ from app.rules.combat import (
     calculate_total_manual_defense,
     resolve_damage_after_defense,
     spend_action_points,
+    spend_action_resources,
     validate_technique_ap_cost,
 )
 
@@ -179,3 +180,20 @@ def test_attack_pipeline_does_not_roll_critical_on_a_miss():
     assert result.hit is False
     assert result.critical is False
     assert result.final_damage == Decimal("0")
+
+
+
+def test_action_ap_and_mp_are_spent_atomically():
+    assert spend_action_resources(2, 30, 1, 10) == (1, 20)
+    assert spend_action_resources(0, 30, 0, 10) == (0, 20)
+
+
+def test_action_resource_spend_rejects_missing_or_insufficient_costs():
+    with pytest.raises(ValueError, match="explicitly specified"):
+        spend_action_resources(2, 30, 1, None)
+    with pytest.raises(ValueError, match="insufficient AP"):
+        spend_action_resources(0, 30, 1, 10)
+    with pytest.raises(ValueError, match="insufficient MP"):
+        spend_action_resources(2, 5, 1, 10)
+    with pytest.raises(ValueError):
+        spend_action_resources(2, 30, True, 10)
