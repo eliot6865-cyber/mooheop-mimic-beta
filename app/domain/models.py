@@ -225,6 +225,16 @@ class QuestRecord(CanonicalModel):
     result: Any = None
 
 
+def _location_id_for_validation(location: Any) -> str | None:
+    if isinstance(location, str):
+        return location
+    if isinstance(location, dict):
+        value = location.get("location_id")
+        if isinstance(value, str):
+            return value
+    return None
+
+
 class GameState(CanonicalModel):
     """Single shared game-state view; UI-specific state stores are not modeled."""
 
@@ -327,6 +337,11 @@ class GameState(CanonicalModel):
             if route.origin_location_id == route.destination_location_id:
                 raise ValueError(f"route {route.route_id} origin and destination must differ")
 
+        active_travel_npc_ids = [
+            travel.npc_id for travel in self.npc_travels if travel.status == "이동중"
+        ]
+        if len(active_travel_npc_ids) != len(set(active_travel_npc_ids)):
+            raise ValueError("an NPC cannot have multiple active travel records")
         for travel in self.npc_travels:
             if travel.started_at_shijin + travel.elapsed_shijin > self.world_tick_shijin:
                 raise ValueError(f"travel {travel.travel_id} is ahead of the world clock")
@@ -346,14 +361,20 @@ class GameState(CanonicalModel):
                 raise ValueError(f"travel {travel.travel_id} is marked arrived before route completion")
             if travel.status == "이동중" and expected_status != "이동중":
                 raise ValueError(f"travel {travel.travel_id} is marked moving after route completion")
+            if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
+                raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
 
         for info in self.information:
+            if len(info.known_by) != len(set(info.known_by)):
+                raise ValueError(f"information {info.information_id} has duplicate knowers")
             if info.source_event_id not in event_ids_set:
                 raise ValueError(f"information {info.information_id} references an unknown source event")
             if any(character_id not in character_by_id for character_id in info.known_by):
                 raise ValueError(f"information {info.information_id} references an unknown knower")
 
         for message in self.npc_messages:
+            if len(message.information_ids) != len(set(message.information_ids)):
+                raise ValueError(f"message {message.message_id} has duplicate information references")
             if message.sent and message.sent_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"message {message.message_id} is marked sent before its send time")
             if message.delivered_at_shijin is not None and message.delivered_at_shijin > self.world_tick_shijin:
@@ -435,6 +456,11 @@ class GameState(CanonicalModel):
                     raise ValueError(f"executed acquisition schedule {schedule.schedule_id} has no acquisition record")
 
         for opportunity in self.opportunities:
+            discovery_character_ids = [
+                discovery.character_id for discovery in opportunity.discoveries
+            ]
+            if len(discovery_character_ids) != len(set(discovery_character_ids)):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has duplicate discoverers")
             if any(discovery.discovered_at_shijin > self.world_tick_shijin for discovery in opportunity.discoveries):
                 raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery ahead of the world clock")
             if opportunity.acquisition is not None and opportunity.acquisition.acquired_at_shijin > self.world_tick_shijin:
