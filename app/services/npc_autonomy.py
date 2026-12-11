@@ -6,6 +6,7 @@ by the caller. These services do not generate IDs or invent travel speeds.
 from decimal import Decimal
 
 from app.domain.models import EventRecord, GameState
+from app.services.quests import accept_quest as accept_npc_quest
 from app.domain.npc_models import (
     InformationRecord,
     NpcMessageRecord,
