@@ -1,7 +1,7 @@
 import pytest
 
 from app.domain.models import EventRecord, GameState, ItemRecord
-from app.services.inventory import record_item_acquisition
+from app.services.inventory import record_item_acquisition, record_item_transfer
 
 
 def acquisition_fixture():
