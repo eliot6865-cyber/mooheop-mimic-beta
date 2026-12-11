@@ -21,6 +21,7 @@ from app.rules.combat import (
     resolve_attack_with_evasion,
     apply_passive_defense_upkeep,
     resolve_status_recovery_attempt,
+    spend_defense_activation_resources,
 )
 
 
@@ -420,3 +421,33 @@ def test_status_recovery_caps_success_chance_at_eighty_percent():
     assert result.success_chance_percent == 80
     assert result.succeeded is True
     assert result.remaining_ap == 0
+
+
+
+def test_defense_activation_spends_one_ap_and_explicit_initial_mp():
+    assert spend_defense_activation_resources(
+        current_ap=2,
+        current_mp=30,
+        initial_mp_cost=12,
+    ) == (1, 18)
+
+
+def test_defense_activation_requires_explicit_mp_and_sufficient_resources():
+    with pytest.raises(ValueError, match="not specified"):
+        spend_defense_activation_resources(
+            current_ap=2,
+            current_mp=30,
+            initial_mp_cost=None,
+        )
+    with pytest.raises(ValueError, match="insufficient AP"):
+        spend_defense_activation_resources(
+            current_ap=0,
+            current_mp=30,
+            initial_mp_cost=12,
+        )
+    with pytest.raises(ValueError, match="insufficient MP"):
+        spend_defense_activation_resources(
+            current_ap=2,
+            current_mp=5,
+            initial_mp_cost=12,
+        )
