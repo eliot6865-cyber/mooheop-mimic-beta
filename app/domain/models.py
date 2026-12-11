@@ -403,16 +403,15 @@ class GameState(CanonicalModel):
             if execution.executed_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"execution {execution.execution_id} is ahead of the world clock")
             schedule = schedules_by_id.get(execution.schedule_id)
-            if schedule is None:
-                raise ValueError(f"execution {execution.execution_id} references an unknown schedule")
-            if execution.npc_id != schedule.npc_id or execution.event_id != schedule.event_id:
-                raise ValueError(f"execution {execution.execution_id} does not match its schedule actor/event")
-            if execution.execution_id != schedule.execution_id or execution.executed_at_shijin < schedule.due_at_shijin:
-                raise ValueError(f"execution {execution.execution_id} does not match its schedule ID/time")
-            if schedule.status != "executed":
-                raise ValueError(f"execution {execution.execution_id} exists for a non-executed schedule")
-            if execution.event_id not in event_ids_set:
-                raise ValueError(f"execution {execution.execution_id} references an unknown event")
+            if execution.npc_id not in npc_ids or execution.event_id not in event_ids_set:
+                raise ValueError(f"execution {execution.execution_id} references an unknown NPC or event")
+            if schedule is not None:
+                if execution.npc_id != schedule.npc_id or execution.event_id != schedule.event_id:
+                    raise ValueError(f"execution {execution.execution_id} does not match its schedule actor/event")
+                if execution.execution_id != schedule.execution_id or execution.executed_at_shijin < schedule.due_at_shijin:
+                    raise ValueError(f"execution {execution.execution_id} does not match its schedule ID/time")
+                if schedule.status != "executed":
+                    raise ValueError(f"execution {execution.execution_id} exists for a non-executed schedule")
 
         for schedule in self.npc_schedules:
             matching = [item for item in self.schedule_executions if item.schedule_id == schedule.schedule_id]
