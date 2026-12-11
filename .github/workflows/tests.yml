@@ -2,6 +2,9 @@ name: Tests
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - rebuild/canonical-specs-and-foundation
 
 permissions:
   contents: read
