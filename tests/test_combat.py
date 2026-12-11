@@ -18,6 +18,7 @@ from app.rules.combat import (
     spend_action_resources,
     spend_counter_resources,
     validate_technique_ap_cost,
+    resolve_attack_with_evasion,
 )
 
 
@@ -242,3 +243,72 @@ def test_counter_rejects_failed_defense_missing_mp_cost_and_insufficient_ap():
         spend_counter_resources(block_or_parry_succeeded=True, **{**base, "counter_mp_cost": None})
     with pytest.raises(ValueError, match="insufficient AP"):
         spend_counter_resources(block_or_parry_succeeded=True, **{**base, "current_ap": 0})
+
+
+
+def _evasion_attack_args():
+    return {
+        "hit_roll": 56,
+        "critical_roll": None,
+        "hit_threshold": 56,
+        "attacker_agi": 0,
+        "attacker_sense": 0,
+        "base_damage": 100,
+        "martial_realm_stars": 1,
+        "martial_realm_mastered": False,
+        "overall_mastery_stars": 1,
+        "overall_mastered": False,
+        "technique_mastery_stars": 1,
+        "technique_mastered": False,
+        "target_defense": 0,
+        "defender_agi": 0,
+        "defender_sense": 0,
+        "movement_mastery_stars": 1,
+        "movement_mastered": False,
+        "defender_current_ap": 2,
+        "evasion_selected": True,
+        "evasion_roll": 55,
+    }
+
+
+def test_successful_independent_evasion_spends_one_ap_and_prevents_damage():
+    result = resolve_attack_with_evasion(**_evasion_attack_args())
+    assert result.attack.hit is True
+    assert result.evasion_attempted is True
+    assert result.evasion_succeeded is True
+    assert result.defender_ap_remaining == 1
+    assert result.attack.final_damage == Decimal("0")
+    assert result.attack.critical is False
+
+
+def test_failed_independent_evasion_spends_ap_then_attack_damage_resolves():
+    args = {**_evasion_attack_args(), "evasion_roll": 54, "critical_roll": 100}
+    result = resolve_attack_with_evasion(**args)
+    assert result.evasion_attempted is True
+    assert result.evasion_succeeded is False
+    assert result.defender_ap_remaining == 1
+    assert result.attack.final_damage == 103
+
+
+def test_missed_attack_does_not_spend_evasion_ap():
+    args = {
+        **_evasion_attack_args(),
+        "hit_roll": 55,
+        "evasion_roll": None,
+    }
+    result = resolve_attack_with_evasion(**args)
+    assert result.attack.hit is False
+    assert result.evasion_attempted is False
+    assert result.evasion_succeeded is None
+    assert result.defender_ap_remaining == 2
+
+
+def test_evasion_requires_ap_and_rejects_missing_roll_after_hit():
+    with pytest.raises(ValueError, match="insufficient AP"):
+        resolve_attack_with_evasion(
+            **{**_evasion_attack_args(), "defender_current_ap": 0}
+        )
+    with pytest.raises(ValueError, match="D100 result is required"):
+        resolve_attack_with_evasion(
+            **{**_evasion_attack_args(), "evasion_roll": None}
+        )
