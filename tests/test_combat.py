@@ -216,11 +216,11 @@ def test_special_counter_requires_successful_block_and_spends_one_ap():
 def test_counter_counter_is_allowed_once_then_chain_stops():
     assert spend_counter_resources(
         block_or_parry_succeeded=True,
-        current_ap=1,
+        current_ap=2,
         current_mp=10,
         counter_mp_cost=3,
         counter_chain_depth=1,
-    ) == (0, 7, 2)
+    ) == (1, 7, 2)
     with pytest.raises(ValueError, match="limit"):
         spend_counter_resources(
             block_or_parry_succeeded=True,
@@ -362,4 +362,16 @@ def test_passive_defense_requires_explicit_upkeep_cost():
             passive_defense_active=True,
             current_mp=20,
             upkeep_mp_cost=None,
+        )
+
+
+
+def test_special_counter_requires_one_ap_to_remain_after_spending():
+    with pytest.raises(ValueError, match="at least one AP must remain"):
+        spend_counter_resources(
+            block_or_parry_succeeded=True,
+            current_ap=1,
+            current_mp=10,
+            counter_mp_cost=3,
+            counter_chain_depth=0,
         )
