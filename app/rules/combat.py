@@ -218,6 +218,8 @@ def calculate_attack_damage(
     technique_mastered: bool,
     critical: bool = False,
 ):
+    if not isinstance(critical, bool):
+        raise ValueError("critical must be boolean")
     damage = calculate_damage(
         base_damage,
         martial_realm_stars,
