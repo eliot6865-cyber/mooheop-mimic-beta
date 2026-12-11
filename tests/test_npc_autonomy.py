@@ -712,3 +712,34 @@ def test_game_state_rejects_duplicate_acquisition_ids_across_opportunities():
     ]
     with pytest.raises(ValidationError, match="duplicate acquisition_id"):
         GameState.model_validate({**state.model_dump(), "opportunities": opportunities})
+
+
+
+@pytest.mark.parametrize(
+    ("second_update", "expected"),
+    [
+        ({"event_id": "event-a"}, "duplicate scheduled_event_id"),
+        ({"execution_id": "execution-a"}, "duplicate scheduled_execution_id"),
+        ({"result_id": "result-a"}, "duplicate schedule_result_id"),
+    ],
+)
+def test_schedule_reference_ids_are_unique_within_their_record_type(second_update, expected):
+    state = npc_state()
+    first = NpcScheduleRecord(
+        schedule_id="schedule-a",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="ready",
+        execution_id="execution-a",
+        event_id="event-a",
+        result_id="result-a",
+    )
+    second = first.model_copy(
+        update={"schedule_id": "schedule-b", **second_update}
+    )
+    with pytest.raises(ValidationError, match=expected):
+        GameState.model_validate(
+            {**state.model_dump(), "npc_schedules": [first, second]}
+        )
