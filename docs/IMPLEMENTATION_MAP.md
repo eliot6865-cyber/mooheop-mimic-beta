@@ -6,7 +6,7 @@
 |---|---|---|
 | 행동 처리·규칙 우선순위 | MASTER_SYSTEM_PROMPT.md | 미구현 |
 | 능력치·성장·경지 | GAME_RULEBOOK.md | 미구현 |
-| 전투·명중·회피·치명타·방어 | GAME_RULEBOOK.md | 계산 연결 구현 / 실행 테스트 미확인 |
+| 전투·명중·회피·치명타·방어 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | 계산 연결 구현 / 무기 적성 5등급 보정 추가 / 실행 테스트 미확인 |
 | 무공·초식·MP | GAME_RULEBOOK.md, QUICK_GUIDE.md | 데이터 계약·계산 연결 구현 / 개별 초식 데이터는 수치 미확정 |
 | NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 미구현 |
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 미구현 |
@@ -28,3 +28,8 @@
 - 신규 기능은 추가하지 않는다. 사용자가 승인한 추가 범위는 별도 명세로 먼저 추적한다.
 - 데이터 모델은 원본에 정의된 필드만 포함한다. 미확정 필드는 확정 데이터인 것처럼 채우지 않는다.
 - ID는 중복 검증을 위해 불투명한 문자열로 취급하며, 발급 형식·알고리즘은 확정 전까지 구현하지 않는다.
+
+
+## 승인 보완 규칙
+
+- `docs/WEAPON_AFFINITY_RULE.md`: 사용자 승인 무기 적성 5등급 및 제한적 명중·피해 보정. 원본 설정집 7개는 변경하지 않는다.
