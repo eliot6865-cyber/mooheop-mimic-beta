@@ -314,17 +314,21 @@ def calculate_base_realm_hp_bonus(realm: str) -> int:
 
 
 def calculate_final_damage_after_defense(
-    attack_damage: int,
+    attack_damage: int | Decimal,
     attack_base_damage: int,
     defense_value: int | Decimal,
 ) -> Decimal:
     """Apply defense while preserving the documented 10% base-damage floor."""
-    _non_negative_int("attack_damage", attack_damage)
+    if isinstance(attack_damage, bool):
+        raise ValueError("attack_damage must be a non-negative number")
+    attack = D(str(attack_damage))
+    if not attack.is_finite() or attack < 0:
+        raise ValueError("attack_damage must be a non-negative finite number")
     _non_negative_int("attack_base_damage", attack_base_damage)
     defense = D(str(defense_value))
-    if defense < 0:
-        raise ValueError("defense_value must be non-negative")
-    remaining = D(attack_damage) - defense
+    if not defense.is_finite() or defense < 0:
+        raise ValueError("defense_value must be a non-negative finite number")
+    remaining = attack - defense
     minimum = D(attack_base_damage) * D("0.10")
     return max(minimum, remaining)
 
