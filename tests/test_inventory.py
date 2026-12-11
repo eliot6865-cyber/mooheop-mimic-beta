@@ -92,3 +92,79 @@ def test_game_state_rejects_duplicate_item_ids_even_outside_acquisition_service(
             **acquired.model_dump(),
             "items": [*acquired.items, duplicate.model_dump()],
         })
+
+
+def transfer_event(event_id="event-transfer-1"):
+    return EventRecord(
+        event_id=event_id,
+        occurred_at="서기 900년 1월 2일 자시",
+        cause="물품 소유·보유 상태 변경",
+        related_entities=["item-sword-1", "player-1", "player-2"],
+        event_type="물품 소유·보유 상태 변경",
+        result="변경 기록",
+    )
+
+
+def test_item_transfer_updates_owner_holder_and_location_atomically():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    updated = record_item_transfer(
+        acquired,
+        item_id=item.item_id,
+        event=transfer_event(),
+        transfer_kind="증여",
+        new_owner_id="player-2",
+        new_holder_id="player-2",
+        new_location="객잔",
+    )
+    moved = updated.items[0]
+    assert moved.owner_id == "player-2"
+    assert moved.holder_id == "player-2"
+    assert moved.current_location == "객잔"
+    assert moved.acquisition_event_id == event.event_id
+    assert moved.source["transfer_event_id"] == "event-transfer-1"
+    assert len(updated.events) == 2
+    assert acquired.items[0].owner_id == "player-1"
+
+
+def test_item_transfer_can_change_holder_without_changing_owner():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    updated = record_item_transfer(
+        acquired,
+        item_id=item.item_id,
+        event=transfer_event(),
+        transfer_kind="위탁",
+        new_owner_id=None,
+        new_holder_id="player-2",
+        new_location="표국",
+    )
+    assert updated.items[0].owner_id == "player-1"
+    assert updated.items[0].holder_id == "player-2"
+
+
+def test_item_transfer_rejects_unknown_item_duplicate_event_and_missing_item_reference():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    with pytest.raises(ValueError, match="unknown item"):
+        record_item_transfer(
+            acquired, item_id="missing", event=transfer_event(),
+            transfer_kind="거래", new_owner_id="player-2",
+            new_holder_id="player-2", new_location="객잔",
+        )
+    with pytest.raises(ValueError, match="transferred item"):
+        record_item_transfer(
+            acquired, item_id=item.item_id,
+            event=EventRecord(
+                event_id="event-transfer-2", occurred_at="시각",
+                related_entities=["player-1"], event_type="물품 소유·보유 상태 변경",
+            ),
+            transfer_kind="거래", new_owner_id="player-2",
+            new_holder_id="player-2", new_location="객잔",
+        )
+    with pytest.raises(ValueError, match="already been recorded"):
+        record_item_transfer(
+            acquired, item_id=item.item_id, event=event,
+            transfer_kind="거래", new_owner_id="player-2",
+            new_holder_id="player-2", new_location="객잔",
+        )
