@@ -6,6 +6,9 @@ from app.rules.combat import (
     CultivationPosition,
     CultivationRealm,
     CultivationSubstage,
+    WeaponAffinityGrade,
+    calculate_weapon_affinity_damage,
+    calculate_weapon_affinity_hit_threshold,
     calculate_attack_damage,
     calculate_round_ap,
     calculate_total_manual_defense,
@@ -66,9 +69,41 @@ def test_ap_spend_rejects_missing_or_insufficient_cost():
         spend_action_points(1, 2)
 
 
-def test_weapon_affinity_numeric_effect_is_not_fabricated():
-    with pytest.raises(NotImplementedError, match="not defined"):
-        weapon_affinity_numeric_modifier("검", "검 적성")
+def test_weapon_affinity_grade_modifiers_are_bounded_and_symmetric():
+    assert calculate_weapon_affinity_hit_threshold(56, WeaponAffinityGrade.INCOMPATIBLE) == 60
+    assert calculate_weapon_affinity_hit_threshold(56, WeaponAffinityGrade.NATURAL) == 52
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.INCOMPATIBLE) == 97
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.UNFAMILIAR) == 98
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.AVERAGE) == 100
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.COMPATIBLE) == 101
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.NATURAL) == 103
+
+def test_weapon_affinity_is_applied_inside_attack_resolution():
+    from app.rules.combat import resolve_attack
+
+    result = resolve_attack(
+        hit_roll=55,
+        critical_roll=100,
+        hit_threshold=56,
+        attacker_agi=0,
+        attacker_sense=0,
+        base_damage=100,
+        martial_realm_stars=0,
+        martial_realm_mastered=False,
+        overall_mastery_stars=0,
+        overall_mastered=False,
+        technique_mastery_stars=0,
+        technique_mastered=False,
+        target_defense=0,
+        weapon_affinity=WeaponAffinityGrade.NATURAL,
+    )
+    assert result.hit is True
+    assert result.critical is False
+    assert result.calculated_attack_damage == 103
+    assert result.final_damage == 103
+
+def test_neutral_affinity_keeps_base_damage_unchanged():
+    assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.AVERAGE) == 100
 
 
 def test_manual_defense_mastery_adds_twenty_five_percent_per_mastered_track():
