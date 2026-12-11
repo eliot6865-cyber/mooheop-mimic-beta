@@ -3,7 +3,7 @@
 from threading import RLock
 from typing import Callable
 
-from app.domain.models import GameState
+from app.domain.models import GameState, SaveRecord
 from app.services.persistence import SQLiteSaveStore, restore_verified_game_state
 from app.services.world_clock import advance_world_time_on_canonical_calendar
 
@@ -74,6 +74,22 @@ class GameSession:
             ),
             expected_world_tick=expected_world_tick,
         )
+
+    def save_snapshot(
+        self,
+        store: SQLiteSaveStore,
+        account_id: str,
+        record: SaveRecord,
+    ) -> SaveRecord:
+        """Persist a metadata-bearing snapshot only when it matches the locked live state."""
+        if not isinstance(record, SaveRecord):
+            raise TypeError("record must be a validated SaveRecord")
+        with self._lock:
+            validated = SaveRecord.model_validate(record.model_dump())
+            if validated.state != self._state:
+                raise ValueError("save snapshot state must exactly match the active session")
+            store.save(account_id, validated)
+            return validated.model_copy(deep=True)
 
     def restore_verified_save(
         self,

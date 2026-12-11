@@ -83,3 +83,33 @@ def test_session_restore_requires_verified_save_and_replaces_state_atomically(tm
             expected_rules_hash="sha256:rules",
         )
     assert session.snapshot().world_tick_shijin == 2
+
+
+
+def test_session_save_snapshot_requires_exact_active_state(tmp_path):
+    from app.domain.models import SaveRecord
+    from app.services.persistence import SQLiteSaveStore
+
+    session = GameSession(GameState(world_tick_shijin=4))
+    store = SQLiteSaveStore(tmp_path / "session-save.db")
+    record = SaveRecord(
+        save_id="session-save-1",
+        save_version=1,
+        created_at="2026-12-12T00:00:00+09:00",
+        in_game_datetime="서기 900년 1월 1일 술시",
+        rule_version="1.1",
+        world_version="2.0",
+        validation_result="미검증",
+        state=session.snapshot(),
+    )
+    saved = session.save_snapshot(store, "account-a", record)
+    assert saved.state == session.snapshot()
+    assert store.load("account-a", "session-save-1").state == session.snapshot()
+
+    changed = record.model_copy(update={
+        "save_id": "session-save-2",
+        "state": GameState(world_tick_shijin=5),
+    })
+    with pytest.raises(ValueError, match="exactly match"):
+        session.save_snapshot(store, "account-a", changed)
+    assert [item.save_id for item in store.list_saves("account-a")] == ["session-save-1"]
