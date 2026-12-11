@@ -294,7 +294,7 @@ def generate_npc_opportunity_goals(
                 status="활성",
             )
             if not isinstance(occurred_at, str) or not occurred_at.strip():
-                raise ValueError("autonomous NPC goal creation requires a canonical world timestamp")
+                raise ValueError("calendar timestamp is required for autonomous NPC goal creation")
             new_goals.append(goal)
             new_events.append(
                 EventRecord(
