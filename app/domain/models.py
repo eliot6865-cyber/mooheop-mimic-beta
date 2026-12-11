@@ -228,9 +228,10 @@ class CharacterRecord(CanonicalModel):
 
 
 class EventRecord(CanonicalModel):
-    """Event fields listed in DATA_SCHEMA_AND_SAVE.md."""
+    """Event fields plus the separately approved F-to-SS event scale."""
 
     event_id: str = Field(min_length=1)
+    grade: Literal["F", "E", "D", "C", "B", "A", "S", "SS"] | None = None
     occurred_at: str = Field(min_length=1)
     location: Any = None
     cause: Any = None
