@@ -93,11 +93,12 @@ def resolve_realm_breakthrough(
         raise ValueError("a special pill or equivalent verified insight/opportunity is required")
     if not isinstance(succeeded, bool):
         raise ValueError("breakthrough outcome must be boolean")
+    validated_stats = apply_realm_advancement(core_stats)
     if not succeeded:
         return RealmBreakthroughResult(
             realm=realm,
             substage=substage,
-            core_stats=dict(core_stats),
+            core_stats=validated_stats,
             advanced=False,
         )
     index = CULTIVATION_REALMS.index(realm)
