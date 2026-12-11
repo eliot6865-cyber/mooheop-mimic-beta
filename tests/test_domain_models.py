@@ -455,3 +455,17 @@ def test_item_allows_unknown_or_zero_weight_values():
     )
     assert unknown.weight == "미확인"
     assert zero.weight == 0
+
+
+
+def test_game_state_rejects_owned_item_without_acquisition_event():
+    item = ItemRecord(
+        item_id="item-owner-no-event",
+        category="무기",
+        name="출처 없는 소유 검",
+        quantity=1,
+        weight=1,
+        owner_id="player-1",
+    )
+    with pytest.raises(ValidationError, match="requires an acquisition event"):
+        GameState(items=[item])
