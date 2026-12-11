@@ -12,7 +12,18 @@ from typing import Sequence
 D = Decimal
 CORE_STATS = ("STR", "AGI", "STA", "DUR", "SENSE")
 
-REALM_BASE_HP_BONUS = {\n    "삼류": 0,\n    "이류": 20,\n    "일류": 40,\n    "절정": 70,\n    "초절정": 100,\n    "화경": 140,\n    "현경": 180,\n    "생사경": 230,\n}\n\nWEAPON_GRADE_DEFENSE_BONUS = {
+REALM_BASE_HP_BONUS = {
+    "삼류": 0,
+    "이류": 20,
+    "일류": 40,
+    "절정": 70,
+    "초절정": 100,
+    "화경": 140,
+    "현경": 180,
+    "생사경": 230,
+}
+
+WEAPON_GRADE_DEFENSE_BONUS = {
     "기본": D("0.05"),
     "일반": D("0.10"),
     "고급": D("0.15"),
