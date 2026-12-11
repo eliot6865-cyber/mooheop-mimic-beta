@@ -5,6 +5,8 @@ from app.domain.models import CharacterRecord, MartialArtRecord, TechniqueRecord
 from app.rules.calculations import calculate_stat_xp_progress
 from app.services.character_progression import (
     apply_core_stat_xp,
+    apply_permanent_max_hp_change,
+    apply_hp_recovery,
     apply_martial_art_mastery_xp,
 )
 
@@ -161,3 +163,86 @@ def test_ten_star_mastery_blocks_undefined_deepening_track():
 def test_stat_xp_progress_rejects_zero_permanent_stat():
     with pytest.raises(ValueError, match="positive integer"):
         calculate_stat_xp_progress(0, 0, 0)
+
+
+
+def test_permanent_max_hp_increase_applies_same_delta_to_current_hp():
+    original = CharacterRecord(
+        character_id="hp-increase",
+        name="최대 HP 증가",
+        hp=50,
+    )
+    updated = apply_permanent_max_hp_change(
+        original,
+        old_max_hp=100,
+        new_max_hp=120,
+    )
+    assert updated.hp == 70
+    assert original.hp == 50
+
+
+def test_permanent_max_hp_reduction_applies_delta_and_caps_at_new_maximum():
+    original = CharacterRecord(
+        character_id="hp-decrease",
+        name="최대 HP 감소",
+        hp=100,
+    )
+    updated = apply_permanent_max_hp_change(
+        original,
+        old_max_hp=120,
+        new_max_hp=80,
+    )
+    assert updated.hp == 60
+
+
+def test_permanent_max_hp_change_rejects_unknown_or_inconsistent_current_hp():
+    with pytest.raises(ValueError, match="must be known"):
+        apply_permanent_max_hp_change(
+            CharacterRecord(character_id="hp-unknown", name="미확정 HP"),
+            old_max_hp=100,
+            new_max_hp=120,
+        )
+    with pytest.raises(ValueError, match="cannot exceed old maximum"):
+        apply_permanent_max_hp_change(
+            CharacterRecord(character_id="hp-invalid", name="잘못된 HP", hp=110),
+            old_max_hp=100,
+            new_max_hp=120,
+        )
+
+
+def test_hp_recovery_updates_character_and_preserves_injury_records():
+    original = CharacterRecord(
+        character_id="hp-rest",
+        name="휴식 회복",
+        hp=40,
+        injuries=[{"severity": "중상"}],
+    )
+    updated = apply_hp_recovery(
+        original,
+        max_hp=100,
+        activity="rest",
+        duration_shijin=3,
+    )
+    assert updated.hp == 46
+    assert updated.injuries == original.injuries
+    assert original.hp == 40
+
+
+def test_hp_recovery_caps_at_maximum_and_rejects_unknown_current_hp():
+    character = CharacterRecord(
+        character_id="hp-cap",
+        name="최대치 회복",
+        hp=98,
+    )
+    assert apply_hp_recovery(
+        character,
+        max_hp=100,
+        activity="sleep",
+        duration_shijin=2,
+    ).hp == 100
+    with pytest.raises(ValueError, match="must be known"):
+        apply_hp_recovery(
+            CharacterRecord(character_id="hp-unknown-recovery", name="미확정 HP"),
+            max_hp=100,
+            activity="rest",
+        )
