@@ -22,6 +22,7 @@ from app.rules.combat import (
     calculate_round_ap,
     resolve_attack,
     spend_action_points,
+    spend_action_resources,
 )
 
 from app.rules.calculations import (
@@ -69,6 +70,7 @@ __all__ = [
     "calculate_round_ap",
     "resolve_attack",
     "spend_action_points",
+    "spend_action_resources",
     "adjust_current_hp_for_max_change",
     "apply_realm_advancement",
     "calculate_base_realm_hp_bonus",
