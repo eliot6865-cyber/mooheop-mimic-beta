@@ -19,6 +19,7 @@ from app.rules.combat import (
     spend_counter_resources,
     validate_technique_ap_cost,
     resolve_attack_with_evasion,
+    apply_passive_defense_upkeep,
 )
 
 
@@ -319,3 +320,46 @@ def test_evasion_requires_ap_and_rejects_missing_roll_after_hit():
 def test_weapon_affinity_damage_rejects_invalid_numeric_values(bad_damage):
     with pytest.raises(ValueError):
         calculate_weapon_affinity_damage(bad_damage, WeaponAffinityGrade.AVERAGE)
+
+
+
+def test_passive_defense_pays_upkeep_each_turn_without_action_points():
+    assert apply_passive_defense_upkeep(
+        passive_defense_active=True,
+        current_mp=20,
+        upkeep_mp_cost=5,
+    ) == (True, 15)
+
+
+def test_passive_defense_ends_without_partial_payment_when_mp_is_insufficient():
+    assert apply_passive_defense_upkeep(
+        passive_defense_active=True,
+        current_mp=4,
+        upkeep_mp_cost=5,
+    ) == (False, 4)
+
+
+def test_passive_defense_ends_when_circulation_or_interruption_condition_fails():
+    assert apply_passive_defense_upkeep(
+        passive_defense_active=True,
+        current_mp=20,
+        upkeep_mp_cost=5,
+        conditions_allow=False,
+    ) == (False, 20)
+
+
+def test_inactive_passive_defense_does_not_consume_mp_or_reactivate():
+    assert apply_passive_defense_upkeep(
+        passive_defense_active=False,
+        current_mp=20,
+        upkeep_mp_cost=5,
+    ) == (False, 20)
+
+
+def test_passive_defense_requires_explicit_upkeep_cost():
+    with pytest.raises(ValueError, match="not specified"):
+        apply_passive_defense_upkeep(
+            passive_defense_active=True,
+            current_mp=20,
+            upkeep_mp_cost=None,
+        )
