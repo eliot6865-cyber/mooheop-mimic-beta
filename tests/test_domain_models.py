@@ -179,3 +179,25 @@ def test_character_rejects_unknown_core_stat_names_and_negative_resources() -> N
 def test_character_accepts_only_non_negative_xp_values() -> None:
     with pytest.raises(ValidationError, match="XP for STR"):
         CharacterRecord(character_id="char-xp", name="甲", xp={"STR": -1})
+
+
+
+def test_game_state_rejects_duplicate_technique_ids_across_martial_arts() -> None:
+    character = CharacterRecord(
+        character_id="char-techniques",
+        name="甲",
+        martial_arts=[
+            MartialArtRecord(
+                martial_art_id="art-a",
+                name="무공 A",
+                techniques=[TechniqueRecord(technique_id="same-tech", name="초식 A", kind="공격")],
+            ),
+            MartialArtRecord(
+                martial_art_id="art-b",
+                name="무공 B",
+                techniques=[TechniqueRecord(technique_id="same-tech", name="초식 B", kind="방어")],
+            ),
+        ],
+    )
+    with pytest.raises(ValidationError, match="duplicate technique_id"):
+        GameState(player=character)
