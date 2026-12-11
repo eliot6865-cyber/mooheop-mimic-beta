@@ -964,3 +964,31 @@ def test_game_state_rejects_opportunity_acquisition_at_or_after_expiry():
             opportunities=[opportunity],
             world_tick_shijin=5,
         )
+
+
+
+@pytest.mark.parametrize("bad_distance", [True, Decimal("Infinity"), Decimal("NaN")])
+def test_travel_segment_rejects_boolean_or_non_finite_distance(bad_distance):
+    with pytest.raises(ValidationError):
+        TravelSegmentRecord(
+            origin_location_id="a",
+            destination_location_id="b",
+            distance_li=bad_distance,
+            travel_time_shijin=1,
+            travel_mode="도보",
+        )
+
+
+@pytest.mark.parametrize("bad_distance", [True, Decimal("Infinity"), Decimal("NaN")])
+def test_npc_travel_rejects_boolean_or_non_finite_distance(bad_distance):
+    with pytest.raises(ValidationError):
+        NpcTravelRecord(
+            travel_id="travel-invalid-distance",
+            npc_id="npc-a",
+            route_id="route-ab",
+            started_at_shijin=0,
+            elapsed_shijin=0,
+            current_location_id="place-a",
+            distance_traveled_li=bad_distance,
+            status="이동중",
+        )
