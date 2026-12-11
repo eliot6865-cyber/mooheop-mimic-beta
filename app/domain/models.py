@@ -491,6 +491,8 @@ class GameState(CanonicalModel):
                 raise ValueError(f"item {item.item_id} references an unknown acquisition event")
 
         for relationship in self.relationships:
+            if relationship.subject_id not in character_by_id or relationship.target_id not in character_by_id:
+                raise ValueError("relationship references an unknown character")
             if relationship.cause_event_id is not None and relationship.cause_event_id not in event_ids_set:
                 raise ValueError("relationship references an unknown cause event")
 
