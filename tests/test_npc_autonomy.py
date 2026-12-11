@@ -776,3 +776,70 @@ def test_game_state_rejects_multiple_execution_records_for_one_schedule():
         GameState.model_validate(
             {**state.model_dump(), "schedule_executions": executions}
         )
+
+
+
+def test_pending_schedule_cannot_reuse_historical_schedule_or_execution_ids():
+    state = npc_state()
+    history = ScheduleExecutionRecord(
+        execution_id="historical-execution",
+        schedule_id="historical-schedule",
+        npc_id="npc-a",
+        executed_at_shijin=0,
+        event_id="source-event",
+        result="완료",
+    )
+    state = GameState.model_validate(
+        {**state.model_dump(), "schedule_executions": [history]}
+    )
+    for schedule_id, execution_id, expected in [
+        ("historical-schedule", "new-execution", "reuses an executed schedule ID"),
+        ("new-schedule", "historical-execution", "reuses an execution ID"),
+    ]:
+        schedule = NpcScheduleRecord(
+            schedule_id=schedule_id,
+            npc_id="npc-a",
+            due_at_shijin=0,
+            action_type="travel",
+            target_id="route-ab",
+            precondition_key="ready",
+            execution_id=execution_id,
+            event_id=f"event-{schedule_id}",
+            result_id=f"result-{schedule_id}",
+        )
+        with pytest.raises(ValidationError, match=expected):
+            GameState.model_validate(
+                {**state.model_dump(), "npc_schedules": [schedule]}
+            )
+
+
+def test_pending_travel_schedule_cannot_reuse_existing_travel_result_id():
+    state = npc_state()
+    existing_travel = NpcTravelRecord(
+        travel_id="already-used-travel-id",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=0,
+        current_location_id="place-a",
+        distance_traveled_li=Decimal("0"),
+        status="이동중",
+    )
+    state = GameState.model_validate(
+        {**state.model_dump(), "npc_travels": [existing_travel]}
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="new-travel-schedule",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="ready",
+        execution_id="new-execution",
+        event_id="new-event",
+        result_id="already-used-travel-id",
+    )
+    with pytest.raises(ValidationError, match="reuses a travel result ID"):
+        GameState.model_validate(
+            {**state.model_dump(), "npc_schedules": [schedule]}
+        )
