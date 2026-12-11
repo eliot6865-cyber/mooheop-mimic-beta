@@ -236,9 +236,9 @@ def claim_quest_currency_reward(
     total_amount_wen: int,
     payer_id: str,
     claim_id: str,
-    transaction_id: str,
-    event_id: str,
-    occurred_at: str,
+    transaction_id: str | None = None,
+    event_id: str | None = None,
+    occurred_at: str = "",
     current_shijin: int,
 ) -> GameState:
     """Atomically pay a completed participant's contribution share exactly once.
@@ -250,7 +250,14 @@ def claim_quest_currency_reward(
         raise ValueError("reward claim time must match the current world clock")
     if isinstance(total_amount_wen, bool) or not isinstance(total_amount_wen, int) or total_amount_wen < 0:
         raise ValueError("total reward must be a non-negative integer number of wen")
-    _quest_and_participant(state, quest_id, character_id)
+    quest = _quest_and_participant(state, quest_id, character_id)
+    if quest.status != "완료":
+        raise ValueError("quest must be completed before reward claims")
+    if any(p.quest_id == quest_id and p.status in _ACTIVE for p in state.quest_participations):
+        raise ValueError("all quest participants must reach a terminal status before reward claims")
+    prior_claims = [claim for claim in state.quest_reward_claims if claim.quest_id == quest_id]
+    if any(claim.total_amount_wen != total_amount_wen or claim.payer_id != payer_id for claim in prior_claims):
+        raise ValueError("reward claims must use the original reward pool and payer")
     if any(claim.quest_id == quest_id and claim.character_id == character_id for claim in state.quest_reward_claims):
         raise ValueError("quest reward has already been claimed by this participant")
     participant = next(
@@ -268,6 +275,8 @@ def claim_quest_currency_reward(
     allocation = distribute_integer_reward(total_amount_wen, completed)
     amount = allocation.get(character_id, 0)
     if amount > 0:
+        if not transaction_id or not event_id or not occurred_at:
+            raise ValueError("positive reward claims require transaction, event, and occurrence identifiers")
         if payer_id == character_id:
             raise ValueError("reward payer and recipient must differ")
         event = EventRecord(
@@ -289,7 +298,7 @@ def claim_quest_currency_reward(
             current_shijin=current_shijin,
         )
     else:
-        if transaction_id or event_id:
+        if transaction_id is not None or event_id is not None:
             raise ValueError("zero-share claims must not supply transaction or event IDs")
         updated = state
     claim = {
@@ -297,6 +306,8 @@ def claim_quest_currency_reward(
         "quest_id": quest_id,
         "character_id": character_id,
         "amount_wen": amount,
+        "total_amount_wen": total_amount_wen,
+        "payer_id": payer_id,
         "claimed_at_shijin": current_shijin,
         "transaction_id": transaction_id if amount > 0 else None,
         "event_id": event_id if amount > 0 else None,

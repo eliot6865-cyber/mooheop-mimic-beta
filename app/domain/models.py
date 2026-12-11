@@ -339,12 +339,16 @@ class QuestRewardClaimRecord(CanonicalModel):
     quest_id: str = Field(min_length=1)
     character_id: str = Field(min_length=1)
     amount_wen: StrictInt = Field(ge=0)
+    total_amount_wen: StrictInt = Field(ge=0)
+    payer_id: str = Field(min_length=1)
     claimed_at_shijin: StrictInt = Field(ge=0)
     transaction_id: str | None = Field(default=None, min_length=1)
     event_id: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def validate_payout_pair(self) -> "QuestRewardClaimRecord":
+        if self.amount_wen > self.total_amount_wen:
+            raise ValueError("individual reward claim cannot exceed the total reward pool")
         if self.amount_wen == 0:
             if self.transaction_id is not None or self.event_id is not None:
                 raise ValueError("zero-value reward claims cannot reference a currency transaction")
@@ -554,14 +558,31 @@ class GameState(CanonicalModel):
         for claim in self.quest_reward_claims:
             if claim.quest_id not in quests_by_id:
                 raise ValueError("quest reward claim references an unknown quest")
-            if claim.character_id not in character_id_set:
+            if claim.character_id not in character_id_set or claim.payer_id not in character_id_set:
                 raise ValueError("quest reward claim references an unknown character")
+            if quests_by_id[claim.quest_id].status != "완료":
+                raise ValueError("quest reward claim requires a completed quest")
             if claim.claimed_at_shijin > self.world_tick_shijin:
                 raise ValueError("quest reward claim is ahead of the world clock")
             if claim.transaction_id is not None and claim.transaction_id not in currency_transaction_ids:
                 raise ValueError("quest reward claim references an unknown currency transaction")
             if claim.event_id is not None and claim.event_id not in event_ids_set:
                 raise ValueError("quest reward claim references an unknown event")
+            if claim.transaction_id is not None:
+                tx = next(tx for tx in self.currency_transactions if tx.transaction_id == claim.transaction_id)
+                if (tx.from_character_id != claim.payer_id or tx.to_character_id != claim.character_id
+                    or tx.amount_wen != claim.amount_wen or tx.transaction_type != "보상"
+                    or tx.event_id != claim.event_id):
+                    raise ValueError("quest reward claim does not match its currency transaction")
+        claims_by_quest: dict[str, list[QuestRewardClaimRecord]] = {}
+        for claim in self.quest_reward_claims:
+            claims_by_quest.setdefault(claim.quest_id, []).append(claim)
+        for quest_id, claims in claims_by_quest.items():
+            terms = {(claim.total_amount_wen, claim.payer_id) for claim in claims}
+            if len(terms) != 1:
+                raise ValueError("quest reward claims must share one reward pool and payer")
+            if sum(claim.amount_wen for claim in claims) > claims[0].total_amount_wen:
+                raise ValueError("quest reward claims exceed the total reward pool")
         routes_by_id = {route.route_id: route for route in self.travel_routes}
         information_by_id = {info.information_id: info for info in self.information}
         opportunities_by_id = {opportunity.opportunity_id: opportunity for opportunity in self.opportunities}

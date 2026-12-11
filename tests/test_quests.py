@@ -236,6 +236,15 @@ def test_currency_reward_claim_pays_exact_contribution_share_once():
     assert updated.quest_reward_claims[0].amount_wen == 455
     assert updated.currency_transactions[0].transaction_type == "보상"
     assert state.player.currency_wen == 1000
+    second = claim_quest_currency_reward(
+        updated, quest_id="quest-1", character_id="npc-b",
+        total_amount_wen=1000, payer_id="player",
+        claim_id="claim-b", transaction_id="tx-b", event_id="event-b",
+        occurred_at="서기 900년 1월 1일 묘시", current_shijin=3,
+    )
+    assert second.npcs[1].currency_wen == 545
+    assert second.player.currency_wen == 0
+    assert sum(claim.amount_wen for claim in second.quest_reward_claims) == 1000
     with pytest.raises(ValueError, match="already been claimed"):
         claim_quest_currency_reward(
             updated, quest_id="quest-1", character_id="npc-a",
@@ -279,10 +288,37 @@ def test_currency_reward_claim_rejects_incomplete_participant_and_insufficient_f
 
 def test_currency_reward_claim_requires_clock_and_positive_contribution():
     state = reward_claim_state()
+    incomplete_quest = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [q.model_copy(update={"status": "진행중"}).model_dump() for q in state.quests],
+    })
+    with pytest.raises(ValueError, match="quest must be completed"):
+        claim_quest_currency_reward(
+            incomplete_quest, quest_id="quest-1", character_id="npc-a",
+            total_amount_wen=100, payer_id="player", claim_id="claim-x",
+            occurred_at="시각", current_shijin=3,
+        )
     with pytest.raises(ValueError, match="current world clock"):
         claim_quest_currency_reward(
             state, quest_id="quest-1", character_id="npc-a",
             total_amount_wen=100, payer_id="player",
             claim_id="claim-a", transaction_id="tx-a", event_id="event-a",
             occurred_at="시각", current_shijin=2,
+        )
+
+
+def test_reward_claim_pool_cannot_change_between_recipients():
+    state = reward_claim_state()
+    first = claim_quest_currency_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        total_amount_wen=1000, payer_id="player",
+        claim_id="claim-a", transaction_id="tx-a", event_id="event-a",
+        occurred_at="시각", current_shijin=3,
+    )
+    with pytest.raises(ValueError, match="original reward pool and payer"):
+        claim_quest_currency_reward(
+            first, quest_id="quest-1", character_id="npc-b",
+            total_amount_wen=2000, payer_id="player",
+            claim_id="claim-b", transaction_id="tx-b", event_id="event-b",
+            occurred_at="시각", current_shijin=3,
         )
