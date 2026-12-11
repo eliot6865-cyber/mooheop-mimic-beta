@@ -36,7 +36,7 @@ def test_core_stat_xp_increases_stat_and_carries_remainder_atomically():
 def test_core_stat_xp_blocks_over_100_without_verified_permanent_enhancement():
     with pytest.raises(ValueError, match="permanent enhancement"):
         apply_core_stat_xp(
-            character(strength=99, strength_xp=75),
+            character(strength=100, strength_xp=75),
             stat_name="STR",
             gained_xp=50,
         )
@@ -49,7 +49,7 @@ def test_core_stat_xp_allows_over_100_only_with_explicit_confirmation():
         gained_xp=50,
         permanent_enhancement_confirmed=True,
     )
-    assert updated.core_stats["STR"] == 100
+    assert updated.core_stats["STR"] == 101
     assert updated.xp["STR"] == 25
 
 
