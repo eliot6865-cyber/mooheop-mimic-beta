@@ -1159,3 +1159,24 @@ def test_game_state_rejects_active_travel_behind_world_clock():
             npc_travels=[stale_travel],
             world_tick_shijin=2,
         )
+
+
+
+def test_game_state_rejects_stopped_travel_after_route_completion():
+    stopped_after_arrival = NpcTravelRecord(
+        travel_id="travel-stopped-after-arrival",
+        npc_id="npc-a",
+        route_id="route-ab",
+        started_at_shijin=0,
+        elapsed_shijin=2,
+        current_location_id="place-b",
+        distance_traveled_li=Decimal("100"),
+        status="중단",
+    )
+    with pytest.raises(ValidationError, match="stopped after route completion"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A", location="place-b")],
+            travel_routes=[route_record()],
+            npc_travels=[stopped_after_arrival],
+            world_tick_shijin=2,
+        )
