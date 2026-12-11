@@ -104,7 +104,6 @@ def test_private_leak_is_visible_only_to_the_sender_and_named_recipient():
     "overrides,match",
     [
         ({"sender_id": "npc-b"}, "already know"),
-        ({"recipient_id": "player"}, "same location"),
         ({"mode": "유출"}, "reserved for private"),
         ({"current_shijin": 1}, "current world clock"),
     ],
@@ -121,3 +120,9 @@ def test_information_transmission_rejects_missing_summary_and_duplicate_ids():
     updated = transmit(state)
     with pytest.raises(ValueError, match="ID already exists"):
         transmit(updated, transmission_id="transmission-1", event_id="event-second")
+
+
+def test_direct_information_transmission_requires_shared_location():
+    state = information_state(recipient_location="far-away")
+    with pytest.raises(ValueError, match="same location"):
+        transmit(state)
