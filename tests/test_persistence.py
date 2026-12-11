@@ -1,6 +1,8 @@
+from decimal import Decimal
+
 import pytest
 
-from app.domain.models import GameState, SaveRecord
+from app.domain.models import GameState, ItemRecord, SaveRecord
 from app.services.persistence import SQLiteSaveStore
 
 
@@ -95,3 +97,23 @@ def test_sqlite_save_store_rejects_parent_reference_from_another_account(tmp_pat
             save_record("account-b-child", parent="account-a-base"),
         )
     assert store.list_saves("account-b") == []
+
+
+
+def test_sqlite_save_store_preserves_decimal_item_weight(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "saves.sqlite3")
+    record = save_record("save-decimal-weight")
+    item = ItemRecord(
+        item_id="item-decimal",
+        category="잡화",
+        name="정밀 무게 물품",
+        quantity=1,
+        weight=Decimal("1.25"),
+    )
+    state = record.state.model_copy(update={"items": [item]})
+    record = record.model_copy(update={"state": state})
+    store.save("account-a", record)
+
+    loaded = store.load("account-a", "save-decimal-weight")
+    assert isinstance(loaded.state.items[0].weight, Decimal)
+    assert loaded.state.items[0].weight == Decimal("1.25")
