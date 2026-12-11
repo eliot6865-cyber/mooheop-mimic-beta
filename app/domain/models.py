@@ -59,6 +59,8 @@ class ItemRecord(CanonicalModel):
     def validate_weight(cls, value):
         if isinstance(value, bool):
             raise ValueError("weight cannot be boolean")
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("weight cannot be blank")
         if isinstance(value, (int, float, Decimal, str)):
             try:
                 numeric_weight = Decimal(str(value))
