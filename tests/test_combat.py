@@ -15,7 +15,6 @@ from app.rules.combat import (
     resolve_damage_after_defense,
     spend_action_points,
     validate_technique_ap_cost,
-    weapon_affinity_numeric_modifier,
 )
 
 
