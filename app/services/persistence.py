@@ -19,6 +19,8 @@ class SQLiteSaveStore:
         self.database_path = str(database_path)
         if not self.database_path.strip():
             raise ValueError("database_path must not be empty")
+        if self.database_path == ":memory:":
+            raise ValueError("database_path must be a persistent file; :memory: is not supported")
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
