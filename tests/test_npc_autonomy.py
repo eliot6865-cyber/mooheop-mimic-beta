@@ -901,3 +901,66 @@ def test_historical_arrived_travel_does_not_rewind_npc_location():
     assert updated.npcs[0].location == "place-c"
     assert updated.npc_travels[0].current_location_id == "place-b"
     assert updated.world_tick_shijin == 3
+
+
+
+@pytest.mark.parametrize("discovered_at", [1, 5])
+def test_game_state_rejects_opportunity_discovery_outside_availability_window(discovered_at):
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-window",
+        location_id="place-a",
+        available_from_shijin=2,
+        expires_at_shijin=5,
+        precondition_key="open",
+        discoveries=[
+            OpportunityDiscoveryRecord(
+                discovery_id="discovery-window",
+                character_id="npc-a",
+                discovered_at_shijin=discovered_at,
+                event_id="event-window",
+                source="현장",
+            )
+        ],
+    )
+    with pytest.raises(ValidationError, match="before availability|after expiry"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+            events=[EventRecord(event_id="event-window", occurred_at="시각", event_type="발견")],
+            opportunities=[opportunity],
+            world_tick_shijin=5,
+        )
+
+
+def test_game_state_rejects_opportunity_acquisition_at_or_after_expiry():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-expired",
+        location_id="place-a",
+        available_from_shijin=1,
+        expires_at_shijin=5,
+        precondition_key="open",
+        discoveries=[
+            OpportunityDiscoveryRecord(
+                discovery_id="discovery-before-expiry",
+                character_id="npc-a",
+                discovered_at_shijin=2,
+                event_id="event-discovery-before-expiry",
+                source="현장",
+            )
+        ],
+        acquisition=OpportunityAcquisitionRecord(
+            acquisition_id="acquisition-after-expiry",
+            character_id="npc-a",
+            acquired_at_shijin=5,
+            event_id="event-acquisition-after-expiry",
+        ),
+    )
+    with pytest.raises(ValidationError, match="acquisition after expiry"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+            events=[
+                EventRecord(event_id="event-discovery-before-expiry", occurred_at="시각", event_type="발견"),
+                EventRecord(event_id="event-acquisition-after-expiry", occurred_at="시각", event_type="획득"),
+            ],
+            opportunities=[opportunity],
+            world_tick_shijin=5,
+        )
