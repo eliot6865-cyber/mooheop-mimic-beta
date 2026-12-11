@@ -386,6 +386,14 @@ class GameState(CanonicalModel):
             if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
 
+        for item in self.items:
+            if item.acquisition_event_id is not None and item.acquisition_event_id not in event_ids_set:
+                raise ValueError(f"item {item.item_id} references an unknown acquisition event")
+
+        for relationship in self.relationships:
+            if relationship.cause_event_id is not None and relationship.cause_event_id not in event_ids_set:
+                raise ValueError("relationship references an unknown cause event")
+
         for info in self.information:
             if len(info.known_by) != len(set(info.known_by)):
                 raise ValueError(f"information {info.information_id} has duplicate knowers")
