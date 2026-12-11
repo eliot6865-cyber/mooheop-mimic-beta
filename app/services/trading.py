@@ -168,6 +168,11 @@ def create_trade_offer(
         raise ValueError("both buyer and seller must explicitly agree to the trade")
     if any(offer.offer_id == offer_id for offer in state.trade_offers):
         raise ValueError("trade offer ID already exists")
+    if currency_transaction_id in {tx.transaction_id for tx in state.currency_transactions}:
+        raise ValueError("trade offer currency transaction ID is already in use")
+    reserved_events = {event.event_id for event in state.events}
+    if currency_event_id in reserved_events or item_event_id in reserved_events:
+        raise ValueError("trade offer settlement event ID is already in use")
     characters = ([state.player] if state.player is not None else []) + state.npcs
     by_id = {character.character_id: character for character in characters}
     buyer, seller = by_id.get(buyer_id), by_id.get(seller_id)

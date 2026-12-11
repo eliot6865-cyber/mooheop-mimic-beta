@@ -193,3 +193,16 @@ def test_npc_trade_schedule_waits_when_buyer_cannot_pay():
     assert updated.npc_schedules[0].status == "pending"
     assert updated.player.currency_wen == 1
     assert updated.trades == []
+
+
+def test_trade_offer_rejects_reserved_settlement_ids_that_are_already_in_use():
+    state = trade_state()
+    with pytest.raises(ValueError, match="settlement event ID is already in use"):
+        from app.services.trading import create_trade_offer
+        create_trade_offer(
+            state, offer_id="trade-reserved", buyer_id="buyer", seller_id="seller",
+            item_id="item-trade", amount_wen=100, location_id="market",
+            buyer_agreed=True, seller_agreed=True, offer_event_id="event-new",
+            currency_transaction_id="tx-new", currency_event_id="event-acquire",
+            item_event_id="event-item-new", occurred_at="시각", current_shijin=2,
+        )
