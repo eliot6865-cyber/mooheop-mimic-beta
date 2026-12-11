@@ -36,6 +36,10 @@ def test_exclusive_quest_reserves_first_acceptor_then_reopens_by_grade():
         accept_quest(
             state, quest_id="quest-1", character_id="npc-b", current_shijin=1
         )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "world_tick_shijin": 2,
+    })
     joined = accept_quest(
         state, quest_id="quest-1", character_id="npc-b", current_shijin=2
     )
@@ -135,3 +139,16 @@ def test_contribution_rejects_unknown_category_and_invalid_score():
             state, quest_id="quest-1", character_id="npc-a",
             category="combat.damage", rating=101,
         )
+
+
+
+def test_completed_reservation_owner_releases_reservation_cleanly():
+    state = accept_quest(
+        quest_state(), quest_id="quest-1", character_id="npc-a", current_shijin=0
+    )
+    state = update_quest_participation(
+        state, quest_id="quest-1", character_id="npc-a",
+        status="완료", current_shijin=0,
+    )
+    assert state.quests[0].reserved_by is None
+    assert state.quest_participations[0].status == "완료"
