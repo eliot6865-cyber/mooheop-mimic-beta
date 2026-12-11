@@ -1538,7 +1538,7 @@ def test_npc_scheduled_opportunity_acquisition_grants_reward_item():
     opportunity = OpportunityRecord(
         opportunity_id="opportunity-scheduled-reward",
         location_id="place-a",
-        available_from_shijin=1,
+        available_from_shijin=0,
         precondition_key="opportunity_open",
         discoveries=[
             OpportunityDiscoveryRecord(
