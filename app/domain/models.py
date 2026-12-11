@@ -372,7 +372,7 @@ class GameState(CanonicalModel):
                 if info.visibility != "공개" or message.sender_id not in info.known_by:
                     raise ValueError(f"message {message.message_id} attempts to transfer private or unknown information")
             if message.delivered_at_shijin is not None:
-                if not message.sent or message.delivered_at_shijin != message.arrival_at_shijin:
+                if not message.sent or message.delivered_at_shijin < message.arrival_at_shijin:
                     raise ValueError(f"message {message.message_id} delivery timestamp/status is inconsistent")
 
         for schedule in self.npc_schedules:
