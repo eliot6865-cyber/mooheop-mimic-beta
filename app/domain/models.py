@@ -7,7 +7,7 @@ Unknown canonical payload shapes remain opaque until separately specified.
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class CanonicalModel(BaseModel):
