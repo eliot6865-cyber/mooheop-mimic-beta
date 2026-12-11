@@ -36,6 +36,7 @@
 
 - 동일 GameState 안에서 character_id, item_id, event_id, quest_id 중복을 거부한다.
 - 플레이어와 NPC 사이의 character_id 중복도 거부한다.
+- 관계 기록의 subject_id와 target_id는 현재 GameState에 등록된 플레이어 또는 NPC를 참조해야 한다.
 - 물품 owner_id와 holder_id는 독립 필드로 유지한다.
 - 호감도는 원본에 명시된 -100~100 범위만 검증한다. 다른 관계 축의 범위는 임의로 정하지 않는다.
 - 모델은 원본에 없는 임의 필드를 허용하지 않는다.
