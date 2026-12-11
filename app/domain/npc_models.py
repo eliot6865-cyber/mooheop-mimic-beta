@@ -94,6 +94,41 @@ class NpcTravelRecord(NpcModel):
         return value
 
 
+class NpcGoalRecord(NpcModel):
+    """A scored, event-sourced NPC objective that can create one scheduled action."""
+
+    goal_id: str = Field(min_length=1)
+    npc_id: str = Field(min_length=1)
+    goal_type: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    priority: StrictInt = Field(ge=1, le=100)
+    urgency: StrictInt = Field(ge=0, le=100)
+    created_at_shijin: StrictInt = Field(ge=0)
+    due_at_shijin: StrictInt | None = Field(default=None, ge=0)
+    deadline_shijin: StrictInt | None = Field(default=None, ge=0)
+    action_type: Literal["travel", "discover", "acquire", "accept_quest", "trade", "send_message"]
+    target_id: str = Field(min_length=1)
+    precondition_key: str = Field(min_length=1)
+    source_event_id: str = Field(min_length=1)
+    status: Literal["활성", "계획됨", "완료"] = "활성"
+    schedule_id: str | None = Field(default=None, min_length=1)
+    completed_at_shijin: StrictInt | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_goal_state(self) -> "NpcGoalRecord":
+        if self.due_at_shijin is not None and self.due_at_shijin < self.created_at_shijin:
+            raise ValueError("NPC goal due time cannot precede its creation")
+        if self.deadline_shijin is not None and self.deadline_shijin < self.created_at_shijin:
+            raise ValueError("NPC goal deadline cannot precede its creation")
+        if self.status == "활성" and (self.schedule_id is not None or self.completed_at_shijin is not None):
+            raise ValueError("active NPC goal cannot already have a schedule or completion time")
+        if self.status == "계획됨" and (self.schedule_id is None or self.completed_at_shijin is not None):
+            raise ValueError("planned NPC goal requires a schedule and no completion time")
+        if self.status == "완료" and (self.schedule_id is None or self.completed_at_shijin is None):
+            raise ValueError("completed NPC goal requires a schedule and completion time")
+        return self
+
+
 class NpcScheduleRecord(NpcModel):
     """A one-shot scheduled NPC action; recurring instances get distinct IDs."""
 
@@ -106,6 +141,7 @@ class NpcScheduleRecord(NpcModel):
     execution_id: str = Field(min_length=1)
     event_id: str = Field(min_length=1)
     result_id: str | None = Field(default=None, min_length=1)
+    goal_id: str | None = Field(default=None, min_length=1)
     status: Literal["pending", "executed", "cancelled"] = "pending"
 
 

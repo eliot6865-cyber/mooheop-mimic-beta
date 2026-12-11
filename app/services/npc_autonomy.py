@@ -19,6 +19,7 @@ from app.domain.npc_models import (
     calculate_travel_progress,
     NpcScheduleRecord,
     ScheduleExecutionRecord,
+    NpcGoalRecord,
 )
 
 
@@ -144,6 +145,114 @@ def _schedule_precondition_is_met(
 
 
 
+
+def create_npc_goal(
+    state: GameState,
+    *,
+    goal_id: str,
+    npc_id: str,
+    goal_type: str,
+    description: str,
+    priority: int,
+    urgency: int,
+    action_type: str,
+    target_id: str,
+    precondition_key: str,
+    source_event_id: str,
+    current_shijin: int,
+    due_at_shijin: int | None = None,
+    deadline_shijin: int | None = None,
+) -> GameState:
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("NPC goal creation must use the current world tick")
+    if not any(npc.character_id == npc_id for npc in state.npcs):
+        raise ValueError("NPC goal must belong to a known NPC")
+    if not _event_exists(state, source_event_id):
+        raise ValueError("NPC goal requires an existing source event")
+    if any(goal.goal_id == goal_id for goal in state.npc_goals):
+        raise ValueError("NPC goal ID already exists")
+    goal = NpcGoalRecord(
+        goal_id=goal_id,
+        npc_id=npc_id,
+        goal_type=goal_type,
+        description=description,
+        priority=priority,
+        urgency=urgency,
+        created_at_shijin=current_shijin,
+        due_at_shijin=due_at_shijin,
+        deadline_shijin=deadline_shijin,
+        action_type=action_type,
+        target_id=target_id,
+        precondition_key=precondition_key,
+        source_event_id=source_event_id,
+        status="활성",
+    )
+    return _replace_state(state, npc_goals=[*state.npc_goals, goal])
+
+
+def _npc_goal_score(goal: NpcGoalRecord, current_shijin: int) -> int:
+    deadline_pressure = 0
+    if goal.deadline_shijin is not None:
+        remaining = goal.deadline_shijin - current_shijin
+        if remaining <= 0:
+            deadline_pressure = 40
+        elif remaining <= 6:
+            deadline_pressure = 30
+        elif remaining <= 12:
+            deadline_pressure = 15
+    return goal.priority * 2 + goal.urgency + deadline_pressure
+
+
+def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameState:
+    """Plan the highest-scoring active goal for each NPC without replacing pending actions."""
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("NPC goal planning must use the current world tick")
+    schedules = list(state.npc_schedules)
+    goals = list(state.npc_goals)
+    for npc in sorted(state.npcs, key=lambda item: item.character_id):
+        if any(schedule.npc_id == npc.character_id and schedule.status == "pending" for schedule in schedules):
+            continue
+        candidates = [goal for goal in goals if goal.npc_id == npc.character_id and goal.status == "활성"]
+        if not candidates:
+            continue
+        candidates.sort(
+            key=lambda goal: (
+                -_npc_goal_score(goal, current_shijin),
+                goal.deadline_shijin if goal.deadline_shijin is not None else 10**18,
+                goal.created_at_shijin,
+                goal.goal_id,
+            )
+        )
+        goal = candidates[0]
+        revision = 1 + sum(1 for schedule in schedules if schedule.goal_id == goal.goal_id)
+        schedule_id = f"npc-goal-schedule:{goal.goal_id}:{revision}"
+        execution_id = f"npc-goal-execution:{goal.goal_id}:{revision}"
+        event_id = f"npc-goal-event:{goal.goal_id}:{revision}"
+        result_id = None
+        if goal.action_type in ("travel", "discover", "acquire"):
+            result_id = f"npc-goal-result:{goal.goal_id}:{revision}"
+        schedule = NpcScheduleRecord(
+            schedule_id=schedule_id,
+            npc_id=goal.npc_id,
+            due_at_shijin=max(current_shijin, goal.due_at_shijin or current_shijin),
+            action_type=goal.action_type,
+            target_id=goal.target_id,
+            precondition_key=goal.precondition_key,
+            execution_id=execution_id,
+            event_id=event_id,
+            result_id=result_id,
+            goal_id=goal.goal_id,
+            status="pending",
+        )
+        schedules.append(schedule)
+        goals = [
+            goal.model_copy(update={"status": "계획됨", "schedule_id": schedule_id})
+            if item.goal_id == goal.goal_id else item
+            for item in goals
+        ]
+    return _replace_state(state, npc_schedules=schedules, npc_goals=goals)
+
+
 def start_npc_travel(
     state: GameState,
     *,
@@ -245,11 +354,27 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
             updated_npcs[index] = updated_npcs[index].model_copy(
                 update={"location": updated.current_location_id}
             )
+    new_tick = state.world_tick_shijin + elapsed_shijin_delta
+    arrived_ids = {travel.travel_id for travel in updated_travels if travel.status == "도착"}
+    updated_goals = []
+    schedule_by_id = {schedule.schedule_id: schedule for schedule in state.npc_schedules}
+    for goal in state.npc_goals:
+        schedule = schedule_by_id.get(goal.schedule_id) if goal.schedule_id else None
+        if goal.status == "계획됨" and schedule is not None and schedule.action_type == "travel" and schedule.result_id in arrived_ids:
+            route = routes[schedule.target_id]
+            completion_tick = next(
+                travel.started_at_shijin + route.total_travel_time_shijin
+                for travel in updated_travels if travel.travel_id == schedule.result_id
+            )
+            updated_goals.append(goal.model_copy(update={"status": "완료", "completed_at_shijin": completion_tick}))
+        else:
+            updated_goals.append(goal)
     return _replace_state(
         state,
         npc_travels=updated_travels,
         npcs=updated_npcs,
-        world_tick_shijin=state.world_tick_shijin + elapsed_shijin_delta,
+        npc_goals=updated_goals,
+        world_tick_shijin=new_tick,
     )
 
 
@@ -846,6 +971,11 @@ def execute_npc_schedule(
         npc_messages=updated_messages,
         npc_schedules=updated_schedules,
         schedule_executions=[*updated_state.schedule_executions, execution],
+        npc_goals=[
+            goal.model_copy(update={"status": "완료", "completed_at_shijin": current_shijin})
+            if schedule.goal_id == goal.goal_id and schedule.action_type != "travel" else goal
+            for goal in updated_state.npc_goals
+        ],
         events=[*updated_state.events, *new_events],
     )
 
@@ -913,6 +1043,7 @@ def advance_world_time(
             raise ValueError(f"calendar timestamp is required for scheduled actions at shijin tick {tick}")
         if not isinstance(timestamp, str):
             timestamp = ""
+        updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         updated = run_due_npc_schedules(
             updated,
             current_shijin=tick,

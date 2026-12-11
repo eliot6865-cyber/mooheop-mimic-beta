@@ -14,6 +14,7 @@ from app.domain.life_models import FamilyRecord
 from app.domain.npc_models import (
     InformationRecord,
     NpcMessageRecord,
+    NpcGoalRecord,
     NpcScheduleRecord,
     NpcTravelRecord,
     OpportunityRecord,
@@ -547,6 +548,7 @@ class GameState(CanonicalModel):
     travel_routes: list[TravelRouteRecord] = Field(default_factory=list)
     npc_travels: list[NpcTravelRecord] = Field(default_factory=list)
     npc_schedules: list[NpcScheduleRecord] = Field(default_factory=list)
+    npc_goals: list[NpcGoalRecord] = Field(default_factory=list)
     schedule_executions: list[ScheduleExecutionRecord] = Field(default_factory=list)
     information: list[InformationRecord] = Field(default_factory=list)
     npc_messages: list[NpcMessageRecord] = Field(default_factory=list)
@@ -593,6 +595,7 @@ class GameState(CanonicalModel):
         route_ids = [route.route_id for route in self.travel_routes]
         travel_ids = [travel.travel_id for travel in self.npc_travels]
         schedule_ids = [schedule.schedule_id for schedule in self.npc_schedules]
+        npc_goal_ids = [goal.goal_id for goal in self.npc_goals]
         schedule_event_ids = [schedule.event_id for schedule in self.npc_schedules]
         scheduled_execution_ids = [schedule.execution_id for schedule in self.npc_schedules]
         scheduled_travel_result_ids = [
@@ -650,6 +653,7 @@ class GameState(CanonicalModel):
             ("route_id", route_ids),
             ("travel_id", travel_ids),
             ("schedule_id", schedule_ids),
+            ("npc_goal_id", npc_goal_ids),
             ("scheduled_event_id", schedule_event_ids),
             ("scheduled_execution_id", scheduled_execution_ids),
             ("scheduled_travel_result_id", scheduled_travel_result_ids),
@@ -671,6 +675,14 @@ class GameState(CanonicalModel):
         travel_id_set = set(travel_ids)
         discovery_id_set = set(discovery_ids)
         acquisition_id_set = set(acquisition_ids)
+        npc_goals_by_id = {goal.goal_id: goal for goal in self.npc_goals}
+        npc_schedules_by_id = {schedule.schedule_id: schedule for schedule in self.npc_schedules}
+        npc_travels_by_id = {travel.travel_id: travel for travel in self.npc_travels}
+        for schedule in self.npc_schedules:
+            if schedule.goal_id is not None:
+                goal = npc_goals_by_id.get(schedule.goal_id)
+                if goal is None or goal.schedule_id != schedule.schedule_id:
+                    raise ValueError(f"NPC schedule {schedule.schedule_id} has an invalid goal reference")
         for schedule in self.npc_schedules:
             if schedule.status != "executed":
                 if schedule.schedule_id in executed_schedule_id_set:
@@ -729,6 +741,35 @@ class GameState(CanonicalModel):
         }
         npc_ids = {npc.character_id for npc in self.npcs}
         event_ids_set = set(event_ids)
+        for goal in self.npc_goals:
+            if goal.npc_id not in npc_ids:
+                raise ValueError(f"NPC goal {goal.goal_id} references an unknown NPC")
+            if goal.source_event_id not in event_ids_set:
+                raise ValueError(f"NPC goal {goal.goal_id} references an unknown source event")
+            if goal.created_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"NPC goal {goal.goal_id} is ahead of the world clock")
+            if goal.completed_at_shijin is not None and goal.completed_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"NPC goal {goal.goal_id} completion is ahead of the world clock")
+            if goal.status == "활성":
+                if goal.schedule_id is not None:
+                    raise ValueError(f"active NPC goal {goal.goal_id} cannot have a schedule")
+            else:
+                schedule = npc_schedules_by_id.get(goal.schedule_id)
+                if schedule is None or schedule.goal_id != goal.goal_id:
+                    raise ValueError(f"NPC goal {goal.goal_id} references an unknown schedule")
+                if goal.status == "계획됨":
+                    if schedule.status == "cancelled":
+                        raise ValueError(f"planned NPC goal {goal.goal_id} cannot reference a cancelled schedule")
+                    if schedule.status == "executed" and schedule.action_type != "travel":
+                        raise ValueError(f"completed immediate NPC goal {goal.goal_id} must be marked complete")
+                else:
+                    if schedule.status != "executed":
+                        raise ValueError(f"completed NPC goal {goal.goal_id} requires an executed schedule")
+                    if schedule.action_type == "travel":
+                        travel = npc_travels_by_id.get(schedule.result_id)
+                        if travel is None or travel.status != "도착":
+                            raise ValueError(f"travel goal {goal.goal_id} cannot complete before arrival")
+
         for claim in self.quest_reward_claims:
             if claim.quest_id not in quests_by_id:
                 raise ValueError("quest reward claim references an unknown quest")

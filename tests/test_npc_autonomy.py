@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.domain.models import CharacterRecord, EventRecord, GameState, QuestRecord, RewardDefinitionRecord
 from app.domain.npc_models import (
     InformationRecord,
+    NpcGoalRecord,
     OpportunityAcquisitionRecord,
     OpportunityDiscoveryRecord,
     NpcMessageRecord,
@@ -1574,3 +1575,105 @@ def test_npc_scheduled_opportunity_acquisition_grants_reward_item():
     assert updated.items[0].name == "청령단"
     assert updated.items[0].owner_id == "npc-a"
     assert updated.npc_schedules[0].status == "executed"
+
+
+def test_npc_goal_planner_selects_highest_weighted_priority_deterministically():
+    state = npc_state()
+    goals = [
+        NpcGoalRecord(
+            goal_id="goal-low",
+            npc_id="npc-a",
+            goal_type="기연 조사",
+            description="낮은 우선순위",
+            priority=50,
+            urgency=20,
+            created_at_shijin=0,
+            action_type="discover",
+            target_id="opportunity-low",
+            precondition_key="opportunity_open",
+            source_event_id="source-event",
+        ),
+        NpcGoalRecord(
+            goal_id="goal-high",
+            npc_id="npc-a",
+            goal_type="퀘스트 수락",
+            description="높은 우선순위",
+            priority=80,
+            urgency=50,
+            deadline_shijin=6,
+            created_at_shijin=0,
+            action_type="accept_quest",
+            target_id="quest-high",
+            precondition_key="quest_open",
+            source_event_id="source-event",
+        ),
+    ]
+    state = GameState.model_validate({**state.model_dump(), "npc_goals": [g.model_dump() for g in goals]})
+    planned = plan_npc_goal_schedules(state, current_shijin=0)
+    assert len(planned.npc_schedules) == 1
+    assert planned.npc_schedules[0].target_id == "quest-high"
+    selected = next(goal for goal in planned.npc_goals if goal.goal_id == "goal-high")
+    assert selected.status == "계획됨"
+    assert selected.schedule_id == planned.npc_schedules[0].schedule_id
+    assert next(goal for goal in planned.npc_goals if goal.goal_id == "goal-low").status == "활성"
+
+
+def test_world_clock_plans_and_executes_npc_goal_from_existing_world_event():
+    opportunity = OpportunityRecord(
+        opportunity_id="goal-opportunity",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    goal = NpcGoalRecord(
+        goal_id="goal-discover",
+        npc_id="npc-a",
+        goal_type="기연 발견",
+        description="현장 기연을 조사한다",
+        priority=80,
+        urgency=40,
+        created_at_shijin=0,
+        action_type="discover",
+        target_id="goal-opportunity",
+        precondition_key="opportunity_open",
+        source_event_id="source-event",
+    )
+    state = npc_state(opportunity=opportunity)
+    state = GameState.model_validate({**state.model_dump(), "npc_goals": [goal.model_dump()]})
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.opportunities[0].discoveries[0].character_id == "npc-a"
+    assert updated.npc_schedules[0].status == "executed"
+    assert updated.npc_goals[0].status == "완료"
+    assert updated.npc_goals[0].completed_at_shijin == 1
+
+
+def test_npc_goal_waits_when_its_scheduled_precondition_is_not_met():
+    opportunity = OpportunityRecord(
+        opportunity_id="goal-opportunity-blocked",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    goal = NpcGoalRecord(
+        goal_id="goal-blocked",
+        npc_id="npc-a",
+        goal_type="기연 획득",
+        description="기연을 획득한다",
+        priority=90,
+        urgency=50,
+        created_at_shijin=0,
+        action_type="acquire",
+        target_id="goal-opportunity-blocked",
+        precondition_key="opportunity_open",
+        source_event_id="source-event",
+    )
+    state = npc_state(opportunity=opportunity)
+    state = GameState.model_validate({**state.model_dump(), "npc_goals": [goal.model_dump()]})
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.npc_schedules[0].status == "pending"
+    assert updated.npc_goals[0].status == "계획됨"
+    assert updated.opportunities[0].acquisition is None
