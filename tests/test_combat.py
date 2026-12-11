@@ -20,6 +20,7 @@ from app.rules.combat import (
     validate_technique_ap_cost,
     resolve_attack_with_evasion,
     apply_passive_defense_upkeep,
+    resolve_status_recovery_attempt,
 )
 
 
@@ -375,3 +376,47 @@ def test_special_counter_requires_one_ap_to_remain_after_spending():
             counter_mp_cost=3,
             counter_chain_depth=0,
         )
+
+
+
+def test_status_recovery_attempt_spends_one_ap_and_resets_on_success():
+    result = resolve_status_recovery_attempt(
+        current_ap=2,
+        failed_attempts=0,
+        d100_roll=30,
+    )
+    assert result.succeeded is True
+    assert result.success_chance_percent == 30
+    assert result.remaining_ap == 1
+    assert result.failed_attempts == 0
+
+
+def test_status_recovery_failure_spends_only_ap_and_increases_next_chance():
+    result = resolve_status_recovery_attempt(
+        current_ap=2,
+        failed_attempts=0,
+        d100_roll=31,
+    )
+    assert result.succeeded is False
+    assert result.success_chance_percent == 30
+    assert result.remaining_ap == 1
+    assert result.failed_attempts == 1
+    next_result = resolve_status_recovery_attempt(
+        current_ap=2,
+        failed_attempts=result.failed_attempts,
+        d100_roll=40,
+    )
+    assert next_result.succeeded is True
+    assert next_result.success_chance_percent == 40
+    assert next_result.failed_attempts == 0
+
+
+def test_status_recovery_caps_success_chance_at_eighty_percent():
+    result = resolve_status_recovery_attempt(
+        current_ap=1,
+        failed_attempts=99,
+        d100_roll=80,
+    )
+    assert result.success_chance_percent == 80
+    assert result.succeeded is True
+    assert result.remaining_ap == 0
