@@ -164,3 +164,16 @@ def test_decimal_combat_helpers_reject_boolean_and_non_finite_values(bad_value):
         calculate_final_damage_after_defense(100, 100, bad_value)
     with pytest.raises(ValueError):
         calculate_mp_discount_percent(1, False, [bad_value])
+
+
+
+@pytest.mark.parametrize("threshold", [True, False])
+def test_hit_threshold_rejects_boolean_values(threshold):
+    with pytest.raises(ValueError, match="hit threshold"):
+        is_hit(roll=50, threshold=threshold)
+
+
+@pytest.mark.parametrize("threshold", [True, False])
+def test_evasion_threshold_rejects_boolean_values(threshold):
+    with pytest.raises(ValueError, match="evasion threshold"):
+        is_evasion_success(roll=50, threshold=threshold)
