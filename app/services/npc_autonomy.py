@@ -354,7 +354,7 @@ def execute_npc_schedule(
     occurred_at: str,
     world_preconditions: dict[str, bool],
 ) -> GameState:
-    """Execute one due schedule only when its explicit world precondition is true.
+    """Execute one due schedule as a single validated state transition.
 
     Ineligible actions remain pending. No action cost or execution record is
     written for a deferred schedule. Trade dispatch is connected separately.
@@ -371,7 +371,10 @@ def execute_npc_schedule(
     if npc is None:
         raise ValueError("scheduled NPC does not exist")
 
-    next_state = state
+    updated_travels = list(state.npc_travels)
+    updated_opportunities = list(state.opportunities)
+    updated_messages = list(state.npc_messages)
+    new_events = []
     result_text = ""
 
     if schedule.action_type == "travel":
@@ -382,14 +385,30 @@ def execute_npc_schedule(
             return state
         if any(item.npc_id == npc.character_id and item.status == "이동중" for item in state.npc_travels):
             return state
-        next_state = start_npc_travel(
-            state,
-            npc_id=schedule.npc_id,
-            route_id=schedule.target_id,
-            travel_id=schedule.result_id,
-            event_id=schedule.event_id,
-            occurred_at=occurred_at,
-            started_at_shijin=current_shijin,
+        if schedule.result_id is None:
+            raise ValueError("travel schedule requires a travel ID")
+        updated_travels.append(
+            NpcTravelRecord(
+                travel_id=schedule.result_id,
+                npc_id=schedule.npc_id,
+                route_id=schedule.target_id,
+                started_at_shijin=current_shijin,
+                elapsed_shijin=0,
+                current_location_id=route.origin_location_id,
+                distance_traveled_li=Decimal("0"),
+                status="이동중",
+            )
+        )
+        new_events.append(
+            EventRecord(
+                event_id=schedule.event_id,
+                occurred_at=occurred_at,
+                location=route.origin_location_id,
+                cause="NPC 자율 이동 시작",
+                related_entities=[schedule.npc_id, route.route_id],
+                event_type="NPC 이동 시작",
+                result="이동중",
+            )
         )
         result_text = "이동 시작"
 
@@ -415,17 +434,31 @@ def execute_npc_schedule(
             return state
         if world_preconditions.get(opportunity.precondition_key) is not True:
             return state
-        next_state = record_opportunity_discovery(
-            state,
-            opportunity_id=schedule.target_id,
-            character_id=schedule.npc_id,
-            location_id=opportunity.location_id,
-            current_shijin=current_shijin,
-            preconditions=world_preconditions,
+        if schedule.result_id is None:
+            raise ValueError("discovery schedule requires a discovery ID")
+        discovery = OpportunityDiscoveryRecord(
             discovery_id=schedule.result_id,
+            character_id=npc.character_id,
+            discovered_at_shijin=current_shijin,
             event_id=schedule.event_id,
-            occurred_at=occurred_at,
             source="현장",
+        )
+        updated_opportunities = [
+            OpportunityRecord(
+                **{**item.model_dump(), "discoveries": [*item.discoveries, discovery]}
+            ) if item.opportunity_id == opportunity.opportunity_id else item
+            for item in state.opportunities
+        ]
+        new_events.append(
+            EventRecord(
+                event_id=schedule.event_id,
+                occurred_at=occurred_at,
+                location=opportunity.location_id,
+                cause="기연 탐색",
+                related_entities=[npc.character_id, opportunity.opportunity_id],
+                event_type="기연 발견",
+                result="발견",
+            )
         )
         result_text = "기연 발견"
 
@@ -459,16 +492,30 @@ def execute_npc_schedule(
         )
         if not knows_opportunity:
             return state
-        next_state = record_opportunity_acquisition(
-            state,
-            opportunity_id=schedule.target_id,
-            character_id=schedule.npc_id,
-            location_id=opportunity.location_id,
-            current_shijin=current_shijin,
-            preconditions=world_preconditions,
+        if schedule.result_id is None:
+            raise ValueError("acquisition schedule requires an acquisition ID")
+        acquisition = OpportunityAcquisitionRecord(
             acquisition_id=schedule.result_id,
+            character_id=npc.character_id,
+            acquired_at_shijin=current_shijin,
             event_id=schedule.event_id,
-            occurred_at=occurred_at,
+        )
+        updated_opportunities = [
+            OpportunityRecord(
+                **{**item.model_dump(), "acquisition": acquisition}
+            ) if item.opportunity_id == opportunity.opportunity_id else item
+            for item in state.opportunities
+        ]
+        new_events.append(
+            EventRecord(
+                event_id=schedule.event_id,
+                occurred_at=occurred_at,
+                location=opportunity.location_id,
+                cause="기연 획득",
+                related_entities=[npc.character_id, opportunity.opportunity_id],
+                event_type="기연 획득",
+                result="획득",
+            )
         )
         result_text = "기연 획득"
 
@@ -483,26 +530,21 @@ def execute_npc_schedule(
             raise ValueError("scheduled message sender/time mismatch")
         if message.sent:
             return state
-        updated_message = NpcMessageRecord(
-            **{**message.model_dump(), "sent": True}
-        )
         updated_messages = [
-            updated_message if item.message_id == message.message_id else item
+            NpcMessageRecord(**{**item.model_dump(), "sent": True})
+            if item.message_id == message.message_id else item
             for item in state.npc_messages
         ]
-        event = EventRecord(
-            event_id=schedule.event_id,
-            occurred_at=occurred_at,
-            location=_location_id(npc.location),
-            cause="NPC 서신 발송",
-            related_entities=[npc.character_id, message.recipient_id, message.message_id],
-            event_type="서신 발송",
-            result="전달 대기",
-        )
-        next_state = _replace_state(
-            state,
-            npc_messages=updated_messages,
-            events=[*state.events, event],
+        new_events.append(
+            EventRecord(
+                event_id=schedule.event_id,
+                occurred_at=occurred_at,
+                location=_location_id(npc.location),
+                cause="NPC 서신 발송",
+                related_entities=[npc.character_id, message.recipient_id, message.message_id],
+                event_type="서신 발송",
+                result="전달 대기",
+            )
         )
         result_text = "서신 발송"
 
@@ -517,7 +559,7 @@ def execute_npc_schedule(
     )
     updated_schedules = [
         updated_schedule if item.schedule_id == schedule.schedule_id else item
-        for item in next_state.npc_schedules
+        for item in state.npc_schedules
     ]
     execution = ScheduleExecutionRecord(
         execution_id=schedule.execution_id,
@@ -528,9 +570,13 @@ def execute_npc_schedule(
         result=result_text,
     )
     return _replace_state(
-        next_state,
+        state,
+        npc_travels=updated_travels,
+        opportunities=updated_opportunities,
+        npc_messages=updated_messages,
         npc_schedules=updated_schedules,
-        schedule_executions=[*next_state.schedule_executions, execution],
+        schedule_executions=[*state.schedule_executions, execution],
+        events=[*state.events, *new_events],
     )
 
 
