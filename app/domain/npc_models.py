@@ -9,6 +9,14 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 
+
+
+def _validate_nonempty_id_list(value: list[str]) -> list[str]:
+    if any(not item.strip() for item in value):
+        raise ValueError("ID lists cannot contain blank values")
+    return value
+
+
 class NpcModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -97,7 +105,7 @@ class NpcScheduleRecord(NpcModel):
     precondition_key: str = Field(min_length=1)
     execution_id: str = Field(min_length=1)
     event_id: str = Field(min_length=1)
-    result_id: str | None = None
+    result_id: str | None = Field(default=None, min_length=1)
     status: Literal["pending", "executed", "cancelled"] = "pending"
 
 
@@ -119,6 +127,11 @@ class InformationRecord(NpcModel):
     summary: str = Field(min_length=1)
     known_by: list[str] = Field(default_factory=list)
 
+    @field_validator("known_by")
+    @classmethod
+    def validate_knower_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
+
 
 class NpcMessageRecord(NpcModel):
     """A physical message carrying references to information already known by its sender."""
@@ -134,6 +147,11 @@ class NpcMessageRecord(NpcModel):
     arrival_at_shijin: StrictInt = Field(ge=0)
     delivered_at_shijin: StrictInt | None = Field(default=None, ge=0)
     sent: StrictBool = False
+
+    @field_validator("information_ids")
+    @classmethod
+    def validate_information_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
 
 
 class OpportunityDiscoveryRecord(NpcModel):
@@ -160,6 +178,11 @@ class OpportunityRecord(NpcModel):
     discoveries: list[OpportunityDiscoveryRecord] = Field(default_factory=list)
     acquisition: OpportunityAcquisitionRecord | None = None
     reward_definition_ids: list[str] = Field(default_factory=list)
+
+    @field_validator("reward_definition_ids")
+    @classmethod
+    def validate_reward_definition_ids(cls, value: list[str]) -> list[str]:
+        return _validate_nonempty_id_list(value)
 
     @model_validator(mode="after")
     def validate_deadline(self) -> "OpportunityRecord":
