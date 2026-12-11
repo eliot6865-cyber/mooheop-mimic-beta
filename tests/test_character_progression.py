@@ -7,6 +7,7 @@ from app.services.character_progression import (
     apply_core_stat_xp,
     apply_permanent_max_hp_change,
     apply_hp_recovery,
+    apply_mp_recovery,
     apply_martial_art_mastery_xp,
 )
 
@@ -244,5 +245,64 @@ def test_hp_recovery_caps_at_maximum_and_rejects_unknown_current_hp():
         apply_hp_recovery(
             CharacterRecord(character_id="hp-unknown-recovery", name="미확정 HP"),
             max_hp=100,
+            activity="rest",
+        )
+
+
+
+def test_mp_recovery_applies_default_per_shijin_rates():
+    character = CharacterRecord(
+        character_id="mp-rest",
+        name="내공 회복",
+        mp=20,
+    )
+    rested = apply_mp_recovery(
+        character,
+        max_mp=100,
+        activity="rest",
+        duration_shijin=3,
+    )
+    meditated = apply_mp_recovery(
+        character,
+        max_mp=100,
+        activity="meditation",
+        duration_shijin=3,
+    )
+    assert rested.mp == 35
+    assert meditated.mp == 50
+    assert character.mp == 20
+
+
+def test_mp_recovery_has_no_combat_regeneration_and_caps_at_maximum():
+    character = CharacterRecord(
+        character_id="mp-cap",
+        name="내공 최대치",
+        mp=98,
+    )
+    assert apply_mp_recovery(
+        character,
+        max_mp=100,
+        activity="meditation",
+        duration_shijin=3,
+    ).mp == 100
+    assert apply_mp_recovery(
+        character,
+        max_mp=100,
+        activity="combat",
+        duration_shijin=3,
+    ).mp == 98
+
+
+def test_mp_recovery_rejects_unknown_or_over_maximum_current_mp():
+    with pytest.raises(ValueError, match="must be known"):
+        apply_mp_recovery(
+            CharacterRecord(character_id="mp-unknown", name="미확정 MP"),
+            max_mp=100,
+            activity="rest",
+        )
+    with pytest.raises(ValueError, match="cannot exceed maximum"):
+        apply_mp_recovery(
+            CharacterRecord(character_id="mp-invalid", name="잘못된 MP", mp=101),
+            max_mp=100,
             activity="rest",
         )
