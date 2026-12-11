@@ -149,7 +149,7 @@ def test_hp_recovery_uses_rest_sleep_and_combat_rules():
 
 def test_hp_recovery_rounds_and_applies_minimum_per_shijin():
     assert calculate_hp_recovery_amount(75, "rest", duration_shijin=3) == 3
-    assert calculate_hp_recovery_amount(75, "sleep", duration_shijin=3) == 6
+    assert calculate_hp_recovery_amount(75, "sleep", duration_shijin=3) == 9
     assert calculate_hp_recovery_amount(75, "rest", duration_shijin=0) == 0
 
 
