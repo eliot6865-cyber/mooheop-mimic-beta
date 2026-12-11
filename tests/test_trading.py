@@ -121,7 +121,7 @@ def test_trade_rejects_stale_clock_and_unknown_item_without_state_change():
 
 def test_npc_trade_schedule_settles_mutually_agreed_offer_atomically():
     from app.domain.models import NpcScheduleRecord
-    from app.services.npc_autonomy import advance_world_time_on_canonical_calendar
+    from app.services.world_clock import advance_world_time_on_canonical_calendar
     from app.services.trading import create_trade_offer
 
     state = trade_state()
