@@ -5,7 +5,7 @@
 | 영역 | 기준 문서 | 현재 상태 |
 |---|---|---|
 | 행동 처리·규칙 우선순위 | MASTER_SYSTEM_PROMPT.md | 미구현 |
-| 능력치·성장·경지 | GAME_RULEBOOK.md | 재능 D100·심법 보유 한도·돌파 조건/결과 전이 및 일부 XP/HP/MP 계산 구현 / 체질·음양·초기 능력치 생성, XP/통찰/경맥·단전 성장 전체 연결 미구현 |
+| 능력치·성장·경지 | GAME_RULEBOOK.md | 재능 D100·심법 보유 한도·돌파 조건/결과 전이·통찰 10영역 데이터 검증 및 일부 XP/HP/MP 계산 구현 / 체질·음양·초기 능력치 생성, XP/통찰/경맥·단전 성장 전체 연결 미구현 |
 | 전투·명중·회피·치명타·방어 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | AP·단일 공격 helper 일부 / 적성 D100 7등급 복원·제한 보정 / 독립 회피·전투 흐름 미구현 / 테스트 미확인 |
 | 무공·초식·MP | GAME_RULEBOOK.md, QUICK_GUIDE.md | 데이터 계약·계산 연결 구현 / 개별 초식 데이터는 수치 미확정 |
 | NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 미구현 (이전 저장소 구현 보고는 현재 코드로 확인되지 않음) |
