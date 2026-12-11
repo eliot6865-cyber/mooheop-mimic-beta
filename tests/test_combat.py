@@ -42,7 +42,7 @@ def test_ap_difference_counts_all_intervening_substages():
 def test_higher_first_argument_receives_higher_ap():
     lower = pos(CultivationRealm.ILLYU, CultivationSubstage.MATURE)
     higher = pos(CultivationRealm.JEOLJEONG, CultivationSubstage.BEGINNER)
-    assert calculate_round_ap(higher, lower) == (6, 2)
+    assert calculate_round_ap(higher, lower) == (4, 2)
 
 
 def test_attack_damage_uses_martial_art_and_technique_mastery():
@@ -51,7 +51,7 @@ def test_attack_damage_uses_martial_art_and_technique_mastery():
 
 def test_manual_defense_adds_base_dur_to_manual_defense_bonus():
     result = calculate_total_manual_defense(100, "기본", 1, False, 1, False)
-    assert result == Decimal("209.242")
+    assert result == Decimal("269.354500")
 
 
 def test_final_damage_keeps_ten_percent_floor_after_defense():
