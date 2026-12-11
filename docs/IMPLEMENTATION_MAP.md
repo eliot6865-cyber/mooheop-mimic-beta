@@ -8,7 +8,7 @@
 | 능력치·성장·경지 | GAME_RULEBOOK.md | 재능 D100·심법 보유 한도·돌파 조건/결과 전이·통찰 10영역 데이터 검증 및 일부 XP/HP/MP 계산 구현 / 체질·음양·초기 능력치 생성, XP/통찰/경맥·단전 성장 전체 연결 미구현 |
 | 전투·명중·회피·치명타·방어 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | AP·단일 공격 helper·AP/MP 동시 차감·특수 반격 조건/연쇄 제한 / 적성 D100 7등급 복원·제한 보정 / 독립 회피·행동 순서·능동/수동 방어·부상 흐름 미구현 / 전체 테스트 미확인 |
 | 무공·초식·MP | GAME_RULEBOOK.md, QUICK_GUIDE.md | 데이터 계약·계산 연결 구현 / 개별 초식 데이터는 수치 미확정 |
-| NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 미구현 (이전 저장소 구현 보고는 현재 코드로 확인되지 않음) |
+| NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 경로/이동 시진/일정/기연 발견·획득/물리 서신의 결정론적 기초 서비스 및 검증 구현 / 목표 기반 자율 판단·세력 정보전·NPC 성장/전투/거래 미구현 / 최신 전체 테스트 미확인 |
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 모델 일부만 존재 / 상태 전이·보상 1회성·전리품/기연 통합 미구현 |
 | 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord 기초 모델만 존재 / 원장·획득·귀속·원자적 보상 미구현 |
 | 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | 미구현 |
@@ -38,3 +38,12 @@
 ## 승인 보완 규칙
 
 - `docs/WEAPON_AFFINITY_RULE.md`: 사용자 승인 무기 적성 7등급 D100 분류 및 제한적 명중·피해 보정. 원본 설정집 7개는 변경하지 않는다.
+
+
+## NPC 자율 행동 기초 연결 (2026-12-11)
+
+- `GameState.world_tick_shijin`을 기준으로 매 시진 이동·서신 전달·일정 실행을 순차 처리한다.
+- 선행 조건은 저장된 `world_preconditions` 또는 시진별 입력으로 명시적으로 true여야 한다.
+- 서신은 물리 경로의 출발/도착 위치와 이동 시간을 검증하며, 수신자가 도착지에 없으면 전달을 보류한다.
+- 기연은 발견과 획득을 분리하고, 획득에는 현장 발견 또는 공개 정보 지식이 필요하다.
+- 구체적인 상태 전이·테스트 범위·차단 항목은 `docs/NPC_AUTONOMY_IMPLEMENTATION.md`를 참조한다.
