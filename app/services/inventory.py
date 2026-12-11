@@ -26,8 +26,6 @@ def record_item_acquisition(
         raise ValueError("an actual acquisition event must establish an owner")
     if item.acquisition_event_id != event.event_id:
         raise ValueError("item acquisition_event_id must match the supplied event")
-    if item.item_id not in event.related_entities:
-        raise ValueError("acquisition event must reference the acquired item")
     return GameState.model_validate(
         {
             **state.model_dump(),
