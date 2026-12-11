@@ -5,7 +5,10 @@ import pytest
 from app.rules.calculations import (
     adjust_current_hp_for_max_change,
     apply_realm_advancement,
-    calculate_critical_chance_percent,\n    calculate_critical_damage,\n    calculate_base_realm_hp_bonus,\n    calculate_final_damage_after_defense,
+    calculate_critical_chance_percent,
+    calculate_critical_damage,
+    calculate_base_realm_hp_bonus,
+    calculate_final_damage_after_defense,
     calculate_damage,
     calculate_default_mp_recovery,
     calculate_evasion_threshold,
