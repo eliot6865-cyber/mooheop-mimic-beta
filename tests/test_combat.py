@@ -61,6 +61,10 @@ def test_final_damage_keeps_ten_percent_floor_after_defense():
     assert resolve_damage_after_defense(100, 100, 200) == Decimal("10.0")
 
 
+def test_fractional_critical_damage_can_pass_through_defense():
+    assert resolve_damage_after_defense(Decimal("159.0"), 100, 20) == Decimal("139.0")
+
+
 def test_ap_spend_rejects_missing_or_insufficient_cost():
     assert spend_action_points(2, 1) == 1
     with pytest.raises(ValueError, match="not specified"):
