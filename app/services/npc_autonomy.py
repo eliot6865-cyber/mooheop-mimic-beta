@@ -169,8 +169,8 @@ def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState
             continue
         for information_id in message.information_ids:
             info = info_by_id.get(information_id)
-            if info is None or info.visibility != "공개" or message.sender_id not in info.known_by:
-                raise ValueError("message contains information the sender cannot publicly transmit")
+            if info is None or message.sender_id not in info.known_by:
+                raise ValueError("message contains information the sender does not know")
             if message.recipient_id not in info.known_by:
                 replacement = InformationRecord(
                     **{
