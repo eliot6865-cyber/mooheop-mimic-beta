@@ -900,6 +900,7 @@ __all__ = [
     "WeaponAffinityRecord",
     "QuestRecord",
     "QuestParticipationRecord",
+    "QuestRewardClaimRecord",
     "RelationshipRecord",
     "SaveRecord",
 ]

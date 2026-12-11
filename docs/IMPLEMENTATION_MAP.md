@@ -9,8 +9,8 @@
 | 전투·명중·회피·치명타·방어 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | AP·단일 공격 helper·AP/MP 동시 차감·특수 반격 조건/연쇄 제한 / 적성 D100 7등급 복원·제한 보정 / 독립 회피 D100 및 방어자 AP 1 차감 helper 추가 / 행동 순서·능동/수동 방어·반격 실행·부상 흐름 미구현 / 전체 테스트 미확인 |
 | 무공·초식·MP | GAME_RULEBOOK.md, QUICK_GUIDE.md | 데이터 계약·계산 연결 구현 / 개별 초식 데이터는 수치 미확정 |
 | NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 경로/이동 시진/일정/기연 발견·획득/물리 서신의 결정론적 기초 서비스 및 검증 구현. 수신자 부재 중 서신 발송 후 목적지 도착 시 전달 대기 지원 / 목표 기반 자율 판단·세력 정보전·NPC 성장/전투/거래 미구현 / 2026-12-11 전체 테스트 266개 통과 |
-| 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | EventRecord·QuestRecord, 협력/선점 수락·참여·포기/실패·기여도 기록 및 가중 점수·정수 보상 계산 기반 구현 / 목표 달성 판정·NPC 자율 수락·보상 원장·1회성 청구·실물 지급 미구현 |
-| 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord 필드·소유/보유 분리·실제 취득 사건 ID 연결·물품+사건 원자 취득·소유권/보유자/위치 이전 구현 / 퀘스트 보상 청구·NPC 선행 지급·스택 처리 미구현 |
+| 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | EventRecord·QuestRecord, 협력/선점 수락·참여·포기/실패·기여도 기록, 가중 점수·정수 분배 및 완료 퀘스트의 공동 화폐 보상 원장·1회성 원자 지급 구현 / 목표 달성 판정·NPC 자율 수락·실물/고유 보상 지급 미구현 |
+| 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord 필드·소유/보유 분리·실제 취득 사건 ID 연결·물품+사건 원자 취득·소유권/보유자/위치 이전 구현 / 퀘스트 실물 보상 지급·NPC 선행 지급·스택 처리 미구현 |
 | 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only 전체 SaveRecord 저장/조회·부모/롤백 참조 무결성 구현 / 인증·외부 검증기·복원 활성화·실제 롤백 미구현 |
 | 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 공통 탐색 셸 및 `/ui` 정적 서빙 구현 / 실제 게임 데이터/API 연결·도감·이미지·상호작용 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 정본 세계관 자료 보존·지리/세력 배치 문서화 / 초기 세계 데이터·세력 운영 시뮬레이션 미구현 |
