@@ -1,8 +1,8 @@
 """Pure calculations from GAME_RULEBOOK.md.
 
 Only explicit formulas are implemented. This module does not generate random
-rolls, invent missing technique data, calculate maximum MP, or resolve
-unconfirmed realm-stage/AP/weapon-affinity rules.
+rolls, invent missing technique data, calculate maximum MP, or orchestrate
+combat resolution.
 """
 
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
