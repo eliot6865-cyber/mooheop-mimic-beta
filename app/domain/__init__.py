@@ -1,0 +1,21 @@
+"""Canonical domain data contracts for the wuxia RPG beta."""
+
+from app.domain.models import (
+    CharacterRecord,
+    EventRecord,
+    GameState,
+    ItemRecord,
+    QuestRecord,
+    RelationshipRecord,
+    SaveRecord,
+)
+
+__all__ = [
+    "CharacterRecord",
+    "EventRecord",
+    "GameState",
+    "ItemRecord",
+    "QuestRecord",
+    "RelationshipRecord",
+    "SaveRecord",
+]
