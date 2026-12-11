@@ -33,7 +33,7 @@ class ItemRecord(CanonicalModel):
     item_id: str = Field(min_length=1)
     category: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    quantity: StrictInt = Field(ge=0)
+    quantity: StrictInt = Field(gt=0)
     weight: Any
     owner_id: str | None = None
     holder_id: str | None = None
