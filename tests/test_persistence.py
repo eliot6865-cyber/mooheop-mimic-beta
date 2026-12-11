@@ -126,7 +126,8 @@ def test_sqlite_save_store_rejects_ephemeral_memory_database_path():
 
 
 def verified_save_record(save_id):
-    return save_record(save_id, validation="검증 통과").model_copy(update={
+    return save_record(save_id).model_copy(update={
+        "validation_result": "검증 통과",
         "rules_hash": "sha256:canonical-rules",
         "validator_version": "validator-1",
         "validation_execution_id": "validation-run-1",
