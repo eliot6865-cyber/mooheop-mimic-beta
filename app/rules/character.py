@@ -5,7 +5,7 @@ Random numbers are supplied by the caller; this module never rolls dice.
 from dataclasses import dataclass
 from enum import Enum
 
-from app.rules.calculations import apply_realm_advancement, validate_d100_roll
+from app.rules.calculations import CORE_STATS, apply_realm_advancement, validate_d100_roll
 
 
 class TalentGrade(str, Enum):
@@ -47,6 +47,13 @@ def simultaneous_meditation_method_limit(talent: TalentGrade | str) -> int:
         raise ValueError(f"unknown talent grade: {talent}") from exc
     return TALENT_METHOD_LIMITS[grade]
 
+
+
+def resolve_initial_core_stats(rolls: dict[str, int]) -> dict[str, int]:
+    """Resolve the five independent initial D100 core-stat rolls without rerolling."""
+    if not isinstance(rolls, dict) or set(rolls) != set(CORE_STATS):
+        raise ValueError("exactly STR, AGI, STA, DUR, and SENSE rolls are required")
+    return {stat: validate_d100_roll(rolls[stat]) for stat in CORE_STATS}
 
 
 CULTIVATION_REALMS = (
