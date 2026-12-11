@@ -444,7 +444,7 @@ def calculate_hp_recovery_amount(
     if activity == "rest":
         rate = D("0.02")
     elif activity == "sleep":
-        rate = D("0.04")
+        rate = D("0.03")
     else:
         raise ValueError("activity must be rest, sleep, or combat")
     if duration_shijin == 0:
