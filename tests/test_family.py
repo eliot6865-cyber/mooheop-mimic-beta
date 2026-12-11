@@ -1,0 +1,116 @@
+import pytest
+from pydantic import ValidationError
+
+from app.domain.models import CharacterRecord, EventRecord, GameState
+from app.services.family import (
+    create_family,
+    end_marriage,
+    record_childbirth,
+    record_marriage,
+    record_succession,
+)
+
+
+def _event(event_id, event_type, *ids):
+    return EventRecord(
+        event_id=event_id,
+        occurred_at="서기 900년 1월 1일 자시",
+        event_type=event_type,
+        related_entities=list(ids),
+    )
+
+
+def _state():
+    return GameState(
+        player=CharacterRecord(character_id="a", name="가주"),
+        npcs=[
+            CharacterRecord(character_id="b", name="배우자"),
+            CharacterRecord(character_id="c", name="자녀"),
+            CharacterRecord(character_id="d", name="외부 인물"),
+        ],
+        world_tick_shijin=10,
+    )
+
+
+def test_family_lifecycle_transitions_are_atomic_and_preserve_events():
+    state = _state()
+    state = create_family(
+        state, family_id="f1", name="가문", founder_id="a",
+        event=_event("e1", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f1", marriage_id="m1", partner_ids=["a", "b"],
+        event=_event("e2", "혼인", "a", "b"), current_shijin=10,
+    )
+    state = record_childbirth(
+        state, family_id="f1", relation_id="r1", parent_ids=["a", "b"],
+        child_id="c", event=_event("e3", "출생", "a", "b", "c"),
+        current_shijin=10,
+    )
+    state = record_succession(
+        state, family_id="f1", succession_id="s1", predecessor_id="a",
+        successor_id="c", event=_event("e4", "가주 승계", "a", "c"),
+        current_shijin=10,
+    )
+    state = end_marriage(
+        state, family_id="f1", marriage_id="m1", status="해소",
+        event=_event("e5", "혼인 해소", "a", "b"), current_shijin=10,
+    )
+    family = state.families[0]
+    assert family.member_ids == ["a", "b", "c"]
+    assert family.head_id == "c"
+    assert family.marriages[0].status == "해소"
+    assert family.marriages[0].ended_at_shijin == 10
+    assert family.parent_child[0].child_id == "c"
+    assert family.succession_history[0].successor_id == "c"
+    assert [event.event_id for event in state.events] == ["e1", "e2", "e3", "e4", "e5"]
+
+
+def test_marriage_failure_does_not_mutate_original_state():
+    state = create_family(
+        _state(), family_id="f1", name="가문", founder_id="a",
+        event=_event("e1", "가문 창설", "a"), current_shijin=10,
+    )
+    with pytest.raises(ValueError, match="unknown character"):
+        record_marriage(
+            state, family_id="f1", marriage_id="m1", partner_ids=["a", "missing"],
+            event=_event("e2", "혼인", "a", "missing"), current_shijin=10,
+        )
+    assert state.families[0].member_ids == ["a"]
+    assert [event.event_id for event in state.events] == ["e1"]
+
+
+def test_family_transition_rejects_wrong_clock_or_missing_event_participant():
+    state = _state()
+    with pytest.raises(ValueError, match="world clock"):
+        create_family(
+            state, family_id="f1", name="가문", founder_id="a",
+            event=_event("e1", "가문 창설", "a"), current_shijin=9,
+        )
+    with pytest.raises(ValueError, match="every affected"):
+        create_family(
+            state, family_id="f1", name="가문", founder_id="a",
+            event=_event("e2", "가문 창설"), current_shijin=10,
+        )
+
+
+def test_family_rejects_second_succession_from_old_head():
+    state = create_family(
+        _state(), family_id="f1", name="가문", founder_id="a",
+        event=_event("e1", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f1", marriage_id="m1", partner_ids=["a", "b"],
+        event=_event("e2", "혼인", "a", "b"), current_shijin=10,
+    )
+    state = record_succession(
+        state, family_id="f1", succession_id="s1", predecessor_id="a",
+        successor_id="b", event=_event("e3", "가주 승계", "a", "b"),
+        current_shijin=10,
+    )
+    with pytest.raises(ValueError, match="current family head"):
+        record_succession(
+            state, family_id="f1", succession_id="s2", predecessor_id="a",
+            successor_id="b", event=_event("e4", "가주 승계", "a", "b"),
+            current_shijin=10,
+        )
