@@ -219,7 +219,9 @@ def _npc_goal_score(goal: NpcGoalRecord, current_shijin: int) -> int:
 
 
 
-def generate_npc_opportunity_goals(state: GameState, *, current_shijin: int) -> GameState:
+def generate_npc_opportunity_goals(
+    state: GameState, *, current_shijin: int, occurred_at: str | None = None,
+) -> GameState:
     """Derive immediate discover/acquire goals from opportunities already in the world.
 
     This planner does not invent opportunities, routes, rewards, or quest intent.
@@ -291,11 +293,13 @@ def generate_npc_opportunity_goals(state: GameState, *, current_shijin: int) -> 
                 source_event_id=event_id,
                 status="활성",
             )
+            if not isinstance(occurred_at, str) or not occurred_at.strip():
+                raise ValueError("autonomous NPC goal creation requires a canonical world timestamp")
             new_goals.append(goal)
             new_events.append(
                 EventRecord(
                     event_id=event_id,
-                    occurred_at=f"world-tick:{current_shijin}",
+                    occurred_at=occurred_at,
                     location=opportunity.location_id,
                     cause="현장 기연과 NPC의 위치·지식 상태에 따른 자율 목표 생성",
                     related_entities=[npc.character_id, opportunity.opportunity_id, goal_id],
@@ -1225,9 +1229,11 @@ def advance_world_time(
     for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
         updated = advance_npc_travels(updated, 1)
         updated = deliver_due_npc_messages(updated, tick)
-        updated = generate_npc_opportunity_goals(updated, current_shijin=updated.world_tick_shijin)
-        updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         timestamp = occurred_at_by_tick.get(tick)
+        updated = generate_npc_opportunity_goals(
+            updated, current_shijin=updated.world_tick_shijin, occurred_at=timestamp,
+        )
+        updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         updated = advance_character_ages(updated, current_shijin=tick, occurred_at=timestamp)
         preconditions = world_preconditions_by_tick.get(tick, {})
         needs_timestamp = any(

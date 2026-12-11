@@ -1801,13 +1801,13 @@ def test_autonomous_opportunity_goal_generation_is_idempotent_and_location_bound
         precondition_key="opportunity_open",
     )
     state = npc_state(opportunity=opportunity, npc_location="place-b")
-    unchanged = generate_npc_opportunity_goals(state, current_shijin=0)
+    unchanged = generate_npc_opportunity_goals(state, current_shijin=0, occurred_at="서기 900년 1월 1일 자시")
     assert unchanged.npc_goals == []
     assert unchanged.events == state.events
 
     local = npc_state(opportunity=opportunity)
-    generated = generate_npc_opportunity_goals(local, current_shijin=0)
-    repeated = generate_npc_opportunity_goals(generated, current_shijin=0)
+    generated = generate_npc_opportunity_goals(local, current_shijin=0, occurred_at="서기 900년 1월 1일 자시")
+    repeated = generate_npc_opportunity_goals(generated, current_shijin=0, occurred_at="서기 900년 1월 1일 자시")
     assert len(generated.npc_goals) == 1
     assert repeated.npc_goals == generated.npc_goals
     assert len(repeated.events) == len(generated.events)
