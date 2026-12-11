@@ -560,19 +560,39 @@ class SaveRecord(CanonicalModel):
 
     save_id: str = Field(min_length=1)
     save_version: StrictInt
-    created_at: str
-    in_game_datetime: str
-    parent_save_id: str | None = None
-    rule_version: str
-    world_version: str
-    rules_hash: str | None = None
-    validator_version: str | None = None
-    validation_execution_id: str | None = None
-    last_validated_at: str | None = None
-    validation_result: str
-    rollback_save_id: str | None = None
+    created_at: str = Field(min_length=1)
+    in_game_datetime: str = Field(min_length=1)
+    parent_save_id: str | None = Field(default=None, min_length=1)
+    rule_version: str = Field(min_length=1)
+    world_version: str = Field(min_length=1)
+    rules_hash: str | None = Field(default=None, min_length=1)
+    validator_version: str | None = Field(default=None, min_length=1)
+    validation_execution_id: str | None = Field(default=None, min_length=1)
+    last_validated_at: str | None = Field(default=None, min_length=1)
+    validation_result: Literal[
+        "미검증", "미연결", "검증 대기", "검증 통과", "검증 거부", "롤백 완료"
+    ]
+    rollback_save_id: str | None = Field(default=None, min_length=1)
     change_summary: Any = None
     state: GameState
+
+    @model_validator(mode="after")
+    def validate_validation_metadata(self) -> "SaveRecord":
+        if self.validation_result in ("검증 통과", "검증 거부"):
+            required = {
+                "rules_hash": self.rules_hash,
+                "validator_version": self.validator_version,
+                "validation_execution_id": self.validation_execution_id,
+                "last_validated_at": self.last_validated_at,
+            }
+            missing = [name for name, value in required.items() if value is None]
+            if missing:
+                raise ValueError(
+                    f"validator result requires metadata: {', '.join(missing)}"
+                )
+        if self.validation_result == "롤백 완료" and self.rollback_save_id is None:
+            raise ValueError("completed rollback requires rollback_save_id")
+        return self
 
 
 __all__ = [
