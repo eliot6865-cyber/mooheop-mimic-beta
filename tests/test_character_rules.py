@@ -132,3 +132,17 @@ def test_initial_core_stats_use_five_independent_supplied_d100_values():
 def test_initial_core_stats_reject_missing_extra_or_invalid_rolls(rolls):
     with pytest.raises(ValueError):
         resolve_initial_core_stats(rolls)
+
+
+
+def test_failed_breakthrough_still_rejects_invalid_core_stats():
+    stats = _stats()
+    stats["STR"] = 0
+    with pytest.raises(ValueError, match="positive core stat"):
+        resolve_realm_breakthrough(
+            realm="삼류",
+            substage="극의",
+            core_stats=stats,
+            breakthrough_basis_confirmed=True,
+            succeeded=False,
+        )
