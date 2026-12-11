@@ -2,7 +2,10 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models import CharacterRecord, MartialArtRecord, TechniqueRecord
-from app.services.character_progression import (\n    apply_core_stat_xp,\n    apply_martial_art_mastery_xp,\n)
+from app.services.character_progression import (
+    apply_core_stat_xp,
+    apply_martial_art_mastery_xp,
+)
 
 
 def character(*, strength=99, strength_xp=75):
