@@ -236,3 +236,27 @@ def test_character_rejects_unknown_or_out_of_range_insight_progress() -> None:
         CharacterRecord(character_id="char-insight-unknown", name="甲", insights={"alchemy": 20})
     with pytest.raises(ValidationError, match="from 1 to 100"):
         CharacterRecord(character_id="char-insight-range", name="乙", insights={"sword": 101})
+
+
+
+def test_character_rejects_partial_core_stat_sheet():
+    with pytest.raises(ValidationError, match="core stats must be complete"):
+        CharacterRecord(
+            character_id="char-partial",
+            name="불완전한 능력치",
+            core_stats={"STR": 20, "AGI": 30},
+        )
+
+
+def test_weapon_affinity_d100_roll_must_match_grade():
+    with pytest.raises(ValidationError, match="does not match"):
+        WeaponAffinityRecord(weapon_type="검", grade="천부적", roll=75)
+    valid = WeaponAffinityRecord(weapon_type="검", grade="천부적", roll=91)
+    assert valid.roll == 91
+
+
+def test_character_rejects_unknown_cultivation_realm_and_substage():
+    with pytest.raises(ValidationError):
+        CharacterRecord(character_id="char-realm", name="甲", realm="초인")
+    with pytest.raises(ValidationError):
+        CharacterRecord(character_id="char-stage", name="乙", realm_stage="경지돌파")
