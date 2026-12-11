@@ -56,7 +56,7 @@ class TechniqueRecord(CanonicalModel):
     base_damage: int | None = Field(default=None, ge=0)
     hit_modifier: int | None = None
     mastery_stars: int | None = Field(default=None, ge=1, le=10)
-    mastery_xp: int | None = Field(default=None, ge=0)
+    mastery_xp: int | None = Field(default=None, ge=0, lt=100)
     mastered: bool = False
     effects: Any = None
     conditions: Any = None
@@ -73,7 +73,7 @@ class MartialArtRecord(CanonicalModel):
     grade: Literal["기본", "일반", "고급", "절학", "비전", "신공", "전설"] | None = None
     martial_realm_stars: int | None = Field(default=None, ge=1, le=10)
     overall_mastery_stars: int | None = Field(default=None, ge=1, le=10)
-    overall_mastery_xp: int | None = Field(default=None, ge=0)
+    overall_mastery_xp: int | None = Field(default=None, ge=0, lt=100)
     overall_mastered: bool = False
     manual_completeness: Any = None
     learn_conditions: Any = None
