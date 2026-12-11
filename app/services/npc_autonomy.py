@@ -219,6 +219,8 @@ def record_opportunity_discovery(
     occurred_at: str,
     source: str = "현장",
 ) -> GameState:
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("opportunity discovery must use the current world tick")
     if any(travel.npc_id == character_id and travel.status == "이동중" for travel in state.npc_travels):
         raise ValueError("a moving NPC cannot discover an opportunity")
     opportunity = next((item for item in state.opportunities if item.opportunity_id == opportunity_id), None)
@@ -289,6 +291,8 @@ def record_opportunity_acquisition(
     event_id: str,
     occurred_at: str,
 ) -> GameState:
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("opportunity acquisition must use the current world tick")
     if any(travel.npc_id == character_id and travel.status == "이동중" for travel in state.npc_travels):
         raise ValueError("a moving NPC cannot acquire an opportunity")
     opportunity = next((item for item in state.opportunities if item.opportunity_id == opportunity_id), None)
