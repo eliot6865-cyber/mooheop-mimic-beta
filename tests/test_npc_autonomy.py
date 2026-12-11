@@ -720,7 +720,7 @@ def test_game_state_rejects_duplicate_acquisition_ids_across_opportunities():
     [
         ({"event_id": "event-a"}, "duplicate scheduled_event_id"),
         ({"execution_id": "execution-a"}, "duplicate scheduled_execution_id"),
-        ({"result_id": "result-a"}, "duplicate schedule_result_id"),
+        ({"result_id": "result-a"}, "duplicate scheduled_travel_result_id"),
     ],
 )
 def test_schedule_reference_ids_are_unique_within_their_record_type(second_update, expected):
