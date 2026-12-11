@@ -303,3 +303,23 @@ def test_relationship_cause_event_must_exist_in_same_game_state():
     )
     with pytest.raises(ValidationError, match="unknown cause event"):
         GameState(relationships=[relation])
+
+def test_remaining_integer_model_fields_reject_boolean_values():
+    with pytest.raises(ValidationError):
+        TechniqueRecord(
+            technique_id="tech-hit-bool",
+            name="잘못된 명중 보정",
+            kind="공격",
+            hit_modifier=True,
+        )
+    with pytest.raises(ValidationError):
+        SaveRecord(
+            save_id="save-bool",
+            save_version=True,
+            created_at="not-yet-generated",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="미검증",
+            state=GameState(),
+        )
