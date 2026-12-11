@@ -469,3 +469,36 @@ def test_game_state_rejects_owned_item_without_acquisition_event():
     )
     with pytest.raises(ValidationError, match="requires an acquisition event"):
         GameState(items=[item])
+
+
+
+def test_optional_item_and_relationship_ids_reject_blank_values():
+    with pytest.raises(ValidationError):
+        ItemRecord(
+            item_id="item-blank-owner",
+            category="잡화",
+            name="소유자 공백",
+            quantity=1,
+            weight=1,
+            owner_id=" ",
+        )
+    with pytest.raises(ValidationError):
+        RelationshipRecord(subject_id="a", target_id="b", cause_event_id=" ")
+
+
+def test_event_quest_and_martial_compatibility_id_lists_reject_blank_values():
+    with pytest.raises(ValidationError):
+        EventRecord(
+            event_id="event-blank-entity",
+            occurred_at="시각",
+            event_type="기록",
+            related_entities=[" "],
+        )
+    with pytest.raises(ValidationError):
+        QuestRecord(quest_id="quest-blank-entity", related_entities=[" "])
+    with pytest.raises(ValidationError):
+        MartialArtRecord(
+            martial_art_id="art-blank-compatibility",
+            name="호환 무공",
+            compatible_weapons=[" "],
+        )
