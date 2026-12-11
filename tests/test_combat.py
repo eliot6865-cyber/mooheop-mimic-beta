@@ -312,3 +312,10 @@ def test_evasion_requires_ap_and_rejects_missing_roll_after_hit():
         resolve_attack_with_evasion(
             **{**_evasion_attack_args(), "evasion_roll": None}
         )
+
+
+
+@pytest.mark.parametrize("bad_damage", [True, float("nan"), float("inf")])
+def test_weapon_affinity_damage_rejects_invalid_numeric_values(bad_damage):
+    with pytest.raises(ValueError):
+        calculate_weapon_affinity_damage(bad_damage, WeaponAffinityGrade.AVERAGE)
