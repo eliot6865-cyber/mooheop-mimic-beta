@@ -30,18 +30,20 @@ class WeaponAffinityGrade(str, Enum):
     COMPATIBLE = "적합"
     NATURAL = "천부"
 
+
 @dataclass(frozen=True)
 class WeaponAffinityModifier:
     hit_bonus_percentage_points: int
     damage_bonus_percent: Decimal
 
 WEAPON_AFFINITY_MODIFIERS = {
-    WeaponAffinityGrade.INCOMPATIBLE: WeaponAffinityModifier(-4, Decimal("-3")) ,
+    WeaponAffinityGrade.INCOMPATIBLE: WeaponAffinityModifier(-4, Decimal("-3")),
     WeaponAffinityGrade.UNFAMILIAR: WeaponAffinityModifier(-2, Decimal("-1.5")),
     WeaponAffinityGrade.AVERAGE: WeaponAffinityModifier(0, Decimal("0")),
     WeaponAffinityGrade.COMPATIBLE: WeaponAffinityModifier(2, Decimal("1.5")),
     WeaponAffinityGrade.NATURAL: WeaponAffinityModifier(4, Decimal("3")),
 }
+
 
 def _weapon_affinity_grade(grade: WeaponAffinityGrade | str) -> WeaponAffinityGrade:
     try:
@@ -55,13 +57,19 @@ def weapon_affinity_numeric_modifier(
     """Return the approved, deliberately modest weapon-affinity modifiers."""
     return WEAPON_AFFINITY_MODIFIERS[_weapon_affinity_grade(grade)]
 
+
 def calculate_weapon_affinity_hit_threshold(
     base_threshold: int, grade: WeaponAffinityGrade | str
 ) -> int:
-    if isinstance(base_threshold, bool) or not isinstance(base_threshold, int) or not 1 <= base_threshold <= 99:
+    if (
+        isinstance(base_threshold, bool)
+        or not isinstance(base_threshold, int)
+        or not 1 <= base_threshold <= 99
+    ):
         raise ValueError("base hit threshold must be from 1 to 99")
     modifier = weapon_affinity_numeric_modifier(grade)
     return max(1, min(99, base_threshold - modifier.hit_bonus_percentage_points))
+
 
 def calculate_weapon_affinity_damage(
     damage: int | Decimal, grade: WeaponAffinityGrade | str
@@ -72,6 +80,7 @@ def calculate_weapon_affinity_damage(
     modifier = weapon_affinity_numeric_modifier(grade)
     adjusted = value * (Decimal(1) + modifier.damage_bonus_percent / Decimal(100))
     return int(adjusted.to_integral_value(rounding=ROUND_FLOOR))
+
 
 class CultivationRealm(str, Enum):
     SAMRYU = "삼류"
