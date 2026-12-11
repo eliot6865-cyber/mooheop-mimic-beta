@@ -1010,3 +1010,63 @@ def test_npc_message_sent_flag_rejects_coercible_non_boolean_values(bad_boolean)
             arrival_at_shijin=2,
             sent=bad_boolean,
         )
+
+
+
+def test_information_based_discovery_requires_known_information():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-info-discovery",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="open",
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-b")
+    with pytest.raises(ValueError, match="requires information known"):
+        record_opportunity_discovery(
+            state,
+            opportunity_id="opportunity-info-discovery",
+            character_id="npc-a",
+            location_id="place-b",
+            current_shijin=0,
+            preconditions={"open": True},
+            discovery_id="discovery-without-info",
+            event_id="event-discovery-without-info",
+            occurred_at="서기 900년 1월 1일 자시",
+            source="정보",
+        )
+
+
+def test_information_based_discovery_accepts_known_private_information():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-info-discovery",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="open",
+    )
+    private_info = InformationRecord(
+        information_id="info-private-opportunity",
+        subject_id="opportunity-info-discovery",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="기연의 위치에 관한 비공개 정보",
+        known_by=["npc-a"],
+    )
+    state = npc_state(
+        opportunity=opportunity,
+        info=private_info,
+        npc_location="place-b",
+    )
+    discovered = record_opportunity_discovery(
+        state,
+        opportunity_id="opportunity-info-discovery",
+        character_id="npc-a",
+        location_id="place-b",
+        current_shijin=0,
+        preconditions={"open": True},
+        discovery_id="discovery-with-private-info",
+        event_id="event-discovery-with-private-info",
+        occurred_at="서기 900년 1월 1일 자시",
+        source="정보",
+    )
+    assert discovered.opportunities[0].discoveries[0].source == "정보"
