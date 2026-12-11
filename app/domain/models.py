@@ -106,6 +106,7 @@ class CharacterRecord(CanonicalModel):
     mp: StrictInt | None = Field(default=None, ge=0)
     core_stats: dict[str, StrictInt] = Field(default_factory=dict)
     xp: dict[str, StrictInt] = Field(default_factory=dict)
+    insights: dict[str, StrictInt] = Field(default_factory=dict)
     meridians_dantian: dict[str, Any] = Field(default_factory=dict)
     martial_arts: list[MartialArtRecord] = Field(default_factory=list)
     injuries: list[Any] = Field(default_factory=list)
@@ -137,6 +138,29 @@ class CharacterRecord(CanonicalModel):
         for key, xp_value in value.items():
             if isinstance(xp_value, bool) or not isinstance(xp_value, int) or xp_value < 0:
                 raise ValueError(f"XP for {key} must be a non-negative integer")
+        return value
+
+    @field_validator("insights")
+    @classmethod
+    def validate_insight_areas(cls, value: dict[str, int]) -> dict[str, int]:
+        allowed = {
+            "internal_cultivation",
+            "sword",
+            "saber",
+            "spear",
+            "fist_palm",
+            "finger_claw",
+            "lightness_footwork",
+            "external_body",
+            "combat_practice",
+            "martial_principles",
+        }
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown insight areas: {sorted(unknown)}")
+        for area, progress in value.items():
+            if isinstance(progress, bool) or not isinstance(progress, int) or not 1 <= progress <= 100:
+                raise ValueError(f"insight progress for {area} must be from 1 to 100")
         return value
 
 
