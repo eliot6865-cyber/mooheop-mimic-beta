@@ -549,8 +549,21 @@ class GameState(CanonicalModel):
                     raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition by an unknown character")
                 if opportunity.acquisition.event_id not in event_ids_set:
                     raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition without an event")
-                if not opportunity.discoveries:
-                    raise ValueError(f"opportunity {opportunity.opportunity_id} cannot be acquired before discovery")
+                acquired_with_direct_discovery = any(
+                    discovery.character_id == opportunity.acquisition.character_id
+                    for discovery in opportunity.discoveries
+                )
+                acquired_with_public_information = any(
+                    info.subject_id == opportunity.opportunity_id
+                    and info.visibility == "공개"
+                    and opportunity.acquisition.character_id in info.known_by
+                    for info in self.information
+                )
+                if not (acquired_with_direct_discovery or acquired_with_public_information):
+                    raise ValueError(
+                        f"opportunity {opportunity.opportunity_id} acquisition requires "
+                        "a discovery or received public information"
+                    )
 
         return self
 
