@@ -212,6 +212,8 @@ def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameSta
     for npc in sorted(state.npcs, key=lambda item: item.character_id):
         if any(schedule.npc_id == npc.character_id and schedule.status == "pending" for schedule in schedules):
             continue
+        if any(travel.npc_id == npc.character_id and travel.status == "이동중" for travel in state.npc_travels):
+            continue
         candidates = [goal for goal in goals if goal.npc_id == npc.character_id and goal.status == "활성"]
         if not candidates:
             continue
@@ -1031,6 +1033,7 @@ def advance_world_time(
     for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
         updated = advance_npc_travels(updated, 1)
         updated = deliver_due_npc_messages(updated, tick)
+        updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         timestamp = occurred_at_by_tick.get(tick)
         preconditions = world_preconditions_by_tick.get(tick, {})
         needs_timestamp = any(
@@ -1043,7 +1046,6 @@ def advance_world_time(
             raise ValueError(f"calendar timestamp is required for scheduled actions at shijin tick {tick}")
         if not isinstance(timestamp, str):
             timestamp = ""
-        updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         updated = run_due_npc_schedules(
             updated,
             current_shijin=tick,
@@ -1063,4 +1065,6 @@ __all__ = [
     "execute_npc_schedule",
     "run_due_npc_schedules",
     "advance_world_time",
+    "create_npc_goal",
+    "plan_npc_goal_schedules",
 ]
