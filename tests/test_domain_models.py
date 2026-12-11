@@ -138,3 +138,44 @@ def test_character_stores_weapon_affinity_by_weapon_type_and_grade():
 def test_weapon_affinity_rejects_unknown_grade():
     with pytest.raises(ValidationError):
         WeaponAffinityRecord(weapon_type="검", grade="절세")
+
+
+def test_game_state_rejects_duplicate_martial_art_and_technique_ids() -> None:
+    first = CharacterRecord(
+        character_id="char-a",
+        name="甲",
+        martial_arts=[
+            MartialArtRecord(
+                martial_art_id="art-shared",
+                name="무공 A",
+                techniques=[TechniqueRecord(technique_id="tech-shared", name="초식 A", kind="공격")],
+            )
+        ],
+    )
+    second = CharacterRecord(
+        character_id="char-b",
+        name="乙",
+        martial_arts=[
+            MartialArtRecord(
+                martial_art_id="art-shared",
+                name="무공 B",
+                techniques=[TechniqueRecord(technique_id="tech-shared", name="초식 B", kind="공격")],
+            )
+        ],
+    )
+    with pytest.raises(ValidationError, match="duplicate martial_art_id"):
+        GameState(npcs=[first, second])
+
+
+def test_character_rejects_unknown_core_stat_names_and_negative_resources() -> None:
+    with pytest.raises(ValidationError, match="unknown core stat keys"):
+        CharacterRecord(character_id="char-a", name="甲", core_stats={"FLEX": 10})
+    with pytest.raises(ValidationError):
+        CharacterRecord(character_id="char-b", name="乙", hp=-1)
+    with pytest.raises(ValidationError):
+        ItemRecord(item_id="item-negative", category="x", name="검", quantity=-1, weight=1)
+
+
+def test_character_accepts_only_non_negative_xp_values() -> None:
+    with pytest.raises(ValidationError, match="XP for STR"):
+        CharacterRecord(character_id="char-xp", name="甲", xp={"STR": -1})
