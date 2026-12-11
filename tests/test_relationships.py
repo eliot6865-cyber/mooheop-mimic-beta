@@ -82,3 +82,21 @@ def test_relationship_change_requires_valid_event_time_participants_and_axis():
         )
     assert state.relationships == []
     assert state.events == []
+
+
+def test_relationship_change_rejects_duplicate_directed_pair_records():
+    state = relationship_state()
+    record = record_relationship_change(
+        state, subject_id="player", target_id="npc-a",
+        changes={"affection": 10}, event=relationship_event(), current_shijin=4,
+    ).relationships[0]
+    duplicate_state = GameState.model_validate({
+        **state.model_dump(),
+        "relationships": [record.model_dump(), record.model_dump()],
+    })
+    with pytest.raises(ValueError, match="duplicate directed relationship"):
+        record_relationship_change(
+            duplicate_state, subject_id="player", target_id="npc-a",
+            changes={"affection": 20}, event=relationship_event("relationship-2"),
+            current_shijin=4,
+        )

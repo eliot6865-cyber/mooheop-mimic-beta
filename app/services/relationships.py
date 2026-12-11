@@ -55,13 +55,13 @@ def record_relationship_change(
     if event.event_id in {item.event_id for item in state.events}:
         raise ValueError("relationship event ID already exists")
 
-    existing = next(
-        (
-            item for item in state.relationships
-            if item.subject_id == subject_id and item.target_id == target_id
-        ),
-        None,
-    )
+    matches = [
+        item for item in state.relationships
+        if item.subject_id == subject_id and item.target_id == target_id
+    ]
+    if len(matches) > 1:
+        raise ValueError("duplicate directed relationship records already exist")
+    existing = matches[0] if matches else None
     payload = existing.model_dump() if existing is not None else {
         "subject_id": subject_id,
         "target_id": target_id,
