@@ -64,6 +64,8 @@ def accept_quest(
          if p.quest_id == quest_id and p.character_id == character_id),
         None,
     )
+    if existing is not None and existing.status == "완료":
+        raise ValueError("a completed participant cannot accept the same quest again")
     if existing is not None and existing.status in _ACTIVE:
         raise ValueError("character has already accepted this quest")
 
@@ -112,7 +114,11 @@ def update_quest_participation(
 ) -> GameState:
     """Advance one participant; reservation owner abandonment/failure releases immediately."""
     quest = _quest_and_participant(state, quest_id, character_id)
-    if current_shijin != state.world_tick_shijin:
+    if (
+        isinstance(current_shijin, bool)
+        or not isinstance(current_shijin, int)
+        or current_shijin != state.world_tick_shijin
+    ):
         raise ValueError("participation time must match the current world clock")
     target = next(
         (p for p in state.quest_participations
