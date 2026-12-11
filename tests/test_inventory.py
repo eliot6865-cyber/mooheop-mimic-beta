@@ -168,3 +168,21 @@ def test_item_transfer_rejects_unknown_item_duplicate_event_and_missing_item_ref
             transfer_kind="거래", new_owner_id="player-2",
             new_holder_id="player-2", new_location="객잔",
         )
+
+
+def test_game_state_rejects_item_with_missing_transfer_event_reference():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    transferred = record_item_transfer(
+        acquired,
+        item_id=item.item_id,
+        event=transfer_event(),
+        transfer_kind="도난",
+        new_owner_id="player-2",
+        new_holder_id="player-2",
+        new_location="뒷골목",
+    )
+    payload = transferred.model_dump()
+    payload["events"] = payload["events"][:1]
+    with pytest.raises(ValueError, match="unknown transfer event"):
+        GameState.model_validate(payload)
