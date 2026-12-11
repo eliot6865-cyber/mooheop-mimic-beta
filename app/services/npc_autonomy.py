@@ -61,6 +61,8 @@ def start_npc_travel(
         raise ValueError("NPC is not at the route origin")
     if any(item.npc_id == npc_id and item.status == "이동중" for item in state.npc_travels):
         raise ValueError("NPC is already moving")
+    if started_at_shijin != state.world_tick_shijin:
+        raise ValueError("travel must start at the current world tick")
     if _event_exists(state, event_id):
         raise ValueError("duplicate event_id")
 
@@ -137,13 +139,20 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
             updated_npcs[index] = updated_npcs[index].model_copy(
                 update={"location": updated.current_location_id}
             )
-    return _replace_state(state, npc_travels=updated_travels, npcs=updated_npcs)
+    return _replace_state(
+        state,
+        npc_travels=updated_travels,
+        npcs=updated_npcs,
+        world_tick_shijin=state.world_tick_shijin + elapsed_shijin_delta,
+    )
 
 
 def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState:
     """Deliver only sent messages whose physical route duration has elapsed."""
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin < 0:
         raise ValueError("current_shijin must be a non-negative integer")
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("message delivery must use the current world tick")
     info_by_id = {info.information_id: info for info in state.information}
     updated_information = list(state.information)
     updated_messages = []
@@ -362,6 +371,8 @@ def execute_npc_schedule(
     schedule = next((item for item in state.npc_schedules if item.schedule_id == schedule_id), None)
     if schedule is None:
         raise ValueError("unknown NPC schedule")
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("schedule execution must use the current world tick")
     if schedule.status != "pending" or schedule.due_at_shijin > current_shijin:
         return state
     if not schedule_precondition_is_met(schedule, world_preconditions):
@@ -627,7 +638,6 @@ def advance_world_time(
         raise ValueError("elapsed_shijin must be a non-negative integer")
     updated = state
     for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
-        updated = _replace_state(updated, world_tick_shijin=tick)
         updated = advance_npc_travels(updated, 1)
         updated = deliver_due_npc_messages(updated, tick)
         timestamp = occurred_at_by_tick.get(tick) or updated.world_state.get("last_known_datetime")
