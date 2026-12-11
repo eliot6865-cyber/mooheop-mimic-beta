@@ -9,6 +9,17 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
+from app.domain.npc_models import (
+    InformationRecord,
+    NpcMessageRecord,
+    NpcScheduleRecord,
+    NpcTravelRecord,
+    OpportunityRecord,
+    ScheduleExecutionRecord,
+    TravelRouteRecord,
+    calculate_travel_progress,
+)
+
 
 class CanonicalModel(BaseModel):
     """Base for explicitly named canonical fields; unknown fields are rejected."""
@@ -227,6 +238,13 @@ class GameState(CanonicalModel):
     factions: dict[str, Any] = Field(default_factory=dict)
     schedules: dict[str, Any] = Field(default_factory=dict)
     records_and_codex: dict[str, Any] = Field(default_factory=dict)
+    travel_routes: list[TravelRouteRecord] = Field(default_factory=list)
+    npc_travels: list[NpcTravelRecord] = Field(default_factory=list)
+    npc_schedules: list[NpcScheduleRecord] = Field(default_factory=list)
+    schedule_executions: list[ScheduleExecutionRecord] = Field(default_factory=list)
+    information: list[InformationRecord] = Field(default_factory=list)
+    npc_messages: list[NpcMessageRecord] = Field(default_factory=list)
+    opportunities: list[OpportunityRecord] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def ensure_unique_canonical_ids(self) -> "GameState":
@@ -248,6 +266,23 @@ class GameState(CanonicalModel):
             for art in character.martial_arts
             for technique in art.techniques
         ]
+        route_ids = [route.route_id for route in self.travel_routes]
+        travel_ids = [travel.travel_id for travel in self.npc_travels]
+        schedule_ids = [schedule.schedule_id for schedule in self.npc_schedules]
+        execution_ids = [execution.execution_id for execution in self.schedule_executions]
+        information_ids = [info.information_id for info in self.information]
+        message_ids = [message.message_id for message in self.npc_messages]
+        opportunity_ids = [opportunity.opportunity_id for opportunity in self.opportunities]
+        discovery_ids = [
+            discovery.discovery_id
+            for opportunity in self.opportunities
+            for discovery in opportunity.discoveries
+        ]
+        acquisition_ids = [
+            opportunity.acquisition.acquisition_id
+            for opportunity in self.opportunities
+            if opportunity.acquisition is not None
+        ]
 
         for label, values in (
             ("character_id", character_ids),
@@ -256,9 +291,115 @@ class GameState(CanonicalModel):
             ("quest_id", quest_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
+            ("route_id", route_ids),
+            ("travel_id", travel_ids),
+            ("schedule_id", schedule_ids),
+            ("execution_id", execution_ids),
+            ("information_id", information_ids),
+            ("message_id", message_ids),
+            ("opportunity_id", opportunity_ids),
+            ("discovery_id", discovery_ids),
+            ("acquisition_id", acquisition_ids),
         ):
             if len(values) != len(set(values)):
                 raise ValueError(f"duplicate {label} in game state")
+
+        character_by_id = {
+            character.character_id: character
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+        }
+        npc_ids = {npc.character_id for npc in self.npcs}
+        event_ids_set = set(event_ids)
+        routes_by_id = {route.route_id: route for route in self.travel_routes}
+        information_by_id = {info.information_id: info for info in self.information}
+        opportunities_by_id = {opportunity.opportunity_id: opportunity for opportunity in self.opportunities}
+        schedules_by_id = {schedule.schedule_id: schedule for schedule in self.npc_schedules}
+
+        for route in self.travel_routes:
+            if route.origin_location_id == route.destination_location_id:
+                raise ValueError(f"route {route.route_id} origin and destination must differ")
+
+        for travel in self.npc_travels:
+            if travel.npc_id not in npc_ids:
+                raise ValueError(f"travel {travel.travel_id} references an unknown NPC")
+            route = routes_by_id.get(travel.route_id)
+            if route is None:
+                raise ValueError(f"travel {travel.travel_id} references an unknown route")
+            expected_location, expected_distance, expected_status = calculate_travel_progress(
+                route, travel.elapsed_shijin
+            )
+            if travel.current_location_id != expected_location:
+                raise ValueError(f"travel {travel.travel_id} location does not match elapsed route progress")
+            if travel.distance_traveled_li != expected_distance:
+                raise ValueError(f"travel {travel.travel_id} distance does not match elapsed route progress")
+            if travel.status == "도착" and expected_status != "도착":
+                raise ValueError(f"travel {travel.travel_id} is marked arrived before route completion")
+            if travel.status == "이동중" and expected_status != "이동중":
+                raise ValueError(f"travel {travel.travel_id} is marked moving after route completion")
+
+        for info in self.information:
+            if info.source_event_id not in event_ids_set:
+                raise ValueError(f"information {info.information_id} references an unknown source event")
+            if any(character_id not in character_by_id for character_id in info.known_by):
+                raise ValueError(f"information {info.information_id} references an unknown knower")
+
+        for message in self.npc_messages:
+            if message.sender_id not in character_by_id or message.recipient_id not in character_by_id:
+                raise ValueError(f"message {message.message_id} references an unknown participant")
+            route = routes_by_id.get(message.route_id)
+            if route is None:
+                raise ValueError(f"message {message.message_id} references an unknown route")
+            if message.arrival_at_shijin != message.sent_at_shijin + route.total_travel_time_shijin:
+                raise ValueError(f"message {message.message_id} arrival time does not match route duration")
+            for information_id in message.information_ids:
+                info = information_by_id.get(information_id)
+                if info is None:
+                    raise ValueError(f"message {message.message_id} references unknown information")
+                if info.visibility != "공개" or message.sender_id not in info.known_by:
+                    raise ValueError(f"message {message.message_id} attempts to transfer private or unknown information")
+            if message.delivered_at_shijin is not None and message.delivered_at_shijin < message.arrival_at_shijin:
+                raise ValueError(f"message {message.message_id} is marked delivered before arrival")
+
+        for schedule in self.npc_schedules:
+            if schedule.npc_id not in npc_ids:
+                raise ValueError(f"schedule {schedule.schedule_id} references an unknown NPC")
+            if schedule.action_type == "travel" and schedule.target_id not in routes_by_id:
+                raise ValueError(f"schedule {schedule.schedule_id} references an unknown travel route")
+            if schedule.action_type in ("discover", "acquire") and schedule.target_id not in opportunities_by_id:
+                raise ValueError(f"schedule {schedule.schedule_id} references an unknown opportunity")
+            if schedule.action_type == "send_message" and schedule.target_id not in message_ids:
+                raise ValueError(f"schedule {schedule.schedule_id} references an unknown message")
+
+        for execution in self.schedule_executions:
+            schedule = schedules_by_id.get(execution.schedule_id)
+            if schedule is None:
+                raise ValueError(f"execution {execution.execution_id} references an unknown schedule")
+            if execution.npc_id != schedule.npc_id or execution.event_id != schedule.event_id:
+                raise ValueError(f"execution {execution.execution_id} does not match its schedule actor/event")
+            if schedule.status != "executed":
+                raise ValueError(f"execution {execution.execution_id} exists for a non-executed schedule")
+            if execution.event_id not in event_ids_set:
+                raise ValueError(f"execution {execution.execution_id} references an unknown event")
+
+        for schedule in self.npc_schedules:
+            matching = [item for item in self.schedule_executions if item.schedule_id == schedule.schedule_id]
+            if schedule.status == "executed" and len(matching) != 1:
+                raise ValueError(f"executed schedule {schedule.schedule_id} must have exactly one execution record")
+            if schedule.status != "executed" and matching:
+                raise ValueError(f"pending or cancelled schedule {schedule.schedule_id} cannot have an execution record")
+
+        for opportunity in self.opportunities:
+            if any(discovery.character_id not in character_by_id for discovery in opportunity.discoveries):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery by an unknown character")
+            if any(discovery.event_id not in event_ids_set for discovery in opportunity.discoveries):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} has a discovery without an event")
+            if opportunity.acquisition is not None:
+                if opportunity.acquisition.character_id not in character_by_id:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition by an unknown character")
+                if opportunity.acquisition.event_id not in event_ids_set:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} has an acquisition without an event")
+                if not opportunity.discoveries:
+                    raise ValueError(f"opportunity {opportunity.opportunity_id} cannot be acquired before discovery")
 
         return self
 
