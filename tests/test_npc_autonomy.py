@@ -54,7 +54,6 @@ def npc_state(*, schedule=None, opportunity=None, message=None, info=None, npc_l
         opportunities=[opportunity] if opportunity else [],
         npc_messages=[message] if message else [],
         information=[info] if info else [],
-        world_preconditions={"npc_ready": True, "opportunity_open": True},
     )
 
 
@@ -410,10 +409,7 @@ def test_world_time_does_not_reuse_a_stale_calendar_timestamp():
     )
     state = npc_state(schedule=schedule, opportunity=opportunity)
     state = GameState.model_validate(
-        {
-            **state.model_dump(),
-            "world_state": {"last_known_datetime": "서기 900년 1월 1일 자시"},
-        }
+        {**state.model_dump(), "world_state": {"last_known_datetime": "서기 900년 1월 1일 자시"}}
     )
     with pytest.raises(ValueError, match="calendar timestamp is required"):
         advance_world_time(
