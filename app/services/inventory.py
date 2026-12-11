@@ -52,6 +52,8 @@ def record_item_transfer(
         raise ValueError("unknown item")
     if any(existing.event_id == event.event_id for existing in state.events):
         raise ValueError("transfer event has already been recorded")
+    if transfer_kind not in {"증여", "거래", "도난", "강탈", "상속", "몰수", "위탁", "반환"}:
+        raise ValueError("unknown item transfer kind")
     if item.owner_id is None and new_owner_id is None:
         raise ValueError("transfer must preserve or establish an owner")
     if new_owner_id is not None and not new_owner_id.strip():
