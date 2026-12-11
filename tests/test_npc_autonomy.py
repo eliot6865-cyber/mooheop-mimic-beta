@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models import CharacterRecord, EventRecord, GameState
+from app.domain.models import CharacterRecord, EventRecord, GameState, QuestRecord
 from app.domain.npc_models import (
     InformationRecord,
     OpportunityAcquisitionRecord,
@@ -1398,3 +1398,86 @@ def test_message_schedule_runs_when_sender_knows_information_and_is_at_route_ori
     )
     assert updated.npc_messages[0].sent is True
     assert updated.npc_schedules[0].status == "executed"
+
+
+def test_npc_autonomously_accepts_open_quest_from_its_scheduled_goal():
+    quest = QuestRecord(
+        quest_id="quest-auto",
+        acceptance_mode="협력",
+        status="모집중",
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-quest-auto",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="accept_quest",
+        target_id="quest-auto",
+        precondition_key="quest_open",
+        execution_id="execution-quest-auto",
+        event_id="event-quest-auto",
+    )
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", location="place-b"),
+        npcs=[CharacterRecord(character_id="npc-a", name="甲", location="place-a")],
+        quests=[quest],
+        npc_schedules=[schedule],
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.quest_participations[0].character_id == "npc-a"
+    assert updated.quest_participations[0].status == "수락"
+    assert updated.quests[0].status == "진행중"
+    assert updated.npc_schedules[0].status == "executed"
+    assert updated.events[-1].event_type == "퀘스트 수락"
+
+
+def test_npc_exclusive_quest_schedule_waits_for_reopening_window():
+    from app.domain.models import QuestParticipationRecord
+
+    quest = QuestRecord(
+        quest_id="quest-exclusive-auto",
+        grade="B",
+        acceptance_mode="선점",
+        reserved_by="npc-b",
+        reservation_started_at_shijin=0,
+        reopen_at_shijin=2,
+        status="진행중",
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-exclusive-auto",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="accept_quest",
+        target_id="quest-exclusive-auto",
+        precondition_key="quest_open",
+        execution_id="execution-exclusive-auto",
+        event_id="event-exclusive-auto",
+    )
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공"),
+        npcs=[
+            CharacterRecord(character_id="npc-a", name="甲"),
+            CharacterRecord(character_id="npc-b", name="乙"),
+        ],
+        quests=[quest],
+        quest_participations=[
+            QuestParticipationRecord(
+                quest_id="quest-exclusive-auto",
+                character_id="npc-b",
+                accepted_at_shijin=0,
+                status="수락",
+            )
+        ],
+        npc_schedules=[schedule],
+    )
+    tick1 = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert tick1.npc_schedules[0].status == "pending"
+    assert len(tick1.quest_participations) == 1
+    tick2 = advance_world_time_on_canonical_calendar(
+        tick1, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert tick2.npc_schedules[0].status == "executed"
+    assert {p.character_id for p in tick2.quest_participations} == {"npc-a", "npc-b"}

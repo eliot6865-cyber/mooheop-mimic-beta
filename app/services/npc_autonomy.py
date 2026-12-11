@@ -80,6 +80,30 @@ def _schedule_precondition_is_met(
             None,
         )
         return opportunity is not None and _opportunity_is_open(state, npc, opportunity)
+
+    if condition == "quest_open":
+        quest = next((item for item in state.quests if item.quest_id == schedule.target_id), None)
+        if quest is None or quest.status in ("완료", "실패", "취소"):
+            return False
+        if quest.acceptance_mode not in ("협력", "선점"):
+            return False
+        participation = next(
+            (item for item in state.quest_participations
+             if item.quest_id == quest.quest_id and item.character_id == npc.character_id),
+            None,
+        )
+        if participation is not None and participation.status in ("수락", "진행중", "완료"):
+            return False
+        if quest.acceptance_mode == "선점":
+            if quest.grade is None:
+                return False
+            if (
+                quest.reserved_by is not None
+                and quest.reserved_by != npc.character_id
+                and (quest.reopen_at_shijin is None or state.world_tick_shijin < quest.reopen_at_shijin)
+            ):
+                return False
+        return True
     if condition == "message_ready":
         message = next(
             (item for item in state.npc_messages if item.message_id == schedule.target_id),
@@ -201,7 +225,7 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
                 update={"location": updated.current_location_id}
             )
     return _replace_state(
-        state,
+        updated_state,
         npc_travels=updated_travels,
         npcs=updated_npcs,
         world_tick_shijin=state.world_tick_shijin + elapsed_shijin_delta,
@@ -462,6 +486,7 @@ def execute_npc_schedule(
     updated_travels = list(state.npc_travels)
     updated_opportunities = list(state.opportunities)
     updated_messages = list(state.npc_messages)
+    updated_state = state
     new_events = []
     result_text = ""
 
@@ -568,7 +593,7 @@ def execute_npc_schedule(
             and current_shijin >= opportunity.expires_at_shijin
         ):
             return state
-        if world_preconditions.get(opportunity.precondition_key) is not True:
+        if not _schedule_precondition_is_met(state, schedule, world_preconditions, key=opportunity.precondition_key):
             return state
         knows_opportunity = any(
             item.character_id == npc.character_id for item in opportunity.discoveries
@@ -606,6 +631,33 @@ def execute_npc_schedule(
             )
         )
         result_text = "기연 획득"
+
+
+    elif schedule.action_type == "accept_quest":
+        quest = next(
+            (item for item in state.quests if item.quest_id == schedule.target_id),
+            None,
+        )
+        if quest is None:
+            raise ValueError("scheduled quest does not exist")
+        updated_state = accept_npc_quest(
+            state,
+            quest_id=quest.quest_id,
+            character_id=npc.character_id,
+            current_shijin=current_shijin,
+        )
+        new_events.append(
+            EventRecord(
+                event_id=schedule.event_id,
+                occurred_at=occurred_at,
+                location=_location_id(npc.location),
+                cause="NPC 자율 퀘스트 수락",
+                related_entities=[npc.character_id, quest.quest_id],
+                event_type="퀘스트 수락",
+                result="수락",
+            )
+        )
+        result_text = "퀘스트 수락"
 
     elif schedule.action_type == "send_message":
         message = next(
@@ -676,8 +728,8 @@ def execute_npc_schedule(
         opportunities=updated_opportunities,
         npc_messages=updated_messages,
         npc_schedules=updated_schedules,
-        schedule_executions=[*state.schedule_executions, execution],
-        events=[*state.events, *new_events],
+        schedule_executions=[*updated_state.schedule_executions, execution],
+        events=[*updated_state.events, *new_events],
     )
 
 
