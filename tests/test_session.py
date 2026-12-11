@@ -1,0 +1,85 @@
+import pytest
+
+from app.domain.models import GameState, SaveRecord
+from app.services.persistence import SQLiteSaveStore
+from app.services.session import GameSession
+
+
+def test_session_commits_valid_transition_and_returns_isolated_snapshots():
+    session = GameSession(GameState())
+    updated = session.apply(
+        lambda state: GameState.model_validate({
+            **state.model_dump(),
+            "world_tick_shijin": 1,
+        }),
+        expected_world_tick=0,
+    )
+    assert updated.world_tick_shijin == 1
+    updated.world_state["mutated"] = True
+    assert session.snapshot().world_state == {}
+
+
+def test_failed_transition_leaves_previous_state_unchanged():
+    session = GameSession(GameState(world_state={"stable": True}))
+
+    def fail(_state):
+        raise RuntimeError("transition failed")
+
+    with pytest.raises(RuntimeError, match="transition failed"):
+        session.apply(fail, expected_world_tick=0)
+    assert session.snapshot().world_state == {"stable": True}
+
+
+def test_invalid_or_non_game_state_transition_is_not_committed():
+    session = GameSession(GameState())
+    with pytest.raises(TypeError, match="must return GameState"):
+        session.apply(lambda _state: {"world_tick_shijin": 1})
+    with pytest.raises(ValueError):
+        session.apply(lambda _state: GameState.model_construct(world_tick_shijin=-1))
+    assert session.snapshot().world_tick_shijin == 0
+
+
+def test_session_rejects_stale_world_tick_and_backwards_ordinary_transition():
+    session = GameSession(GameState(world_tick_shijin=2))
+    with pytest.raises(ValueError, match="world clock changed"):
+        session.apply(lambda state: state, expected_world_tick=1)
+    with pytest.raises(ValueError, match="backwards"):
+        session.apply(
+            lambda state: GameState.model_validate({
+                **state.model_dump(),
+                "world_tick_shijin": 1,
+            }),
+            expected_world_tick=2,
+        )
+    assert session.snapshot().world_tick_shijin == 2
+
+
+def test_session_advances_world_time_using_canonical_clock():
+    session = GameSession(GameState())
+    updated = session.advance_time(1, expected_world_tick=0)
+    assert updated.world_tick_shijin == 1
+    assert updated.world_state["last_known_datetime"] == "서기 900년 1월 2일 축시"
+
+
+def test_session_restore_requires_verified_save_and_replaces_state_atomically(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "saves.sqlite3")
+    unverified = SaveRecord(
+        save_id="unverified",
+        save_version=1,
+        created_at="2026-12-11T00:00:00Z",
+        in_game_datetime="서기 900년 1월 1일 자시",
+        rule_version="1.1",
+        world_version="2.0",
+        validation_result="미검증",
+        state=GameState(world_tick_shijin=7),
+    )
+    store.save("account-a", unverified)
+    session = GameSession(GameState(world_tick_shijin=2))
+    with pytest.raises(ValueError, match="only externally verified"):
+        session.restore_verified_save(
+            store, "account-a", "unverified",
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:rules",
+        )
+    assert session.snapshot().world_tick_shijin == 2
