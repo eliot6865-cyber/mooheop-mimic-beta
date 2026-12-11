@@ -82,7 +82,8 @@ class WeaponAffinityRecord(CanonicalModel):
     """A character weapon aptitude grade for one weapon category."""
 
     weapon_type: str = Field(min_length=1)
-    grade: Literal["부적합", "미숙", "보통", "적합", "천부"]
+    grade: Literal["둔함", "부족", "평균", "양호", "우수", "천부적", "절대 적성"]
+    roll: int | None = Field(default=None, ge=1, le=100)
 
 
 class CharacterRecord(CanonicalModel):
