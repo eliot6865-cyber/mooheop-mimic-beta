@@ -17,6 +17,7 @@ from app.rules.calculations import (
     calculate_hit_threshold,
     calculate_manual_defense_bonus,
     calculate_mp_cost,
+    calculate_status_recovery_chance_percent,
     validate_d100_roll,
     is_evasion_success,
     is_hit,
@@ -567,8 +568,6 @@ def resolve_status_recovery_attempt(
     d100_roll: int,
 ) -> StatusRecoveryResolution:
     """Resolve one AP-costing status recovery attempt with canonical escalation."""
-    from app.rules.calculations import calculate_status_recovery_chance_percent
-
     chance = calculate_status_recovery_chance_percent(failed_attempts)
     validate_d100_roll(d100_roll)
     remaining_ap = spend_action_points(current_ap, 1)
