@@ -332,6 +332,27 @@ class QuestRecord(CanonicalModel):
         return _validate_nonempty_id_list(value)
 
 
+class QuestRewardClaimRecord(CanonicalModel):
+    """Idempotency ledger for one participant's shared quest-currency claim."""
+
+    claim_id: str = Field(min_length=1)
+    quest_id: str = Field(min_length=1)
+    character_id: str = Field(min_length=1)
+    amount_wen: StrictInt = Field(ge=0)
+    claimed_at_shijin: StrictInt = Field(ge=0)
+    transaction_id: str | None = Field(default=None, min_length=1)
+    event_id: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_payout_pair(self) -> "QuestRewardClaimRecord":
+        if self.amount_wen == 0:
+            if self.transaction_id is not None or self.event_id is not None:
+                raise ValueError("zero-value reward claims cannot reference a currency transaction")
+        elif self.transaction_id is None or self.event_id is None:
+            raise ValueError("positive reward claims require transaction and event IDs")
+        return self
+
+
 class QuestParticipationRecord(CanonicalModel):
     """One character's acceptance and contribution record for one quest."""
 
@@ -362,6 +383,7 @@ class GameState(CanonicalModel):
     currency_transactions: list[CurrencyTransactionRecord] = Field(default_factory=list)
     quests: list[QuestRecord] = Field(default_factory=list)
     quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
+    quest_reward_claims: list[QuestRewardClaimRecord] = Field(default_factory=list)
     families: list[FamilyRecord] = Field(default_factory=list)
     relationships: list[RelationshipRecord] = Field(default_factory=list)
     world_state: dict[str, Any] = Field(default_factory=dict)
@@ -389,6 +411,8 @@ class GameState(CanonicalModel):
         family_ids = [family.family_id for family in self.families]
         currency_transaction_ids = [tx.transaction_id for tx in self.currency_transactions]
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
+        reward_claim_ids = [claim.claim_id for claim in self.quest_reward_claims]
+        reward_claim_keys = [(claim.quest_id, claim.character_id) for claim in self.quest_reward_claims]
         martial_art_ids = [
             art.martial_art_id
             for character in ([self.player] if self.player is not None else []) + self.npcs
@@ -442,6 +466,7 @@ class GameState(CanonicalModel):
             ("quest_id", quest_ids),
             ("family_id", family_ids),
             ("currency_transaction_id", currency_transaction_ids),
+            ("quest_reward_claim_id", reward_claim_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
             ("route_id", route_ids),
@@ -493,6 +518,8 @@ class GameState(CanonicalModel):
 
         if len(participation_keys) != len(set(participation_keys)):
             raise ValueError("duplicate quest participation for character")
+        if len(reward_claim_keys) != len(set(reward_claim_keys)):
+            raise ValueError("duplicate quest reward claim for participant")
         for participation in self.quest_participations:
             if participation.accepted_at_shijin > self.world_tick_shijin:
                 raise ValueError("quest participation is ahead of the world clock")
@@ -524,6 +551,17 @@ class GameState(CanonicalModel):
         }
         npc_ids = {npc.character_id for npc in self.npcs}
         event_ids_set = set(event_ids)
+        for claim in self.quest_reward_claims:
+            if claim.quest_id not in quests_by_id:
+                raise ValueError("quest reward claim references an unknown quest")
+            if claim.character_id not in character_id_set:
+                raise ValueError("quest reward claim references an unknown character")
+            if claim.claimed_at_shijin > self.world_tick_shijin:
+                raise ValueError("quest reward claim is ahead of the world clock")
+            if claim.transaction_id is not None and claim.transaction_id not in currency_transaction_ids:
+                raise ValueError("quest reward claim references an unknown currency transaction")
+            if claim.event_id is not None and claim.event_id not in event_ids_set:
+                raise ValueError("quest reward claim references an unknown event")
         routes_by_id = {route.route_id: route for route in self.travel_routes}
         information_by_id = {info.information_id: info for info in self.information}
         opportunities_by_id = {opportunity.opportunity_id: opportunity for opportunity in self.opportunities}
