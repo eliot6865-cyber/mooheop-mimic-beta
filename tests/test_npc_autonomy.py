@@ -1180,7 +1180,7 @@ def test_unimplemented_npc_trade_schedule_cannot_be_marked_executed():
         event_id="event-trade",
         status="executed",
     )
-    with pytest.raises(ValidationError, match="cannot be marked executed"):
+    with pytest.raises(ValidationError, match="unknown trade offer"):
         GameState(
             npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
             events=[EventRecord(event_id="event-trade", occurred_at="시각", event_type="거래")],

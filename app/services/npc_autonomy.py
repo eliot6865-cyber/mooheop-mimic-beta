@@ -667,6 +667,11 @@ def execute_npc_schedule(
             character_id=npc.character_id,
             current_shijin=current_shijin,
         )
+        completed_offer = offer.model_copy(update={"status": "체결"})
+        updated_state = GameState.model_validate({
+            **updated_state.model_dump(),
+            "trade_offers": [*updated_state.trade_offers, completed_offer.model_dump()],
+        })
         new_events.append(
             EventRecord(
                 event_id=schedule.event_id,
@@ -695,6 +700,10 @@ def execute_npc_schedule(
             "npc_schedules": [
                 item.model_dump() for item in state.npc_schedules
                 if item.schedule_id != schedule.schedule_id
+            ],
+            "trade_offers": [
+                item.model_dump() for item in state.trade_offers
+                if item.offer_id != offer.offer_id
             ],
         })
         updated_state = settle_item_trade(

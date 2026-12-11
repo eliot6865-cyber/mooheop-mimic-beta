@@ -50,15 +50,8 @@ def settle_item_trade(
     if any(trade.trade_id == trade_id for trade in state.trades):
         raise ValueError("trade ID already exists")
     matching_offer = next((offer for offer in state.trade_offers if offer.offer_id == trade_id), None)
-    if matching_offer is not None and (
-        matching_offer.status != "대기"
-        or matching_offer.buyer_id != buyer_id
-        or matching_offer.seller_id != seller_id
-        or matching_offer.item_id != item_id
-        or matching_offer.amount_wen != amount_wen
-        or matching_offer.location_id != trade_location_id
-    ):
-        raise ValueError("trade terms do not match the pending offer")
+    if matching_offer is not None:
+        raise ValueError("agreed trade offers must be settled by their scheduled NPC action")
 
     characters = ([state.player] if state.player is not None else []) + state.npcs
     by_id = {character.character_id: character for character in characters}
