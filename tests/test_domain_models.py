@@ -10,6 +10,7 @@ from app.domain.models import (
     TechniqueRecord,
     WeaponAffinityRecord,
     RelationshipRecord,
+    QuestRecord,
     SaveRecord,
 )
 
