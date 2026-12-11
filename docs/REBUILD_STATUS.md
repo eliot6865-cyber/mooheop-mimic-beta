@@ -433,6 +433,6 @@
 - NPC 자율 일정에서 퀘스트 수락과 합의 거래 실행, 기연 실물 보상 지급.
 - 전체 스택 거래의 원자 정산 및 거래 원장.
 - canonical 12시진 세계 시계와 GameSession 원자 전이/검증 저장본 복원.
-- 1대1 전투 상태 기계와 공격/회피 처리.
-- 최신 검증: 357 passed, 0 failed, Starlette/httpx deprecation warning 1건.
+- 1대1 전투 상태 기계와 공격/회피 처리, 라운드 AP 재설정 및 전투불능 종료.
+- 최신 검증: 359 passed, 0 failed, Starlette/httpx deprecation warning 1건.
 - 미완료 핵심: 1대2/다수 전투, 방어/반격/상태 이상 연동, NPC 장기 목표 선택·정보전, 시장 가격/흥정/부분 스택, 외부 검증기·계정 인증·영속 세션·UI/API·배포.
