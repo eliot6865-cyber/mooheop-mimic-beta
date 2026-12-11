@@ -260,3 +260,22 @@ def test_character_rejects_unknown_cultivation_realm_and_substage():
         CharacterRecord(character_id="char-realm", name="甲", realm="초인")
     with pytest.raises(ValidationError):
         CharacterRecord(character_id="char-stage", name="乙", realm_stage="경지돌파")
+
+
+
+def test_rule_numeric_fields_reject_boolean_values():
+    with pytest.raises(ValidationError):
+        TechniqueRecord(
+            technique_id="tech-bool",
+            name="잘못된 초식",
+            kind="공격",
+            ap_cost=True,
+        )
+    with pytest.raises(ValidationError):
+        MartialArtRecord(
+            martial_art_id="art-bool",
+            name="잘못된 무공",
+            overall_mastery_xp=True,
+        )
+    with pytest.raises(ValidationError):
+        WeaponAffinityRecord(weapon_type="검", grade="둔함", roll=True)
