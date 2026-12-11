@@ -96,7 +96,7 @@ def test_session_save_snapshot_requires_exact_active_state(tmp_path):
         save_id="session-save-1",
         save_version=1,
         created_at="2026-12-12T00:00:00+09:00",
-        in_game_datetime="서기 900년 1월 1일 술시",
+        in_game_datetime="서기 900년 1월 2일 진시",
         rule_version="1.1",
         world_version="2.0",
         validation_result="미검증",
