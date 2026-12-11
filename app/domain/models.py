@@ -427,6 +427,11 @@ class GameState(CanonicalModel):
         for travel in self.npc_travels:
             if travel.started_at_shijin + travel.elapsed_shijin > self.world_tick_shijin:
                 raise ValueError(f"travel {travel.travel_id} is ahead of the world clock")
+            if (
+                travel.status == "이동중"
+                and travel.started_at_shijin + travel.elapsed_shijin != self.world_tick_shijin
+            ):
+                raise ValueError(f"active travel {travel.travel_id} is behind the world clock")
             if travel.npc_id not in npc_ids:
                 raise ValueError(f"travel {travel.travel_id} references an unknown NPC")
             route = routes_by_id.get(travel.route_id)
