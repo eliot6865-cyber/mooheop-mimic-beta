@@ -1,7 +1,7 @@
 """Combat helpers constrained by GAME_RULEBOOK.md.
 
-Missing technique costs/effects and unquantified weapon-affinity effects are
-rejected or left as descriptive data; no values are synthesized here.
+Missing technique costs/effects remain unresolved. Weapon affinity uses only
+the separately documented, user-approved modifier table.
 """
 
 from dataclasses import dataclass
