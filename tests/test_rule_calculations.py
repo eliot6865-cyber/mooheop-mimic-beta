@@ -44,8 +44,8 @@ def test_evasion_threshold_and_roll_direction() -> None:
     threshold = calculate_evasion_threshold(agi=50, sense=40,
         movement_mastery_stars=2, movement_mastered=False)
     assert threshold == 66
-    assert is_evasion_success(64, threshold)
-    assert not is_evasion_success(63, threshold)
+    assert is_evasion_success(66, threshold)
+    assert not is_evasion_success(65, threshold)
 
 
 def test_critical_chance_is_capped_at_thirty_percent() -> None:
