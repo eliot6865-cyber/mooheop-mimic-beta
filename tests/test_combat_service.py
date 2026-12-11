@@ -175,7 +175,11 @@ def test_evasion_requires_a_known_movement_martial_art():
 
 def test_combat_round_resets_ap_after_both_fighters_exhaust_their_turns():
     state = start(combat_state())
-    npc = state.npcs[0].model_copy(update={"martial_arts": [attacking_art()]})
+    npc_art = attacking_art().model_copy(update={
+        "martial_art_id": "art-sword-npc",
+        "techniques": [attacking_art().techniques[0].model_copy(update={"technique_id": "tech-slash-npc"})],
+    })
+    npc = state.npcs[0].model_copy(update={"martial_arts": [npc_art]})
     state = GameState.model_validate({**state.model_dump(), "npcs": [npc.model_dump()]})
     state = attack(state)
 
@@ -186,8 +190,8 @@ def test_combat_round_resets_ap_after_both_fighters_exhaust_their_turns():
             encounter_id="fight-1",
             actor_id="npc-a",
             target_id="player",
-            martial_art_id="art-sword",
-            technique_id="tech-slash",
+            martial_art_id="art-sword-npc",
+            technique_id="tech-slash-npc",
             hit_roll=100,
             critical_roll=100,
             evasion_selected=False,
