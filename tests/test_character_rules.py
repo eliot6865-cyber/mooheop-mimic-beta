@@ -4,6 +4,7 @@ from app.rules.character import (
     TalentGrade,
     classify_talent_roll,
     simultaneous_meditation_method_limit,
+    resolve_realm_breakthrough,
 )
 
 
@@ -43,3 +44,70 @@ def test_talent_controls_simultaneous_meditation_method_limit(grade, expected_li
 def test_talent_roll_rejects_invalid_d100_values(roll):
     with pytest.raises(ValueError):
         classify_talent_roll(roll)
+
+
+
+def _stats():
+    return {"STR": 10, "AGI": 11, "STA": 12, "DUR": 13, "SENSE": 14}
+
+
+def test_realm_breakthrough_requires_peak_and_verified_basis():
+    with pytest.raises(ValueError, match="극의"):
+        resolve_realm_breakthrough(
+            realm="삼류",
+            substage="완숙",
+            core_stats=_stats(),
+            breakthrough_basis_confirmed=True,
+            succeeded=True,
+        )
+    with pytest.raises(ValueError, match="special pill"):
+        resolve_realm_breakthrough(
+            realm="삼류",
+            substage="극의",
+            core_stats=_stats(),
+            breakthrough_basis_confirmed=False,
+            succeeded=True,
+        )
+
+
+def test_failed_realm_breakthrough_does_not_change_state():
+    stats = _stats()
+    result = resolve_realm_breakthrough(
+        realm="삼류",
+        substage="극의",
+        core_stats=stats,
+        breakthrough_basis_confirmed=True,
+        succeeded=False,
+    )
+    assert result.realm == "삼류"
+    assert result.substage == "극의"
+    assert result.core_stats == stats
+    assert result.advanced is False
+    assert stats["STR"] == 10
+
+
+def test_successful_realm_breakthrough_advances_one_realm_and_adds_two_stats():
+    result = resolve_realm_breakthrough(
+        realm="삼류",
+        substage="극의",
+        core_stats=_stats(),
+        breakthrough_basis_confirmed=True,
+        succeeded=True,
+    )
+    assert result.realm == "이류"
+    assert result.substage == "초입"
+    assert result.core_stats == {
+        "STR": 12, "AGI": 13, "STA": 14, "DUR": 15, "SENSE": 16
+    }
+    assert result.advanced is True
+
+
+def test_realm_breakthrough_does_not_invent_a_success_probability():
+    with pytest.raises(ValueError):
+        resolve_realm_breakthrough(
+            realm="생사경",
+            substage="극의",
+            core_stats=_stats(),
+            breakthrough_basis_confirmed=True,
+            succeeded=True,
+        )
