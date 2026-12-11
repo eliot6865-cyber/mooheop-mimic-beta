@@ -296,7 +296,7 @@ def test_currency_reward_claim_requires_clock_and_positive_contribution():
         claim_quest_currency_reward(
             incomplete_quest, quest_id="quest-1", character_id="npc-a",
             total_amount_wen=100, payer_id="player", claim_id="claim-x",
-            occurred_at="시각", current_shijin=3,
+            transaction_id=None, event_id=None, occurred_at="시각", current_shijin=3,
         )
     with pytest.raises(ValueError, match="current world clock"):
         claim_quest_currency_reward(

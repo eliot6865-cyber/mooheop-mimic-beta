@@ -253,8 +253,6 @@ def claim_quest_currency_reward(
     quest = _quest_and_participant(state, quest_id, character_id)
     if quest.status != "완료":
         raise ValueError("quest must be completed before reward claims")
-    if any(p.quest_id == quest_id and p.status in _ACTIVE for p in state.quest_participations):
-        raise ValueError("all quest participants must reach a terminal status before reward claims")
     prior_claims = [claim for claim in state.quest_reward_claims if claim.quest_id == quest_id]
     if any(claim.total_amount_wen != total_amount_wen or claim.payer_id != payer_id for claim in prior_claims):
         raise ValueError("reward claims must use the original reward pool and payer")
@@ -267,6 +265,8 @@ def claim_quest_currency_reward(
     )
     if participant is None or participant.status != "완료":
         raise ValueError("only a completed quest participant can claim a reward")
+    if any(p.quest_id == quest_id and p.status in _ACTIVE for p in state.quest_participations):
+        raise ValueError("all quest participants must reach a terminal status before reward claims")
     completed = {
         p.character_id: p.contribution
         for p in state.quest_participations
