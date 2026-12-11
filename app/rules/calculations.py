@@ -280,6 +280,8 @@ def apply_realm_advancement(
         raise ValueError("stats must contain exactly STR, AGI, STA, DUR, SENSE")
     for key, value in stats.items():
         _non_negative_int(key, value)
+        if value < 1:
+            raise ValueError(f"{key} must be a positive core stat")
     _non_negative_int("substage_advancements", substage_advancements)
     _non_negative_int("major_realm_advancements", major_realm_advancements)
     increase = substage_advancements + (2 * major_realm_advancements)
@@ -294,6 +296,8 @@ def calculate_stat_xp_progress(
 ) -> tuple[int, int]:
     """Convert each 100 XP to +1 stat and carry the remainder forward."""
     _non_negative_int("current_stat", current_stat)
+    if current_stat < 1:
+        raise ValueError("current_stat must be a positive integer")
     _non_negative_int("current_xp", current_xp)
     _non_negative_int("gained_xp", gained_xp)
     if not isinstance(allow_over_100, bool):
