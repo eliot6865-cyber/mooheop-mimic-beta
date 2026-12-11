@@ -503,3 +503,15 @@ def test_event_quest_and_martial_compatibility_id_lists_reject_blank_values():
             name="호환 무공",
             compatible_weapons=[" "],
         )
+
+
+
+@pytest.mark.parametrize("grade", ["F", "E", "D", "C", "B", "A", "S", "SS"])
+def test_quest_accepts_canonical_difficulty_grades(grade):
+    quest = QuestRecord(quest_id=f"quest-{grade}", grade=grade)
+    assert quest.grade == grade
+
+
+def test_quest_rejects_grade_outside_f_to_ss_scale():
+    with pytest.raises(ValidationError):
+        QuestRecord(quest_id="quest-invalid-grade", grade="SSS")
