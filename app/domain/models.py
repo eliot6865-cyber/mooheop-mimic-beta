@@ -44,7 +44,7 @@ class ItemRecord(CanonicalModel):
     category: str = Field(min_length=1)
     name: str = Field(min_length=1)
     quantity: StrictInt = Field(gt=0)
-    weight: Any
+    weight: Decimal | str | None
     owner_id: str | None = Field(default=None, min_length=1)
     holder_id: str | None = Field(default=None, min_length=1)
     current_location: Any = None
@@ -59,13 +59,16 @@ class ItemRecord(CanonicalModel):
     def validate_weight(cls, value):
         if isinstance(value, bool):
             raise ValueError("weight cannot be boolean")
-        if isinstance(value, (int, float, Decimal)):
+        if isinstance(value, (int, float, Decimal, str)):
             try:
                 numeric_weight = Decimal(str(value))
-            except (InvalidOperation, TypeError, ValueError) as exc:
-                raise ValueError("numeric weight must be finite and non-negative") from exc
+            except (InvalidOperation, TypeError, ValueError):
+                if isinstance(value, str):
+                    return value
+                raise ValueError("numeric weight must be finite and non-negative")
             if not numeric_weight.is_finite() or numeric_weight < 0:
                 raise ValueError("numeric weight must be finite and non-negative")
+            return numeric_weight
         return value
 
 
