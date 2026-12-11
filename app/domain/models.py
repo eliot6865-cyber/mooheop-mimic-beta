@@ -7,7 +7,7 @@ Unknown canonical payload shapes remain opaque until separately specified.
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 
 class CanonicalModel(BaseModel):
@@ -22,7 +22,7 @@ class ItemRecord(CanonicalModel):
     item_id: str = Field(min_length=1)
     category: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    quantity: int = Field(ge=0)
+    quantity: StrictInt = Field(ge=0)
     weight: Any
     owner_id: str | None = None
     holder_id: str | None = None
@@ -91,7 +91,7 @@ class CharacterRecord(CanonicalModel):
 
     character_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    age: int | None = Field(default=None, ge=0)
+    age: StrictInt | None = Field(default=None, ge=0)
     gender: str | None = None
     origin: Any = None
     occupation: Any = None
@@ -102,10 +102,10 @@ class CharacterRecord(CanonicalModel):
     weapon_affinity: WeaponAffinityRecord | None = None
     realm: Any = None
     realm_stage: Any = None
-    hp: int | None = Field(default=None, ge=0)
-    mp: int | None = Field(default=None, ge=0)
-    core_stats: dict[str, int] = Field(default_factory=dict)
-    xp: dict[str, int] = Field(default_factory=dict)
+    hp: StrictInt | None = Field(default=None, ge=0)
+    mp: StrictInt | None = Field(default=None, ge=0)
+    core_stats: dict[str, StrictInt] = Field(default_factory=dict)
+    xp: dict[str, StrictInt] = Field(default_factory=dict)
     meridians_dantian: dict[str, Any] = Field(default_factory=dict)
     martial_arts: list[MartialArtRecord] = Field(default_factory=list)
     injuries: list[Any] = Field(default_factory=list)
