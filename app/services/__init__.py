@@ -10,6 +10,7 @@ from app.services.character_progression import (
     apply_martial_art_mastery_xp,
 )
 from app.services.inventory import record_item_acquisition
+from app.services.persistence import SQLiteSaveStore
 from app.services.npc_autonomy import (
     advance_npc_travel_record,
     advance_npc_travels,
@@ -31,6 +32,7 @@ __all__ = [
     "resolve_character_realm_breakthrough",
     "apply_martial_art_mastery_xp",
     "record_item_acquisition",
+    "SQLiteSaveStore",
     "advance_npc_travel_record",
     "advance_npc_travels",
     "advance_world_time",
