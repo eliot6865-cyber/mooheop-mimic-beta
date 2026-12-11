@@ -1,7 +1,7 @@
 """Same-location information sharing, rumor, distortion, and leak records."""
 
 from app.domain.models import EventRecord, GameState
-from app.domain.npc_models import InformationRecord, InformationTransmissionRecord
+from app.domain.npc_models import InformationRecord, InformationTransmissionRecord, InformationTransmissionPlanRecord
 
 
 def _location_id(value):
@@ -107,10 +107,15 @@ def transmit_information(
         occurred_at_shijin=current_shijin,
         event_id=event_id,
     )
+    updated_plans = [
+        plan.model_copy(update={"status": "전달"}) if plan.transmission_id == transmission_id else plan
+        for plan in state.information_transmission_plans
+    ]
     return GameState.model_validate({
         **state.model_dump(),
         "information": [info.model_dump() for info in updated_information],
         "information_transmissions": [*state.information_transmissions, transmission.model_dump()],
+        "information_transmission_plans": [plan.model_dump() for plan in updated_plans],
         "events": [*state.events, event.model_dump()],
     })
 
@@ -140,9 +145,11 @@ def create_information_transmission_plan(
         plan.transmission_id == transmission_id for plan in state.information_transmission_plans
     ):
         raise ValueError("information transmission ID already exists or is reserved")
-    if plan_event_id == transmission_event_id or plan_event_id in {event.event_id for event in state.events}:
+    reserved_plan_events = {plan.plan_event_id for plan in state.information_transmission_plans}
+    reserved_transmission_events = {plan.transmission_event_id for plan in state.information_transmission_plans}
+    if plan_event_id == transmission_event_id or plan_event_id in {event.event_id for event in state.events} | reserved_transmission_events:
         raise ValueError("information plan event ID is invalid or already used")
-    if transmission_event_id in {event.event_id for event in state.events}:
+    if transmission_event_id in {event.event_id for event in state.events} | reserved_plan_events | reserved_transmission_events:
         raise ValueError("information transmission event ID is already used")
     characters = ([state.player] if state.player is not None else []) + state.npcs
     by_id = {character.character_id: character for character in characters}

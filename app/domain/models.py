@@ -622,6 +622,7 @@ class GameState(CanonicalModel):
         information_transmission_ids = [item.transmission_id for item in self.information_transmissions]
         information_plan_ids = [item.plan_id for item in self.information_transmission_plans]
         information_plan_transmission_ids = [item.transmission_id for item in self.information_transmission_plans]
+        information_plan_transmission_event_ids = [item.transmission_event_id for item in self.information_transmission_plans]
         message_ids = [message.message_id for message in self.npc_messages]
         opportunity_ids = [opportunity.opportunity_id for opportunity in self.opportunities]
         discovery_ids = [
@@ -672,6 +673,7 @@ class GameState(CanonicalModel):
             ("information_transmission_id", information_transmission_ids),
             ("information_plan_id", information_plan_ids),
             ("information_plan_transmission_id", information_plan_transmission_ids),
+            ("information_plan_transmission_event_id", information_plan_transmission_event_ids),
             ("message_id", message_ids),
             ("opportunity_id", opportunity_ids),
             ("discovery_id", discovery_ids),
@@ -882,6 +884,7 @@ class GameState(CanonicalModel):
                     or transmission.recipient_id != plan.recipient_id
                     or transmission.mode != plan.mode
                     or transmission.event_id != plan.transmission_event_id
+                    or transmission.resulting_information_id != (plan.resulting_information_id or plan.source_information_id)
                 ):
                     raise ValueError(f"delivered information plan {plan.plan_id} has no matching transmission")
             elif transmission is not None:
