@@ -6,6 +6,7 @@ or activate a restored game state.
 """
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from app.domain.models import SaveRecord
@@ -27,7 +28,7 @@ class SQLiteSaveStore:
         return connection
 
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS saves (
@@ -46,6 +47,7 @@ class SQLiteSaveStore:
                 )
                 """
             )
+            connection.commit()
 
     @staticmethod
     def _validate_account_id(account_id: str) -> str:
@@ -96,7 +98,7 @@ class SQLiteSaveStore:
         account = self._validate_account_id(account_id)
         if not isinstance(save_id, str) or not save_id.strip():
             raise ValueError("save_id must be a non-empty string")
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             row = connection.execute(
                 """
                 SELECT payload_json FROM saves
@@ -111,7 +113,7 @@ class SQLiteSaveStore:
     def list_saves(self, account_id: str) -> list[SaveRecord]:
         """Return this account's snapshots in insertion order."""
         account = self._validate_account_id(account_id)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             rows = connection.execute(
                 """
                 SELECT payload_json FROM saves
