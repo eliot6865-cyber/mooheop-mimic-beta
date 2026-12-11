@@ -624,6 +624,8 @@ def run_due_npc_schedules(
     """Run due NPC schedules in deterministic NPC-ID order as one pure update."""
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin < 0:
         raise ValueError("current_shijin must be a non-negative integer")
+    if current_shijin != state.world_tick_shijin:
+        raise ValueError("schedule processing must use the current world tick")
     due = sorted(
         (
             item for item in state.npc_schedules
@@ -663,7 +665,7 @@ def advance_world_time(
     for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
         updated = advance_npc_travels(updated, 1)
         updated = deliver_due_npc_messages(updated, tick)
-        timestamp = occurred_at_by_tick.get(tick) or updated.world_state.get("last_known_datetime")
+        timestamp = occurred_at_by_tick.get(tick)
         preconditions = world_preconditions_by_tick.get(tick, updated.world_preconditions)
         updated = _replace_state(updated, world_preconditions=preconditions)
         needs_timestamp = any(
