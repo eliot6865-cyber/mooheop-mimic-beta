@@ -310,6 +310,8 @@ def test_npc_message_is_delivered_only_after_route_time_and_at_destination():
         sender_id="npc-a",
         recipient_id="player",
         route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
         information_ids=["info-1"],
         sent_at_shijin=0,
         arrival_at_shijin=2,
