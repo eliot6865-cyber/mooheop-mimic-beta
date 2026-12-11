@@ -423,3 +423,35 @@ def test_martial_mastery_flags_reject_coercible_non_boolean_values(bad_boolean):
             name="엄격한 통달 상태",
             overall_mastered=bad_boolean,
         )
+
+
+
+@pytest.mark.parametrize("bad_weight", [True, False, -0.1, float("nan"), float("inf")])
+def test_item_rejects_invalid_numeric_weight_values(bad_weight):
+    with pytest.raises(ValidationError):
+        ItemRecord(
+            item_id="item-bad-weight",
+            category="잡화",
+            name="무게 오류 물품",
+            quantity=1,
+            weight=bad_weight,
+        )
+
+
+def test_item_allows_unknown_or_zero_weight_values():
+    unknown = ItemRecord(
+        item_id="item-unknown-weight",
+        category="잡화",
+        name="무게 미확인 물품",
+        quantity=1,
+        weight="미확인",
+    )
+    zero = ItemRecord(
+        item_id="item-zero-weight",
+        category="잡화",
+        name="무게 0 물품",
+        quantity=1,
+        weight=0,
+    )
+    assert unknown.weight == "미확인"
+    assert zero.weight == 0
