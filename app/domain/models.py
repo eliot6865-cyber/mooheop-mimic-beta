@@ -272,7 +272,7 @@ class RelationshipRecord(CanonicalModel):
 
 
 class QuestRecord(CanonicalModel):
-    """Quest fields described in GAME_RULEBOOK.md and QUICK_GUIDE.md."""
+    """Quest fields plus approved cooperative/exclusive acceptance state."""
 
     quest_id: str = Field(min_length=1)
     grade: Literal["F", "E", "D", "C", "B", "A", "S", "SS"] | None = None
@@ -287,11 +287,39 @@ class QuestRecord(CanonicalModel):
     contribution: Any = None
     status: Any = None
     result: Any = None
+    acceptance_mode: Literal["협력", "선점"] | None = None
+    reserved_by: str | None = Field(default=None, min_length=1)
+    reservation_started_at_shijin: StrictInt | None = Field(default=None, ge=0)
+    reopen_at_shijin: StrictInt | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_reservation_state(self) -> "QuestRecord":
+        if self.reserved_by is None:
+            if self.reservation_started_at_shijin is not None:
+                raise ValueError("reservation start requires reserved_by")
+        elif self.acceptance_mode != "선점":
+            raise ValueError("only exclusive quests can hold a reservation")
+        elif self.reservation_started_at_shijin is None:
+            raise ValueError("exclusive reservation requires a start time")
+        if self.reopen_at_shijin is not None and self.reservation_started_at_shijin is not None:
+            if self.reopen_at_shijin < self.reservation_started_at_shijin:
+                raise ValueError("quest reopen time cannot precede reservation")
+        return self
 
     @field_validator("related_entities")
     @classmethod
     def validate_quest_entity_ids(cls, value: list[str]) -> list[str]:
         return _validate_nonempty_id_list(value)
+
+
+class QuestParticipationRecord(CanonicalModel):
+    """One character's acceptance and contribution record for one quest."""
+
+    quest_id: str = Field(min_length=1)
+    character_id: str = Field(min_length=1)
+    accepted_at_shijin: StrictInt = Field(ge=0)
+    status: Literal["수락", "진행중", "완료", "포기", "실패"] = "수락"
+    contribution: dict[str, Any] = Field(default_factory=dict)
 
 
 def _location_id_for_validation(location: Any) -> str | None:
@@ -312,6 +340,7 @@ class GameState(CanonicalModel):
     items: list[ItemRecord] = Field(default_factory=list)
     events: list[EventRecord] = Field(default_factory=list)
     quests: list[QuestRecord] = Field(default_factory=list)
+    quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
     relationships: list[RelationshipRecord] = Field(default_factory=list)
     world_state: dict[str, Any] = Field(default_factory=dict)
     factions: dict[str, Any] = Field(default_factory=dict)
@@ -335,6 +364,7 @@ class GameState(CanonicalModel):
         item_ids = [item.item_id for item in self.items]
         event_ids = [event.event_id for event in self.events]
         quest_ids = [quest.quest_id for quest in self.quests]
+        participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         martial_art_ids = [
             art.martial_art_id
             for character in ([self.player] if self.player is not None else []) + self.npcs
@@ -434,6 +464,27 @@ class GameState(CanonicalModel):
                     raise ValueError(
                         f"unexecuted schedule {schedule.schedule_id} reuses an acquisition result ID"
                     )
+
+        if len(participation_keys) != len(set(participation_keys)):
+            raise ValueError("duplicate quest participation for character")
+        quests_by_id = {quest.quest_id: quest for quest in self.quests}
+        character_id_set = set(character_ids)
+        for participation in self.quest_participations:
+            if participation.quest_id not in quests_by_id:
+                raise ValueError("quest participation references an unknown quest")
+            if participation.character_id not in character_id_set:
+                raise ValueError("quest participation references an unknown character")
+        for quest in self.quests:
+            if quest.reserved_by is not None:
+                if quest.reserved_by not in character_id_set:
+                    raise ValueError("quest reservation references an unknown character")
+                if not any(
+                    p.quest_id == quest.quest_id
+                    and p.character_id == quest.reserved_by
+                    and p.status in ("수락", "진행중")
+                    for p in self.quest_participations
+                ):
+                    raise ValueError("quest reservation owner must be an active participant")
 
         character_by_id = {
             character.character_id: character
@@ -707,6 +758,7 @@ __all__ = [
     "TechniqueRecord",
     "WeaponAffinityRecord",
     "QuestRecord",
+    "QuestParticipationRecord",
     "RelationshipRecord",
     "SaveRecord",
 ]
