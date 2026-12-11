@@ -157,8 +157,16 @@ def record_quest_contribution(
     rating: int | float,
 ) -> GameState:
     """Record a normalized 0..100 contribution rating for an active participant."""
-    if category not in {"combat", "intelligence", "investigation", "negotiation", "material_support"}:
+    allowed = {
+        "combat.damage", "combat.kills", "combat.ally_protection",
+        "combat.suppression", "combat.dangerous_engagement",
+        "combat.outcome_impact", "intelligence", "investigation",
+        "negotiation", "material_support",
+    }
+    if category not in allowed:
         raise ValueError("unknown quest contribution category")
+    if isinstance(rating, bool) or not isinstance(rating, (int, float)) or not 0 <= rating <= 100:
+        raise ValueError("quest contribution rating must be from 0 to 100")
     _quest_and_participant(state, quest_id, character_id)
     target = next(
         (p for p in state.quest_participations
@@ -167,7 +175,16 @@ def record_quest_contribution(
     )
     if target is None or target.status not in _ACTIVE:
         raise ValueError("contribution requires an active quest participant")
-    contribution = {**target.contribution, category: rating}
+    if category.startswith("combat."):
+        combat = dict(target.contribution.get("combat", {}))
+        component = category.split(".", 1)[1]
+        combat[component] = max(combat.get(component, 0), rating)
+        contribution = {**target.contribution, "combat": combat}
+    else:
+        contribution = {
+            **target.contribution,
+            category: max(target.contribution.get(category, 0), rating),
+        }
     updated = QuestParticipationRecord.model_validate({
         **target.model_dump(),
         "status": "진행중",
