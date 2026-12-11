@@ -1241,3 +1241,15 @@ def test_npc_information_message_and_reward_reference_lists_reject_blank_ids():
             precondition_key="open",
             reward_definition_ids=[" "],
         )
+
+
+
+def test_opportunity_rejects_duplicate_reward_definition_ids():
+    with pytest.raises(ValidationError, match="reward definition IDs must be unique"):
+        OpportunityRecord(
+            opportunity_id="opportunity-duplicate-rewards",
+            location_id="place-a",
+            available_from_shijin=0,
+            precondition_key="open",
+            reward_definition_ids=["reward-a", "reward-a"],
+        )
