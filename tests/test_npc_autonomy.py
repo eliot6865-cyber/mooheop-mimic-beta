@@ -1106,3 +1106,34 @@ def test_private_information_alone_does_not_enable_opportunity_acquisition():
             event_id="event-acquisition-private-only",
             occurred_at="서기 900년 1월 1일 자시",
         )
+
+
+
+def test_unimplemented_npc_trade_schedule_cannot_be_marked_executed():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-trade",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="trade",
+        target_id="trade-target",
+        precondition_key="trade_ready",
+        execution_id="execution-trade",
+        event_id="event-trade",
+        status="executed",
+    )
+    with pytest.raises(ValidationError, match="cannot be marked executed"):
+        GameState(
+            npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+            events=[EventRecord(event_id="event-trade", occurred_at="시각", event_type="거래")],
+            npc_schedules=[schedule],
+            schedule_executions=[
+                ScheduleExecutionRecord(
+                    execution_id="execution-trade",
+                    schedule_id="schedule-trade",
+                    npc_id="npc-a",
+                    executed_at_shijin=0,
+                    event_id="event-trade",
+                    result="거래 완료",
+                )
+            ],
+        )
