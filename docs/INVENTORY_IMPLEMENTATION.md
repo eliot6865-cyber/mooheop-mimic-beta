@@ -9,6 +9,7 @@
 - `ItemRecord`는 고유 ID, 분류, 이름, 수량, 무게, 소유자, 보유자, 위치, 상태, 효과, 출처, 획득 사건 ID, 정보 신뢰도를 분리 보존한다.
 - 소유자(`owner_id`)와 실제 보유자(`holder_id`)는 서로 다른 필드이며 서로 다를 수 있다.
 - `acquisition_event_id`는 동일 GameState 안에 실제 존재하는 사건 ID여야 한다.
+- 소유자가 지정된 물품은 반드시 `acquisition_event_id`를 가져야 하며, 출처 사건이 없는 소유권은 GameState 검증에서 거부한다.
 - `record_item_acquisition`는 호출자가 제공한 물품과 취득 사건을 하나의 새 GameState로 함께 검증한다.
 - 취득 시 고유 물품 ID와 사건 ID 중복을 거부한다.
 - 실제 취득은 소유자를 명시해야 한다. 단순 발견/관찰만으로 이 함수를 호출해 소유권을 만들 수 없다.
