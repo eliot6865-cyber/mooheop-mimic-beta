@@ -1,0 +1,150 @@
+"""Typed NPC autonomy, travel, information, and opportunity records.
+
+The models describe approved data contracts only. They do not generate IDs,
+invent travel speeds, or execute schedules.
+"""
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+
+
+class NpcModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class TravelSegmentRecord(NpcModel):
+    origin_location_id: str = Field(min_length=1)
+    destination_location_id: str = Field(min_length=1)
+    distance_li: Decimal = Field(gt=0)
+    travel_time_shijin: StrictInt = Field(ge=1)
+    travel_mode: str = Field(min_length=1)
+
+
+class TravelRouteRecord(NpcModel):
+    route_id: str = Field(min_length=1)
+    origin_location_id: str = Field(min_length=1)
+    destination_location_id: str = Field(min_length=1)
+    segments: list[TravelSegmentRecord] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_route_continuity(self) -> "TravelRouteRecord":
+        if self.segments[0].origin_location_id != self.origin_location_id:
+            raise ValueError("first route segment must start at route origin")
+        if self.segments[-1].destination_location_id != self.destination_location_id:
+            raise ValueError("last route segment must end at route destination")
+        for previous, following in zip(self.segments, self.segments[1:]):
+            if previous.destination_location_id != following.origin_location_id:
+                raise ValueError("route segments must be geographically contiguous")
+        return self
+
+    @property
+    def total_distance_li(self) -> Decimal:
+        return sum((segment.distance_li for segment in self.segments), Decimal("0"))
+
+    @property
+    def total_travel_time_shijin(self) -> int:
+        return sum(segment.travel_time_shijin for segment in self.segments)
+
+
+class NpcTravelRecord(NpcModel):
+    travel_id: str = Field(min_length=1)
+    npc_id: str = Field(min_length=1)
+    route_id: str = Field(min_length=1)
+    started_at_shijin: StrictInt = Field(ge=0)
+    elapsed_shijin: StrictInt = Field(ge=0)
+    current_location_id: str = Field(min_length=1)
+    distance_traveled_li: Decimal = Field(ge=0)
+    status: Literal["이동중", "도착", "중단"]
+
+
+class NpcScheduleRecord(NpcModel):
+    """A one-shot scheduled NPC action; recurring instances get distinct IDs."""
+
+    schedule_id: str = Field(min_length=1)
+    npc_id: str = Field(min_length=1)
+    due_at_shijin: StrictInt = Field(ge=0)
+    action_type: Literal["travel", "discover", "acquire", "trade", "send_message"]
+    target_id: str = Field(min_length=1)
+    precondition_key: str = Field(min_length=1)
+    execution_id: str = Field(min_length=1)
+    event_id: str = Field(min_length=1)
+    status: Literal["pending", "executed", "cancelled"] = "pending"
+
+
+class ScheduleExecutionRecord(NpcModel):
+    execution_id: str = Field(min_length=1)
+    schedule_id: str = Field(min_length=1)
+    npc_id: str = Field(min_length=1)
+    executed_at_shijin: StrictInt = Field(ge=0)
+    event_id: str = Field(min_length=1)
+    result: str = Field(min_length=1)
+
+
+class InformationRecord(NpcModel):
+    information_id: str = Field(min_length=1)
+    subject_id: str = Field(min_length=1)
+    source_event_id: str = Field(min_length=1)
+    confidence: Literal["확인", "추정", "소문", "미검증"]
+    visibility: Literal["공개", "비공개"]
+    summary: str = Field(min_length=1)
+    known_by: list[str] = Field(default_factory=list)
+
+
+class NpcMessageRecord(NpcModel):
+    """A physical message carrying references to information already known by its sender."""
+
+    message_id: str = Field(min_length=1)
+    sender_id: str = Field(min_length=1)
+    recipient_id: str = Field(min_length=1)
+    route_id: str = Field(min_length=1)
+    information_ids: list[str] = Field(min_length=1)
+    sent_at_shijin: StrictInt = Field(ge=0)
+    arrival_at_shijin: StrictInt = Field(ge=0)
+    delivered_at_shijin: StrictInt | None = Field(default=None, ge=0)
+
+
+class OpportunityDiscoveryRecord(NpcModel):
+    discovery_id: str = Field(min_length=1)
+    character_id: str = Field(min_length=1)
+    discovered_at_shijin: StrictInt = Field(ge=0)
+    event_id: str = Field(min_length=1)
+    source: Literal["현장", "정보"]
+
+
+class OpportunityAcquisitionRecord(NpcModel):
+    acquisition_id: str = Field(min_length=1)
+    character_id: str = Field(min_length=1)
+    acquired_at_shijin: StrictInt = Field(ge=0)
+    event_id: str = Field(min_length=1)
+
+
+class OpportunityRecord(NpcModel):
+    opportunity_id: str = Field(min_length=1)
+    location_id: str = Field(min_length=1)
+    available_from_shijin: StrictInt = Field(ge=0)
+    expires_at_shijin: StrictInt | None = Field(default=None, ge=0)
+    precondition_key: str = Field(min_length=1)
+    discoveries: list[OpportunityDiscoveryRecord] = Field(default_factory=list)
+    acquisition: OpportunityAcquisitionRecord | None = None
+    reward_definition_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_deadline(self) -> "OpportunityRecord":
+        if self.expires_at_shijin is not None and self.expires_at_shijin <= self.available_from_shijin:
+            raise ValueError("opportunity expiry must be after its availability")
+        return self
+
+
+__all__ = [
+    "InformationRecord",
+    "NpcMessageRecord",
+    "NpcScheduleRecord",
+    "NpcTravelRecord",
+    "OpportunityAcquisitionRecord",
+    "OpportunityDiscoveryRecord",
+    "OpportunityRecord",
+    "ScheduleExecutionRecord",
+    "TravelRouteRecord",
+    "TravelSegmentRecord",
+]
