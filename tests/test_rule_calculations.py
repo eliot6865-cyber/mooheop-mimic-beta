@@ -14,7 +14,7 @@ from app.rules.calculations import (
     calculate_evasion_threshold,
     calculate_hit_threshold,
     calculate_manual_defense_bonus,
-    calculate_max_hp,
+    calculate_max_hp,\n    calculate_max_hp_for_cultivation,\n    calculate_max_mp,\n    calculate_hp_recovery_amount,\n    calculate_substage_hp_bonus,
     calculate_mp_cost,
     calculate_mp_discount_percent,
     calculate_stat_xp_progress,
@@ -117,3 +117,26 @@ def test_final_damage_respects_ten_percent_base_floor():
 
 def test_critical_damage_uses_exact_one_point_five_multiplier():
     assert calculate_critical_damage(101) == Decimal("151.5")
+
+
+
+def test_substage_hp_bonus_uses_only_the_current_major_realm():
+    assert calculate_substage_hp_bonus("삼류", "극의") == 10
+    assert calculate_substage_hp_bonus("일류", "완숙") == 8
+    assert calculate_substage_hp_bonus("생사경", "극의") == 50
+    assert calculate_max_hp_for_cultivation(50, "일류", "완숙") == 248
+
+
+def test_max_mp_uses_meridian_dantian_and_cultivation_values():
+    assert calculate_max_mp(10, 20, "절정", "극의") == 50 + 20 + 40 + 35 + 10
+    assert calculate_max_mp(None, None, "절정", "초입", specific_meditation_max_mp=333) == 333
+    with pytest.raises(ValueError, match="capacities are required"):
+        calculate_max_mp(None, 20, "절정", "초입")
+
+
+def test_hp_recovery_uses_rest_sleep_and_combat_rules():
+    assert calculate_hp_recovery_amount(100, "rest") == 2
+    assert calculate_hp_recovery_amount(100, "sleep") == 4
+    assert calculate_hp_recovery_amount(100, "rest", duration_shijin=3) == 6
+    assert calculate_hp_recovery_amount(100, "combat") == 0
+    assert calculate_hp_recovery_amount(10, "rest") == 1
