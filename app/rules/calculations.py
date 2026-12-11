@@ -118,7 +118,7 @@ def calculate_hit_threshold(
 
 def is_hit(roll: int, threshold: int) -> bool:
     validate_d100_roll(roll)
-    if not isinstance(threshold, int) or not 1 <= threshold <= 99:
+    if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 99:
         raise ValueError("hit threshold must be from 1 to 99")
     return roll >= threshold
 
@@ -141,7 +141,7 @@ def calculate_evasion_threshold(
 
 def is_evasion_success(roll: int, threshold: int) -> bool:
     validate_d100_roll(roll)
-    if not isinstance(threshold, int) or not 5 <= threshold <= 95:
+    if isinstance(threshold, bool) or not isinstance(threshold, int) or not 5 <= threshold <= 95:
         raise ValueError("evasion threshold must be from 5 to 95")
     return roll >= threshold
 
