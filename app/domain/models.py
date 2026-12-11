@@ -364,8 +364,9 @@ class GameState(CanonicalModel):
                     raise ValueError(f"message {message.message_id} references unknown information")
                 if info.visibility != "공개" or message.sender_id not in info.known_by:
                     raise ValueError(f"message {message.message_id} attempts to transfer private or unknown information")
-            if message.delivered_at_shijin is not None and message.delivered_at_shijin < message.arrival_at_shijin:
-                raise ValueError(f"message {message.message_id} is marked delivered before arrival")
+            if message.delivered_at_shijin is not None:
+                if not message.sent or message.delivered_at_shijin != message.arrival_at_shijin:
+                    raise ValueError(f"message {message.message_id} delivery timestamp/status is inconsistent")
 
         for schedule in self.npc_schedules:
             if schedule.npc_id not in npc_ids:
@@ -380,6 +381,10 @@ class GameState(CanonicalModel):
                 message = next(item for item in self.npc_messages if item.message_id == schedule.target_id)
                 if message.sender_id != schedule.npc_id or message.sent_at_shijin != schedule.due_at_shijin:
                     raise ValueError(f"schedule {schedule.schedule_id} does not match its message sender/time")
+                if schedule.status == "executed" and not message.sent:
+                    raise ValueError(f"executed message schedule {schedule.schedule_id} has not sent its message")
+                if schedule.status != "executed" and message.sent:
+                    raise ValueError(f"unexecuted message schedule {schedule.schedule_id} already sent its message")
             if schedule.action_type in ("travel", "discover", "acquire") and schedule.result_id is None:
                 raise ValueError(f"schedule {schedule.schedule_id} requires a result_id")
             if schedule.status == "executed" and schedule.event_id not in event_ids_set:
