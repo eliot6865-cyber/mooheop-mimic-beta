@@ -23,6 +23,29 @@ REALM_BASE_HP_BONUS = {
     "생사경": 230,
 }
 
+REALM_SUBSTAGE_HP_BONUS = {
+    "삼류": {"초입": 0, "완숙": 5, "극의": 10},
+    "이류": {"초입": 0, "완숙": 5, "극의": 10},
+    "일류": {"초입": 0, "완숙": 8, "극의": 16},
+    "절정": {"초입": 0, "완숙": 10, "극의": 20},
+    "초절정": {"초입": 0, "완숙": 12, "극의": 24},
+    "화경": {"초입": 0, "완숙": 15, "극의": 30},
+    "현경": {"초입": 0, "완숙": 20, "극의": 40},
+    "생사경": {"초입": 0, "완숙": 25, "극의": 50},
+}
+
+REALM_BASE_MP_BONUS = {
+    "삼류": 0,
+    "이류": 10,
+    "일류": 20,
+    "절정": 35,
+    "초절정": 50,
+    "화경": 70,
+    "현경": 90,
+    "생사경": 120,
+}
+SUBSTAGE_MP_BONUS = {"초입": 0, "완숙": 5, "극의": 10}
+
 WEAPON_GRADE_DEFENSE_BONUS = {
     "기본": D("0.05"),
     "일반": D("0.10"),
@@ -311,6 +334,90 @@ def calculate_base_realm_hp_bonus(realm: str) -> int:
     if realm not in REALM_BASE_HP_BONUS:
         raise ValueError("unknown cultivation realm")
     return REALM_BASE_HP_BONUS[realm]
+
+
+def calculate_substage_hp_bonus(realm: str, substage: str) -> int:
+    """Return the current major realm's substage HP bonus; prior realms do not stack."""
+    if realm not in REALM_SUBSTAGE_HP_BONUS:
+        raise ValueError("unknown cultivation realm")
+    if substage not in REALM_SUBSTAGE_HP_BONUS[realm]:
+        raise ValueError("unknown cultivation substage")
+    return REALM_SUBSTAGE_HP_BONUS[realm][substage]
+
+
+def calculate_max_hp_for_cultivation(
+    sta: int,
+    realm: str,
+    substage: str,
+    constitution_bonus: int = 0,
+    permanent_bonus: int = 0,
+) -> int:
+    """Apply the complete documented max-HP formula for the current realm/substage."""
+    realm_bonus = calculate_base_realm_hp_bonus(realm) + calculate_substage_hp_bonus(
+        realm, substage
+    )
+    return calculate_max_hp(sta, realm_bonus, constitution_bonus, permanent_bonus)
+
+
+def calculate_max_mp(
+    meridian_capacity: int | None,
+    dantian_capacity: int | None,
+    realm: str,
+    substage: str,
+    specific_meditation_max_mp: int | None = None,
+) -> int:
+    """Calculate documented max MP, unless the active meditation has its own value."""
+    if specific_meditation_max_mp is not None:
+        if (
+            isinstance(specific_meditation_max_mp, bool)
+            or not isinstance(specific_meditation_max_mp, int)
+            or specific_meditation_max_mp <= 0
+        ):
+            raise ValueError("specific meditation max MP must be a positive integer")
+        return specific_meditation_max_mp
+    if meridian_capacity is None or dantian_capacity is None:
+        raise ValueError("meridian and dantian capacities are required for max MP")
+    _non_negative_int("meridian_capacity", meridian_capacity)
+    _non_negative_int("dantian_capacity", dantian_capacity)
+    if realm not in REALM_BASE_MP_BONUS:
+        raise ValueError("unknown cultivation realm")
+    if substage not in SUBSTAGE_MP_BONUS:
+        raise ValueError("unknown cultivation substage")
+    return (
+        50
+        + (2 * meridian_capacity)
+        + (2 * dantian_capacity)
+        + REALM_BASE_MP_BONUS[realm]
+        + SUBSTAGE_MP_BONUS[substage]
+    )
+
+
+def calculate_hp_recovery_amount(
+    max_hp: int,
+    activity: str,
+    duration_shijin: int = 1,
+) -> int:
+    """Return documented HP recovery over whole shijin; injuries are not treated."""
+    if isinstance(max_hp, bool) or not isinstance(max_hp, int) or max_hp <= 0:
+        raise ValueError("max_hp must be a positive integer")
+    if isinstance(duration_shijin, bool) or not isinstance(duration_shijin, int) or duration_shijin < 0:
+        raise ValueError("duration_shijin must be a non-negative integer")
+    if activity == "combat":
+        return 0
+    if activity == "rest":
+        rate = D("0.02")
+    elif activity == "sleep":
+        rate = D("0.04")
+    else:
+        raise ValueError("activity must be rest, sleep, or combat")
+    if duration_shijin == 0:
+        return 0
+    amount = int(
+        (D(max_hp) * rate * D(duration_shijin)).to_integral_value(
+            rounding=ROUND_FLOOR
+        )
+    )
+    return max(1, amount) if amount > 0 else 0
 
 
 def calculate_final_damage_after_defense(
