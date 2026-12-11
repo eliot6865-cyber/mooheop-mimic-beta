@@ -7,7 +7,7 @@ Unknown canonical payload shapes remain opaque until separately specified.
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 from app.domain.npc_models import (
     InformationRecord,
@@ -246,7 +246,7 @@ class GameState(CanonicalModel):
     npc_messages: list[NpcMessageRecord] = Field(default_factory=list)
     opportunities: list[OpportunityRecord] = Field(default_factory=list)
     world_tick_shijin: StrictInt = Field(default=0, ge=0)
-    world_preconditions: dict[str, bool] = Field(default_factory=dict)
+    world_preconditions: dict[str, StrictBool] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def ensure_unique_canonical_ids(self) -> "GameState":
