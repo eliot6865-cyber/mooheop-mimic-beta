@@ -690,8 +690,15 @@ def execute_npc_schedule(
             raise ValueError("scheduled trade offer does not exist")
         if schedule.event_id in {offer.offer_event_id, offer.currency_event_id, offer.item_event_id}:
             raise ValueError("trade schedule event ID must be distinct from reserved offer events")
+        settlement_input = GameState.model_validate({
+            **state.model_dump(),
+            "npc_schedules": [
+                item.model_dump() for item in state.npc_schedules
+                if item.schedule_id != schedule.schedule_id
+            ],
+        })
         updated_state = settle_item_trade(
-            state,
+            settlement_input,
             trade_id=offer.offer_id,
             buyer_id=offer.buyer_id,
             seller_id=offer.seller_id,
