@@ -373,3 +373,89 @@ def test_message_arrival_time_must_match_route_distance_time_record():
     )
     with pytest.raises(ValidationError, match="arrival time"):
         npc_state(message=message, info=info)
+
+
+def test_schedule_runner_rejects_a_tick_that_differs_from_world_state():
+    state = npc_state()
+    with pytest.raises(ValueError, match="current world tick"):
+        run_due_npc_schedules(
+            state,
+            current_shijin=1,
+            occurred_at="서기 900년 1월 1일 축시",
+            world_preconditions={},
+        )
+
+
+def test_world_time_does_not_reuse_a_stale_calendar_timestamp():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-discover",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="discover",
+        target_id="opportunity-1",
+        precondition_key="npc_ready",
+        execution_id="execution-discover",
+        event_id="event-discover",
+        result_id="discovery-1",
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-1",
+        location_id="place-a",
+        available_from_shijin=1,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(schedule=schedule, opportunity=opportunity)
+    state = GameState.model_validate(
+        {
+            **state.model_dump(),
+            "world_state": {"last_known_datetime": "서기 900년 1월 1일 자시"},
+        }
+    )
+    with pytest.raises(ValueError, match="calendar timestamp is required"):
+        advance_world_time(
+            state,
+            elapsed_shijin=1,
+            occurred_at_by_tick={},
+            world_preconditions_by_tick={
+                1: {"npc_ready": True, "opportunity_open": True}
+            },
+        )
+    assert state.world_tick_shijin == 0
+    assert state.npc_schedules[0].status == "pending"
+
+
+def test_message_waits_until_recipient_reaches_route_destination():
+    info = InformationRecord(
+        information_id="info-1",
+        subject_id="subject-1",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="확인된 공개 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-1",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-1"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+        sent=True,
+    )
+    state = npc_state(message=message, info=info, player_location="place-c")
+    tick1 = advance_npc_travels(state, 1)
+    tick2 = advance_npc_travels(tick1, 1)
+    waiting = deliver_due_npc_messages(tick2, 2)
+    assert waiting.npc_messages[0].delivered_at_shijin is None
+    assert "player" not in waiting.information[0].known_by
+    returned_player = waiting.player.model_copy(update={"location": "place-b"})
+    arrived = GameState.model_validate(
+        {**waiting.model_dump(), "player": returned_player.model_dump()}
+    )
+    delivered = deliver_due_npc_messages(arrived, 2)
+    assert delivered.npc_messages[0].delivered_at_shijin == 2
+    assert "player" in delivered.information[0].known_by
