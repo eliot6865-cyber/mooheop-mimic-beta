@@ -323,3 +323,15 @@ def test_remaining_integer_model_fields_reject_boolean_values():
             validation_result="미검증",
             state=GameState(),
         )
+
+
+
+def test_item_record_rejects_zero_quantity():
+    with pytest.raises(ValidationError):
+        ItemRecord(
+            item_id="item-zero",
+            category="weapon",
+            name="수량이 0인 검",
+            quantity=0,
+            weight=None,
+        )
