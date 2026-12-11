@@ -307,6 +307,9 @@ class GameState(CanonicalModel):
         scheduled_execution_ids = [schedule.execution_id for schedule in self.npc_schedules]
         schedule_result_ids = [schedule.result_id for schedule in self.npc_schedules if schedule.result_id is not None]
         execution_ids = [execution.execution_id for execution in self.schedule_executions]
+        executed_schedule_ids = [
+            execution.schedule_id for execution in self.schedule_executions
+        ]
         information_ids = [info.information_id for info in self.information]
         message_ids = [message.message_id for message in self.npc_messages]
         opportunity_ids = [opportunity.opportunity_id for opportunity in self.opportunities]
@@ -335,6 +338,7 @@ class GameState(CanonicalModel):
             ("scheduled_execution_id", scheduled_execution_ids),
             ("schedule_result_id", schedule_result_ids),
             ("execution_id", execution_ids),
+            ("executed_schedule_id", executed_schedule_ids),
             ("information_id", information_ids),
             ("message_id", message_ids),
             ("opportunity_id", opportunity_ids),
