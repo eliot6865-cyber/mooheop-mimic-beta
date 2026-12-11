@@ -5,7 +5,7 @@ rolls, invent missing technique data, calculate maximum MP, or orchestrate
 combat resolution.
 """
 
-from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
 from typing import Sequence
 
 
@@ -55,6 +55,18 @@ WEAPON_GRADE_DEFENSE_BONUS = {
     "신공": D("0.35"),
     "전설": D("0.45"),
 }
+
+
+def _finite_decimal(name: str, value: int | float | Decimal) -> Decimal:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a finite number")
+    try:
+        result = D(str(value))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a finite number") from exc
+    if not result.is_finite():
+        raise ValueError(f"{name} must be a finite number")
+    return result
 
 
 def _non_negative_int(name: str, value: int) -> int:
@@ -180,7 +192,7 @@ def calculate_mp_discount_percent(
     ) * 100
     total = mastery_discount
     for percentage in additional_discount_percentages:
-        value = D(str(percentage))
+        value = _finite_decimal("additional discount", percentage)
         if value < 0 or value > 100:
             raise ValueError("each additional discount must be between 0 and 100")
         total += value
@@ -424,14 +436,12 @@ def calculate_final_damage_after_defense(
     defense_value: int | Decimal,
 ) -> Decimal:
     """Apply defense while preserving the documented 10% base-damage floor."""
-    if isinstance(attack_damage, bool):
-        raise ValueError("attack_damage must be a non-negative number")
-    attack = D(str(attack_damage))
-    if not attack.is_finite() or attack < 0:
+    attack = _finite_decimal("attack_damage", attack_damage)
+    if attack < 0:
         raise ValueError("attack_damage must be a non-negative finite number")
     _non_negative_int("attack_base_damage", attack_base_damage)
-    defense = D(str(defense_value))
-    if not defense.is_finite() or defense < 0:
+    defense = _finite_decimal("defense_value", defense_value)
+    if defense < 0:
         raise ValueError("defense_value must be a non-negative finite number")
     remaining = attack - defense
     minimum = D(attack_base_damage) * D("0.10")
@@ -440,7 +450,7 @@ def calculate_final_damage_after_defense(
 
 def calculate_critical_damage(damage: int | Decimal) -> Decimal:
     """Apply the documented 1.5x critical multiplier without inventing rounding."""
-    value = D(str(damage))
+    value = _finite_decimal("damage", damage)
     if value < 0:
         raise ValueError("damage must be non-negative")
     return value * D("1.5")
