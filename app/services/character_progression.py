@@ -5,6 +5,7 @@ from app.rules.calculations import (
     CORE_STATS,
     adjust_current_hp_for_max_change,
     calculate_hp_recovery_amount,
+    calculate_default_mp_recovery,
     calculate_stat_xp_progress,
 )
 
@@ -88,6 +89,30 @@ def apply_hp_recovery(
     return CharacterRecord.model_validate(payload)
 
 
+
+def apply_mp_recovery(
+    character: CharacterRecord,
+    *,
+    max_mp: int,
+    activity: str,
+    duration_shijin: int = 1,
+) -> CharacterRecord:
+    """Apply documented default MP recovery per shijin without combat regen."""
+    if character.mp is None:
+        raise ValueError("current MP must be known before recovery")
+    if isinstance(max_mp, bool) or not isinstance(max_mp, int) or max_mp < 0:
+        raise ValueError("max_mp must be a non-negative integer")
+    if character.mp > max_mp:
+        raise ValueError("current MP cannot exceed maximum MP before recovery")
+    if isinstance(duration_shijin, bool) or not isinstance(duration_shijin, int) or duration_shijin < 0:
+        raise ValueError("duration_shijin must be a non-negative integer")
+    per_shijin = calculate_default_mp_recovery(max_mp, activity)
+    recovered = per_shijin * duration_shijin
+    payload = character.model_dump()
+    payload["mp"] = min(max_mp, character.mp + recovered)
+    return CharacterRecord.model_validate(payload)
+
+
 def apply_martial_art_mastery_xp(
     character: CharacterRecord,
     *,
@@ -144,5 +169,6 @@ __all__ = [
     "apply_core_stat_xp",
     "apply_permanent_max_hp_change",
     "apply_hp_recovery",
+    "apply_mp_recovery",
     "apply_martial_art_mastery_xp",
 ]
