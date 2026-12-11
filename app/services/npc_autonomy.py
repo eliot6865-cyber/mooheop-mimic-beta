@@ -15,7 +15,6 @@ from app.domain.npc_models import (
     OpportunityRecord,
     TravelRouteRecord,
     calculate_travel_progress,
-    schedule_precondition_is_met,
     NpcScheduleRecord,
     ScheduleExecutionRecord,
 )
@@ -39,6 +38,65 @@ def _location_id(location) -> str | None:
 
 def _event_exists(state: GameState, event_id: str) -> bool:
     return any(event.event_id == event_id for event in state.events)
+
+
+def _opportunity_is_open(state: GameState, npc, opportunity) -> bool:
+    if opportunity.acquisition is not None:
+        return False
+    if state.world_tick_shijin < opportunity.available_from_shijin:
+        return False
+    if opportunity.expires_at_shijin is not None and state.world_tick_shijin >= opportunity.expires_at_shijin:
+        return False
+    if _location_id(npc.location) != opportunity.location_id:
+        return False
+    return not any(
+        travel.npc_id == npc.character_id and travel.status == "이동중"
+        for travel in state.npc_travels
+    )
+
+
+def _schedule_precondition_is_met(
+    state: GameState,
+    schedule: NpcScheduleRecord,
+    world_preconditions: dict[str, bool],
+    *,
+    key: str | None = None,
+) -> bool:
+    """Use explicit scenario facts when supplied, otherwise derive core facts per NPC."""
+    condition = key or schedule.precondition_key
+    if condition in world_preconditions:
+        return world_preconditions[condition] is True
+    npc = next((item for item in state.npcs if item.character_id == schedule.npc_id), None)
+    if npc is None:
+        return False
+    if condition == "npc_ready":
+        return not any(
+            travel.npc_id == npc.character_id and travel.status == "이동중"
+            for travel in state.npc_travels
+        )
+    if condition == "opportunity_open":
+        opportunity = next(
+            (item for item in state.opportunities if item.opportunity_id == schedule.target_id),
+            None,
+        )
+        return opportunity is not None and _opportunity_is_open(state, npc, opportunity)
+    if condition == "message_ready":
+        message = next(
+            (item for item in state.npc_messages if item.message_id == schedule.target_id),
+            None,
+        )
+        if message is None or message.sender_id != npc.character_id or message.sent:
+            return False
+        route = next((item for item in state.travel_routes if item.route_id == message.route_id), None)
+        if route is None or _location_id(npc.location) != route.origin_location_id:
+            return False
+        known = {info.information_id: info for info in state.information}
+        return all(
+            info_id in known and npc.character_id in known[info_id].known_by
+            for info_id in message.information_ids
+        )
+    return False
+
 
 
 def start_npc_travel(
@@ -394,7 +452,7 @@ def execute_npc_schedule(
         raise ValueError("schedule execution must use the current world tick")
     if schedule.status != "pending" or schedule.due_at_shijin > current_shijin:
         return state
-    if not schedule_precondition_is_met(schedule, world_preconditions):
+    if not _schedule_precondition_is_met(state, schedule, world_preconditions):
         return state
 
     npc = next((item for item in state.npcs if item.character_id == schedule.npc_id), None)
@@ -462,7 +520,7 @@ def execute_npc_schedule(
             and current_shijin >= opportunity.expires_at_shijin
         ):
             return state
-        if world_preconditions.get(opportunity.precondition_key) is not True:
+        if not _schedule_precondition_is_met(state, schedule, world_preconditions, key=opportunity.precondition_key):
             return state
         if schedule.result_id is None:
             raise ValueError("discovery schedule requires a discovery ID")
@@ -680,7 +738,7 @@ def advance_world_time(
             item.status == "pending"
             and item.due_at_shijin <= tick
             and item.action_type != "trade"
-            and preconditions.get(item.precondition_key) is True
+            and _schedule_precondition_is_met(updated, item, preconditions)
             for item in updated.npc_schedules
         )
         if needs_timestamp and (not isinstance(timestamp, str) or not timestamp):

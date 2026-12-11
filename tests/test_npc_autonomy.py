@@ -16,6 +16,7 @@ from app.domain.npc_models import (
     TravelRouteRecord,
     TravelSegmentRecord,
 )
+from app.services.world_clock import advance_world_time_on_canonical_calendar
 from app.services.npc_autonomy import (
     advance_npc_travels,
     advance_world_time,
@@ -1311,3 +1312,89 @@ def test_opportunity_rejects_duplicate_reward_definition_ids():
             precondition_key="open",
             reward_definition_ids=["reward-a", "reward-a"],
         )
+
+
+def test_npc_travel_schedule_runs_from_derived_readiness_without_external_flags():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel-auto",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel-auto",
+        event_id="event-travel-auto",
+        result_id="travel-auto",
+    )
+    state = npc_state(schedule=schedule)
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.npc_schedules[0].status == "executed"
+    assert updated.npc_travels[0].status == "이동중"
+    assert updated.events[-1].occurred_at == "서기 900년 1월 2일 축시"
+
+
+def test_opportunity_discovery_schedule_runs_from_derived_availability():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-discover-auto",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="discover",
+        target_id="opportunity-auto",
+        precondition_key="opportunity_open",
+        execution_id="execution-discover-auto",
+        event_id="event-discover-auto",
+        result_id="discovery-auto",
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-auto",
+        location_id="place-a",
+        available_from_shijin=1,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(schedule=schedule, opportunity=opportunity)
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.opportunities[0].discoveries[0].character_id == "npc-a"
+    assert updated.npc_schedules[0].status == "executed"
+
+
+def test_message_schedule_runs_when_sender_knows_information_and_is_at_route_origin():
+    info = InformationRecord(
+        information_id="info-auto",
+        subject_id="subject-auto",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="발신자가 아는 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-auto",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-auto"],
+        sent_at_shijin=1,
+        arrival_at_shijin=3,
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-message-auto",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="send_message",
+        target_id="message-auto",
+        precondition_key="message_ready",
+        execution_id="execution-message-auto",
+        event_id="event-message-auto",
+    )
+    state = npc_state(schedule=schedule, message=message, info=info, player_location="place-c")
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.npc_messages[0].sent is True
+    assert updated.npc_schedules[0].status == "executed"
