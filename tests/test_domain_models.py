@@ -279,3 +279,27 @@ def test_rule_numeric_fields_reject_boolean_values():
         )
     with pytest.raises(ValidationError):
         WeaponAffinityRecord(weapon_type="검", grade="둔함", roll=True)
+
+
+
+def test_item_acquisition_event_must_exist_in_same_game_state():
+    item = ItemRecord(
+        item_id="item-event-link",
+        category="weapon",
+        name="검",
+        quantity=1,
+        weight=1,
+        acquisition_event_id="missing-event",
+    )
+    with pytest.raises(ValidationError, match="unknown acquisition event"):
+        GameState(items=[item])
+
+
+def test_relationship_cause_event_must_exist_in_same_game_state():
+    relation = RelationshipRecord(
+        subject_id="char-a",
+        target_id="char-b",
+        cause_event_id="missing-event",
+    )
+    with pytest.raises(ValidationError, match="unknown cause event"):
+        GameState(relationships=[relation])
