@@ -704,18 +704,8 @@ def execute_npc_schedule(
             occurred_at=occurred_at,
             current_shijin=current_shijin,
         )
-        updated_offers = [
-            offer.model_copy(update={"status": "체결"})
-            if offer.offer_id == schedule.target_id else offer
-            for offer in updated_state.trade_offers
-        ]
-        updated_state = GameState.model_validate({
-            **updated_state.model_dump(),
-            "trade_offers": [item.model_dump() for item in updated_offers],
-        })
-        updated_state = _replace_state(
-            updated_state,
-            events=[*updated_state.events, EventRecord(
+        new_events.append(
+            EventRecord(
                 event_id=schedule.event_id,
                 occurred_at=occurred_at,
                 location=offer.location_id,
@@ -723,7 +713,7 @@ def execute_npc_schedule(
                 related_entities=[schedule.npc_id, offer.offer_id],
                 event_type="NPC 거래 실행",
                 result="거래 체결",
-            )],
+            )
         )
         result_text = "거래 체결"
 
