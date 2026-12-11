@@ -326,7 +326,7 @@ def test_npc_message_is_delivered_only_after_route_time_and_at_destination():
     assert "player" in delivered.information[0].known_by
 
 
-def test_message_does_not_transfer_private_or_unknown_information():
+def test_private_information_can_travel_by_direct_message_but_unknown_information_cannot():
     private_info = InformationRecord(
         information_id="private-info",
         subject_id="subject-1",
@@ -348,8 +348,36 @@ def test_message_does_not_transfer_private_or_unknown_information():
         arrival_at_shijin=2,
         sent=True,
     )
-    with pytest.raises(ValidationError, match="private or unknown"):
-        npc_state(message=message, info=private_info)
+    state = npc_state(message=message, info=private_info)
+    tick1 = advance_npc_travels(state, 1)
+    tick2 = advance_npc_travels(tick1, 1)
+    delivered = deliver_due_npc_messages(tick2, 2)
+    assert delivered.information[0].visibility == "비공개"
+    assert "player" in delivered.information[0].known_by
+
+    unknown_info = InformationRecord(
+        information_id="unknown-info",
+        subject_id="subject-2",
+        source_event_id="source-event",
+        confidence="미검증",
+        visibility="공개",
+        summary="발신자가 모르는 정보",
+        known_by=[],
+    )
+    unknown_message = NpcMessageRecord(
+        message_id="message-unknown",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["unknown-info"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+        sent=True,
+    )
+    with pytest.raises(ValidationError, match="sender does not know"):
+        npc_state(message=unknown_message, info=unknown_info)
 
 
 def test_message_arrival_time_must_match_route_distance_time_record():
