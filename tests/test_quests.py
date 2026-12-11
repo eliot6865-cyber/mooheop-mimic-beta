@@ -160,3 +160,30 @@ def test_completed_reservation_owner_releases_reservation_cleanly():
     )
     assert state.quests[0].reserved_by is None
     assert state.quest_participations[0].status == "완료"
+
+
+def test_completed_participant_cannot_reaccept_the_same_quest():
+    state = quest_state(mode="협력")
+    state = accept_quest(
+        state, quest_id="quest-1", character_id="npc-a", current_shijin=0
+    )
+    state = update_quest_participation(
+        state, quest_id="quest-1", character_id="npc-a",
+        status="완료", current_shijin=0,
+    )
+    with pytest.raises(ValueError, match="completed participant"):
+        accept_quest(
+            state, quest_id="quest-1", character_id="npc-a", current_shijin=0
+        )
+
+
+def test_participation_clock_rejects_boolean_timestamp():
+    state = quest_state(mode="협력")
+    state = accept_quest(
+        state, quest_id="quest-1", character_id="npc-a", current_shijin=0
+    )
+    with pytest.raises(ValueError, match="current world clock"):
+        update_quest_participation(
+            state, quest_id="quest-1", character_id="npc-a",
+            status="진행중", current_shijin=True,
+        )
