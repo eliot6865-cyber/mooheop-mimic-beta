@@ -310,6 +310,27 @@ def calculate_stat_xp_progress(
     return next_stat, remainder
 
 
+
+def calculate_independent_xp_progress(
+    current_value: int,
+    current_xp: int,
+    gained_xp: int,
+) -> tuple[int, int]:
+    """Apply the documented 100 XP → +1 rule without assuming an attribute cap.
+
+    Intended for separately tracked meridian/dantian attributes. Attribute
+    identity, limits, and state storage remain the responsibility of their
+    separately defined data contract.
+    """
+    _non_negative_int("current_value", current_value)
+    _non_negative_int("current_xp", current_xp)
+    _non_negative_int("gained_xp", gained_xp)
+    if current_xp >= 100:
+        raise ValueError("current_xp must be from 0 to 99 after carryover")
+    increase, remainder = divmod(current_xp + gained_xp, 100)
+    return current_value + increase, remainder
+
+
 def calculate_manual_defense_bonus(
     dur: int,
     martial_grade: str,
