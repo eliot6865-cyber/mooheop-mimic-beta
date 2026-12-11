@@ -635,5 +635,5 @@ def test_game_state_rejects_family_references_without_known_characters_or_events
         founder_id="player", established_at_shijin=0,
         marriages=[MarriageRecord(marriage_id="marriage-a", partner_ids=["player", "missing"], married_at_shijin=0, event_id="missing-event")],
     )
-    with pytest.raises(ValidationError, match="unknown member"):
+    with pytest.raises(ValidationError, match="non-member"):
         GameState(player=CharacterRecord(character_id="player", name="주인공"), families=[family])
