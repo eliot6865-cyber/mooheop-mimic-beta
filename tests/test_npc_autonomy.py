@@ -749,3 +749,30 @@ def test_schedule_reference_ids_are_unique_within_their_record_type(second_updat
         GameState.model_validate(
             {**state.model_dump(), "npc_schedules": [first, second]}
         )
+
+
+
+def test_game_state_rejects_multiple_execution_records_for_one_schedule():
+    state = npc_state()
+    executions = [
+        ScheduleExecutionRecord(
+            execution_id="execution-one",
+            schedule_id="same-schedule",
+            npc_id="npc-a",
+            executed_at_shijin=0,
+            event_id="source-event",
+            result="첫 실행",
+        ),
+        ScheduleExecutionRecord(
+            execution_id="execution-two",
+            schedule_id="same-schedule",
+            npc_id="npc-a",
+            executed_at_shijin=0,
+            event_id="source-event",
+            result="중복 실행",
+        ),
+    ]
+    with pytest.raises(ValidationError, match="duplicate executed_schedule_id"):
+        GameState.model_validate(
+            {**state.model_dump(), "schedule_executions": executions}
+        )
