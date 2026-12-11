@@ -21,7 +21,7 @@ TALENT_METHOD_LIMITS = {
     TalentGrade.GIFTED: 2,
     TalentGrade.GENIUS: 2,
     TalentGrade.PEERLESS_GENIUS: 3,
-    TalentGrade.MARTIAL prodigy: 4,
+    TalentGrade.MARTIAL_PRODIGY: 4,
 }
 
 
@@ -36,7 +36,7 @@ def classify_talent_roll(roll: int) -> TalentGrade:
         return TalentGrade.GENIUS
     if roll <= 99:
         return TalentGrade.PEERLESS_GENIUS
-    return TalentGrade.MARTIAL prodigy
+    return TalentGrade.MARTIAL_PRODIGY
 
 
 def simultaneous_meditation_method_limit(talent: TalentGrade | str) -> int:
