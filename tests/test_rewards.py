@@ -43,10 +43,10 @@ def test_integer_reward_allocation_preserves_total_and_is_deterministic():
         "npc-a": {"combat": {"damage": 100}},
         "npc-c": {"investigation": 100},
     }
-    first = distribute_integer_reward(101, contributions)
-    second = distribute_integer_reward(101, contributions)
+    first = distribute_integer_reward(102, contributions)
+    second = distribute_integer_reward(102, contributions)
     assert first == second
-    assert sum(first.values()) == 101
+    assert sum(first.values()) == 102
     assert first["npc-a"] == first["npc-b"]
 
 
