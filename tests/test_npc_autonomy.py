@@ -1070,3 +1070,39 @@ def test_information_based_discovery_accepts_known_private_information():
         source="정보",
     )
     assert discovered.opportunities[0].discoveries[0].source == "정보"
+
+
+
+def test_private_information_alone_does_not_enable_opportunity_acquisition():
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-private-only",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="open",
+    )
+    private_info = InformationRecord(
+        information_id="info-private-only",
+        subject_id="opportunity-private-only",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="기연에 관한 비공개 정보",
+        known_by=["npc-a"],
+    )
+    state = npc_state(
+        opportunity=opportunity,
+        info=private_info,
+        npc_location="place-b",
+    )
+    with pytest.raises(ValueError, match="neither discovered nor received public information"):
+        record_opportunity_acquisition(
+            state,
+            opportunity_id="opportunity-private-only",
+            character_id="npc-a",
+            location_id="place-b",
+            current_shijin=0,
+            preconditions={"open": True},
+            acquisition_id="acquisition-private-only",
+            event_id="event-acquisition-private-only",
+            occurred_at="서기 900년 1월 1일 자시",
+        )
