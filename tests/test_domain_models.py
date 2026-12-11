@@ -1,0 +1,81 @@
+import pytest
+from pydantic import ValidationError
+
+from app.domain.models import (
+    CharacterRecord,
+    EventRecord,
+    GameState,
+    ItemRecord,
+    RelationshipRecord,
+    SaveRecord,
+)
+
+
+def test_item_keeps_owner_and_holder_as_separate_fields() -> None:
+    item = ItemRecord(
+        item_id="item-a",
+        category="weapon",
+        name="검",
+        quantity=1,
+        weight="미확인",
+        owner_id="character-owner",
+        holder_id="character-holder",
+    )
+    assert item.owner_id != item.holder_id
+
+
+def test_game_state_rejects_duplicate_item_ids() -> None:
+    first = ItemRecord(item_id="same", category="x", name="A", quantity=1, weight=None)
+    second = ItemRecord(item_id="same", category="x", name="B", quantity=1, weight=None)
+    with pytest.raises(ValidationError, match="duplicate item_id"):
+        GameState(items=[first, second])
+
+
+def test_game_state_rejects_duplicate_character_ids_across_player_and_npcs() -> None:
+    player = CharacterRecord(character_id="char-1", name="주인공")
+    npc = CharacterRecord(character_id="char-1", name="NPC")
+    with pytest.raises(ValidationError, match="duplicate character_id"):
+        GameState(player=player, npcs=[npc])
+
+
+def test_event_and_relationship_preserve_canonical_links() -> None:
+    event = EventRecord(event_id="event-1", occurred_at="900-01-01 자시", event_type="취득")
+    relation = RelationshipRecord(
+        subject_id="char-a",
+        target_id="char-b",
+        affection=75,
+        cause_event_id=event.event_id,
+    )
+    state = GameState(events=[event], relationships=[relation])
+    assert state.relationships[0].cause_event_id == state.events[0].event_id
+
+
+def test_affection_obeys_the_documented_range() -> None:
+    with pytest.raises(ValidationError):
+        RelationshipRecord(subject_id="a", target_id="b", affection=101)
+
+
+def test_save_record_keeps_unverified_state_explicit() -> None:
+    save = SaveRecord(
+        save_id="save-a",
+        save_version=0,
+        created_at="not-yet-generated",
+        in_game_datetime="서기 900년 1월 1일 자시",
+        rule_version="1.1",
+        world_version="2.0",
+        validation_result="미검증",
+        state=GameState(),
+    )
+    assert save.validation_result == "미검증"
+
+
+def test_models_reject_fields_not_in_the_canonical_contract() -> None:
+    with pytest.raises(ValidationError):
+        ItemRecord(
+            item_id="item-a",
+            category="weapon",
+            name="검",
+            quantity=1,
+            weight=1,
+            invented_damage_bonus=50,
+        )
