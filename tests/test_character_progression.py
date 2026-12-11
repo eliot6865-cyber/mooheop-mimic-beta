@@ -8,6 +8,8 @@ from app.services.character_progression import (
     apply_permanent_max_hp_change,
     apply_hp_recovery,
     apply_mp_recovery,
+    advance_cultivation_substage,
+    resolve_character_realm_breakthrough,
     apply_martial_art_mastery_xp,
 )
 
@@ -306,3 +308,100 @@ def test_mp_recovery_rejects_unknown_or_over_maximum_current_mp():
             max_mp=100,
             activity="rest",
         )
+
+
+
+def cultivated_character(*, realm="삼류", stage="초입", hp=50):
+    return CharacterRecord(
+        character_id="cultivation-player",
+        name="경지 수련자",
+        realm=realm,
+        realm_stage=stage,
+        hp=hp,
+        core_stats={
+            "STR": 20,
+            "AGI": 21,
+            "STA": 12,
+            "DUR": 23,
+            "SENSE": 24,
+        },
+    )
+
+
+def test_substage_advancement_applies_one_to_all_stats_and_hp_max_delta():
+    original = cultivated_character()
+    advanced = advance_cultivation_substage(
+        original,
+        advancement_confirmed=True,
+        constitution_bonus=0,
+        permanent_hp_bonus=0,
+    )
+    assert advanced.realm_stage == "완숙"
+    assert advanced.core_stats == {
+        "STR": 21,
+        "AGI": 22,
+        "STA": 13,
+        "DUR": 24,
+        "SENSE": 25,
+    }
+    # STA +1 and the 삼류 초입→완숙 HP substage bonus are both reflected.
+    assert advanced.hp == 57
+    assert original.realm_stage == "초입"
+    assert original.hp == 50
+    assert original.xp == advanced.xp
+
+
+def test_unconfirmed_substage_advancement_leaves_character_unchanged():
+    original = cultivated_character()
+    unchanged = advance_cultivation_substage(
+        original,
+        advancement_confirmed=False,
+        constitution_bonus=0,
+        permanent_hp_bonus=0,
+    )
+    assert unchanged.model_dump() == original.model_dump()
+
+
+def test_substage_cannot_advance_past_peak_without_major_breakthrough():
+    with pytest.raises(ValueError, match="major-realm breakthrough"):
+        advance_cultivation_substage(
+            cultivated_character(stage="극의"),
+            advancement_confirmed=True,
+            constitution_bonus=0,
+            permanent_hp_bonus=0,
+        )
+
+
+def test_major_realm_breakthrough_updates_realm_stats_and_current_hp():
+    original = cultivated_character(stage="극의")
+    advanced = resolve_character_realm_breakthrough(
+        original,
+        breakthrough_basis_confirmed=True,
+        succeeded=True,
+        constitution_bonus=0,
+        permanent_hp_bonus=0,
+    )
+    assert advanced.realm == "이류"
+    assert advanced.realm_stage == "초입"
+    assert advanced.core_stats == {
+        "STR": 22,
+        "AGI": 23,
+        "STA": 14,
+        "DUR": 25,
+        "SENSE": 26,
+    }
+    assert advanced.hp == 64
+    assert original.realm == "삼류"
+    assert original.hp == 50
+
+
+def test_failed_major_realm_breakthrough_preserves_character_state():
+    original = cultivated_character(stage="극의")
+    unchanged = resolve_character_realm_breakthrough(
+        original,
+        breakthrough_basis_confirmed=True,
+        succeeded=False,
+        constitution_bonus=0,
+        permanent_hp_bonus=0,
+    )
+    assert unchanged.model_dump() == original.model_dump()
