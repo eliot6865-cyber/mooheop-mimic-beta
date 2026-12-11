@@ -454,6 +454,8 @@ class GameState(CanonicalModel):
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
 
         for item in self.items:
+            if item.owner_id is not None and item.acquisition_event_id is None:
+                raise ValueError(f"owned item {item.item_id} requires an acquisition event")
             if item.acquisition_event_id is not None and item.acquisition_event_id not in event_ids_set:
                 raise ValueError(f"item {item.item_id} references an unknown acquisition event")
 
