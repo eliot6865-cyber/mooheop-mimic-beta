@@ -7,7 +7,7 @@ Unknown canonical payload shapes remain opaque until separately specified.
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CanonicalModel(BaseModel):
@@ -22,7 +22,7 @@ class ItemRecord(CanonicalModel):
     item_id: str = Field(min_length=1)
     category: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    quantity: int
+    quantity: int = Field(ge=0)
     weight: Any
     owner_id: str | None = None
     holder_id: str | None = None
@@ -91,7 +91,7 @@ class CharacterRecord(CanonicalModel):
 
     character_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    age: int | None = None
+    age: int | None = Field(default=None, ge=0)
     gender: str | None = None
     origin: Any = None
     occupation: Any = None
@@ -102,8 +102,8 @@ class CharacterRecord(CanonicalModel):
     weapon_affinity: WeaponAffinityRecord | None = None
     realm: Any = None
     realm_stage: Any = None
-    hp: int | None = None
-    mp: int | None = None
+    hp: int | None = Field(default=None, ge=0)
+    mp: int | None = Field(default=None, ge=0)
     core_stats: dict[str, int] = Field(default_factory=dict)
     xp: dict[str, int] = Field(default_factory=dict)
     meridians_dantian: dict[str, Any] = Field(default_factory=dict)
@@ -118,6 +118,26 @@ class CharacterRecord(CanonicalModel):
     location: Any = None
     schedule: Any = None
     life_status: Any = None
+
+    @field_validator("core_stats")
+    @classmethod
+    def validate_core_stat_keys_and_values(cls, value: dict[str, int]) -> dict[str, int]:
+        allowed = {"STR", "AGI", "STA", "DUR", "SENSE"}
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown core stat keys: {sorted(unknown)}")
+        for key, stat_value in value.items():
+            if isinstance(stat_value, bool) or not isinstance(stat_value, int) or stat_value < 1:
+                raise ValueError(f"{key} must be a positive integer")
+        return value
+
+    @field_validator("xp")
+    @classmethod
+    def validate_xp_values(cls, value: dict[str, int]) -> dict[str, int]:
+        for key, xp_value in value.items():
+            if isinstance(xp_value, bool) or not isinstance(xp_value, int) or xp_value < 0:
+                raise ValueError(f"XP for {key} must be a non-negative integer")
+        return value
 
 
 class EventRecord(CanonicalModel):
@@ -193,12 +213,25 @@ class GameState(CanonicalModel):
         item_ids = [item.item_id for item in self.items]
         event_ids = [event.event_id for event in self.events]
         quest_ids = [quest.quest_id for quest in self.quests]
+        martial_art_ids = [
+            art.martial_art_id
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+            for art in character.martial_arts
+        ]
+        technique_ids = [
+            technique.technique_id
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+            for art in character.martial_arts
+            for technique in art.techniques
+        ]
 
         for label, values in (
             ("character_id", character_ids),
             ("item_id", item_ids),
             ("event_id", event_ids),
             ("quest_id", quest_ids),
+            ("martial_art_id", martial_art_ids),
+            ("technique_id", technique_ids),
         ):
             if len(values) != len(set(values)):
                 raise ValueError(f"duplicate {label} in game state")
