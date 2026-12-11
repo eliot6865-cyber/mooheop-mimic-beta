@@ -136,6 +136,48 @@ class OpportunityRecord(NpcModel):
         return self
 
 
+def calculate_travel_progress(
+    route: TravelRouteRecord,
+    elapsed_shijin: int,
+) -> tuple[str, Decimal, Literal["이동중", "도착"]]:
+    """Derive the last reached location and distance from elapsed route time."""
+    if isinstance(elapsed_shijin, bool) or not isinstance(elapsed_shijin, int) or elapsed_shijin < 0:
+        raise ValueError("elapsed_shijin must be a non-negative integer")
+    if elapsed_shijin > route.total_travel_time_shijin:
+        raise ValueError("elapsed travel time exceeds the route duration")
+
+    remaining = elapsed_shijin
+    distance = Decimal("0")
+    current_location = route.origin_location_id
+
+    for segment in route.segments:
+        if remaining >= segment.travel_time_shijin:
+            remaining -= segment.travel_time_shijin
+            distance += segment.distance_li
+            current_location = segment.destination_location_id
+            continue
+        if remaining > 0:
+            distance += (
+                segment.distance_li
+                * Decimal(remaining)
+                / Decimal(segment.travel_time_shijin)
+            )
+        break
+
+    status: Literal["이동중", "도착"] = (
+        "도착" if elapsed_shijin == route.total_travel_time_shijin else "이동중"
+    )
+    return current_location, distance, status
+
+
+def schedule_precondition_is_met(
+    schedule: NpcScheduleRecord,
+    world_preconditions: dict[str, bool],
+) -> bool:
+    """A scheduled NPC action runs only when its named world condition is true."""
+    return world_preconditions.get(schedule.precondition_key) is True
+
+
 __all__ = [
     "InformationRecord",
     "NpcMessageRecord",
