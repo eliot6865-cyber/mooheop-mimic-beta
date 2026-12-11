@@ -804,6 +804,7 @@ class GameState(CanonicalModel):
             if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
 
+        events_by_id = {event.event_id: event for event in self.events}
         active_combatants: set[str] = set()
         combat_encounters_by_id = {encounter.encounter_id: encounter for encounter in self.combat_encounters}
         for encounter in self.combat_encounters:

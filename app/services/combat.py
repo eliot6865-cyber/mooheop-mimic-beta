@@ -207,6 +207,8 @@ def resolve_attack_action(
     if technique.hit_modifier is not None:
         hit_threshold = max(1, min(99, hit_threshold - technique.hit_modifier))
     movement_stars, movement_mastered = _movement_mastery(target)
+    if evasion_selected and movement_stars == 0:
+        raise ValueError("evasion requires a known movement martial art")
     resolution = resolve_attack_with_evasion(
         hit_roll=hit_roll,
         critical_roll=critical_roll,

@@ -117,6 +117,14 @@ def test_missed_attack_spends_attacker_resources_but_not_defender_evasion_ap():
 
 def test_successful_evasion_spends_one_defender_ap_and_prevents_damage():
     state = start(combat_state())
+    npc = state.npcs[0].model_copy(update={"martial_arts": [MartialArtRecord(
+            martial_art_id="art-footwork",
+            name="유운보",
+            category="경공",
+            overall_mastery_stars=1,
+            overall_mastered=False,
+        )]})
+    state = GameState.model_validate({**state.model_dump(), "npcs": [npc.model_dump()]})
     updated = attack(
         state, hit_roll=100, evasion_selected=True, evasion_roll=95, critical_roll=None,
     )
@@ -155,3 +163,11 @@ def test_combat_requires_explicit_realm_stats_and_location():
             turn_order=["player", "npc-a"], location_id="yard",
             occurred_at="시각", current_shijin=0,
         )
+
+
+def test_evasion_requires_a_known_movement_martial_art():
+    state = start(combat_state())
+    with pytest.raises(ValueError, match="known movement martial art"):
+        attack(state, hit_roll=100, evasion_selected=True, evasion_roll=95, critical_roll=None)
+    assert state.npcs[0].hp == 100
+    assert state.combat_encounters[0].ap_remaining["npc-a"] == 2
