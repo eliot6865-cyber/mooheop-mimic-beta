@@ -103,6 +103,7 @@ class NpcMessageRecord(NpcModel):
     sent_at_shijin: StrictInt = Field(ge=0)
     arrival_at_shijin: StrictInt = Field(ge=0)
     delivered_at_shijin: StrictInt | None = Field(default=None, ge=0)
+    sent: bool = False
 
 
 class OpportunityDiscoveryRecord(NpcModel):
