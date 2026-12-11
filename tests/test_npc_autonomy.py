@@ -992,3 +992,21 @@ def test_npc_travel_rejects_boolean_or_non_finite_distance(bad_distance):
             distance_traveled_li=bad_distance,
             status="이동중",
         )
+
+
+
+@pytest.mark.parametrize("bad_boolean", [0, 1, "false", "true"])
+def test_npc_message_sent_flag_rejects_coercible_non_boolean_values(bad_boolean):
+    with pytest.raises(ValidationError):
+        NpcMessageRecord(
+            message_id="message-strict-bool",
+            sender_id="npc-a",
+            recipient_id="player",
+            route_id="route-ab",
+            origin_location_id="place-a",
+            destination_location_id="place-b",
+            information_ids=["info-a"],
+            sent_at_shijin=0,
+            arrival_at_shijin=2,
+            sent=bad_boolean,
+        )
