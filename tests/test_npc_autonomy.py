@@ -1207,3 +1207,37 @@ def test_world_time_failure_does_not_mutate_the_original_state():
     assert original.npc_schedules[0].status == "pending"
     assert original.npc_travels == []
     assert len(original.events) == 1
+
+
+
+def test_npc_information_message_and_reward_reference_lists_reject_blank_ids():
+    with pytest.raises(ValidationError):
+        InformationRecord(
+            information_id="info-blank-knower",
+            subject_id="subject",
+            source_event_id="source-event",
+            confidence="확인",
+            visibility="공개",
+            summary="정보",
+            known_by=[" "],
+        )
+    with pytest.raises(ValidationError):
+        NpcMessageRecord(
+            message_id="message-blank-info",
+            sender_id="npc-a",
+            recipient_id="player",
+            route_id="route-ab",
+            origin_location_id="place-a",
+            destination_location_id="place-b",
+            information_ids=[" "],
+            sent_at_shijin=0,
+            arrival_at_shijin=2,
+        )
+    with pytest.raises(ValidationError):
+        OpportunityRecord(
+            opportunity_id="opportunity-blank-reward",
+            location_id="place-a",
+            available_from_shijin=0,
+            precondition_key="open",
+            reward_definition_ids=[" "],
+        )
