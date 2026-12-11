@@ -246,6 +246,7 @@ class GameState(CanonicalModel):
     npc_messages: list[NpcMessageRecord] = Field(default_factory=list)
     opportunities: list[OpportunityRecord] = Field(default_factory=list)
     world_tick_shijin: StrictInt = Field(default=0, ge=0)
+    world_preconditions: dict[str, bool] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def ensure_unique_canonical_ids(self) -> "GameState":
