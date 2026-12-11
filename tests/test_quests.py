@@ -32,9 +32,13 @@ def test_exclusive_quest_reserves_first_acceptor_then_reopens_by_grade():
     quest = state.quests[0]
     assert quest.reserved_by == "npc-a"
     assert quest.reopen_at_shijin == 2
+    state_at_one = GameState.model_validate({
+        **state.model_dump(),
+        "world_tick_shijin": 1,
+    })
     with pytest.raises(ValueError, match="still reserved"):
         accept_quest(
-            state, quest_id="quest-1", character_id="npc-b", current_shijin=1
+            state_at_one, quest_id="quest-1", character_id="npc-b", current_shijin=1
         )
     state = GameState.model_validate({
         **state.model_dump(),
@@ -94,10 +98,14 @@ def test_contribution_recording_and_shared_reward_allocation():
         state = accept_quest(
             state, quest_id="quest-1", character_id=character_id, current_shijin=0
         )
-    state = record_quest_contribution(
-        state, quest_id="quest-1", character_id="npc-a",
-        category="combat.damage", rating=100,
-    )
+    for component in (
+        "damage", "kills", "ally_protection", "suppression",
+        "dangerous_engagement", "outcome_impact",
+    ):
+        state = record_quest_contribution(
+            state, quest_id="quest-1", character_id="npc-a",
+            category=f"combat.{component}", rating=100,
+        )
     state = record_quest_contribution(
         state, quest_id="quest-1", character_id="npc-b",
         category="investigation", rating=100,
