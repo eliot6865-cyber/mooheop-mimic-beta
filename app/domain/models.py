@@ -5,7 +5,7 @@ missing state transitions, or connect persistence/authentication services.
 Unknown canonical payload shapes remain opaque until separately specified.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -34,6 +34,50 @@ class ItemRecord(CanonicalModel):
     information_confidence: str | None = None
 
 
+class TechniqueRecord(CanonicalModel):
+    """A named martial-art technique; absent values remain explicitly unknown."""
+
+    technique_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    kind: Literal["공격", "방어", "반격"]
+    ap_cost: int | None = Field(default=None, ge=0)
+    mp_cost: int | None = Field(default=None, ge=0)
+    base_damage: int | None = Field(default=None, ge=0)
+    hit_modifier: int | None = None
+    mastery_stars: int | None = Field(default=None, ge=1, le=10)
+    mastery_xp: int | None = Field(default=None, ge=0)
+    mastered: bool = False
+    effects: Any = None
+    conditions: Any = None
+    duration: Any = None
+    notes: Any = None
+
+
+class MartialArtRecord(CanonicalModel):
+    """Martial art identity, progression, compatibility, and its known techniques."""
+
+    martial_art_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    category: str | None = None
+    grade: Literal["기본", "일반", "고급", "절학", "비전", "신공", "전설"] | None = None
+    martial_realm_stars: int | None = Field(default=None, ge=1, le=10)
+    overall_mastery_stars: int | None = Field(default=None, ge=1, le=10)
+    overall_mastery_xp: int | None = Field(default=None, ge=0)
+    overall_mastered: bool = False
+    manual_completeness: Any = None
+    learn_conditions: Any = None
+    compatible_weapons: list[str] = Field(default_factory=list)
+    compatible_constitutions: list[str] = Field(default_factory=list)
+    compatible_yin_yang: list[str] = Field(default_factory=list)
+    techniques: list[TechniqueRecord] = Field(default_factory=list)
+    advantages: Any = None
+    weaknesses: Any = None
+    countermeasures: Any = None
+    mastery_conditions: Any = None
+    known_limits: Any = None
+    information_confidence: Any = None
+
+
 class CharacterRecord(CanonicalModel):
     """Character/NPC fields listed in DATA_SCHEMA_AND_SAVE.md."""
 
@@ -55,7 +99,7 @@ class CharacterRecord(CanonicalModel):
     core_stats: dict[str, int] = Field(default_factory=dict)
     xp: dict[str, int] = Field(default_factory=dict)
     meridians_dantian: dict[str, Any] = Field(default_factory=dict)
-    martial_arts: list[Any] = Field(default_factory=list)
+    martial_arts: list[MartialArtRecord] = Field(default_factory=list)
     injuries: list[Any] = Field(default_factory=list)
     status_conditions: list[Any] = Field(default_factory=list)
     personality: Any = None
@@ -179,6 +223,8 @@ __all__ = [
     "EventRecord",
     "GameState",
     "ItemRecord",
+    "MartialArtRecord",
+    "TechniqueRecord",
     "QuestRecord",
     "RelationshipRecord",
     "SaveRecord",
