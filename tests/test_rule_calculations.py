@@ -71,7 +71,7 @@ def test_mp_recovery_defaults_and_no_combat_recovery() -> None:
 def test_hp_formula_and_permanent_delta_adjustment() -> None:
     assert calculate_max_hp(50, 20, 10, 5) == 235
     assert adjust_current_hp_for_max_change(60, 100, 120) == 80
-    assert adjust_current_hp_for_max_change(110, 120, 100) == 100
+    assert adjust_current_hp_for_max_change(110, 120, 100) == 90
 
 
 def test_realm_advancement_increases_five_stats_without_touching_xp() -> None:
