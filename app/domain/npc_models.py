@@ -6,7 +6,7 @@ invent travel speeds, or execute schedules.
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 
 class NpcModel(BaseModel):
@@ -19,6 +19,20 @@ class TravelSegmentRecord(NpcModel):
     distance_li: Decimal = Field(gt=0)
     travel_time_shijin: StrictInt = Field(ge=1)
     travel_mode: str = Field(min_length=1)
+
+    @field_validator("distance_li", mode="before")
+    @classmethod
+    def reject_boolean_distance(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("distance_li must be a finite positive distance")
+        return value
+
+    @field_validator("distance_li")
+    @classmethod
+    def require_finite_distance(cls, value: Decimal) -> Decimal:
+        if not value.is_finite():
+            raise ValueError("distance_li must be a finite positive distance")
+        return value
 
 
 class TravelRouteRecord(NpcModel):
@@ -56,6 +70,20 @@ class NpcTravelRecord(NpcModel):
     current_location_id: str = Field(min_length=1)
     distance_traveled_li: Decimal = Field(ge=0)
     status: Literal["이동중", "도착", "중단"]
+
+    @field_validator("distance_traveled_li", mode="before")
+    @classmethod
+    def reject_boolean_distance(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("distance_traveled_li must be a finite non-negative distance")
+        return value
+
+    @field_validator("distance_traveled_li")
+    @classmethod
+    def require_finite_distance(cls, value: Decimal) -> Decimal:
+        if not value.is_finite():
+            raise ValueError("distance_traveled_li must be a finite non-negative distance")
+        return value
 
 
 class NpcScheduleRecord(NpcModel):
