@@ -5,6 +5,7 @@ from app.rules.character import (
     classify_talent_roll,
     simultaneous_meditation_method_limit,
     resolve_realm_breakthrough,
+    resolve_initial_core_stats,
 )
 
 
@@ -111,3 +112,23 @@ def test_realm_breakthrough_cannot_advance_beyond_final_realm():
             breakthrough_basis_confirmed=True,
             succeeded=True,
         )
+
+
+
+def test_initial_core_stats_use_five_independent_supplied_d100_values():
+    rolls = {"STR": 1, "AGI": 25, "STA": 50, "DUR": 75, "SENSE": 100}
+    assert resolve_initial_core_stats(rolls) == rolls
+
+
+@pytest.mark.parametrize(
+    "rolls",
+    [
+        {"STR": 1, "AGI": 2, "STA": 3, "DUR": 4},
+        {"STR": 1, "AGI": 2, "STA": 3, "DUR": 4, "SENSE": 5, "EXTRA": 6},
+        {"STR": 1, "AGI": 2, "STA": 3, "DUR": 4, "SENSE": 101},
+        {"STR": 1, "AGI": 2, "STA": 3, "DUR": True, "SENSE": 5},
+    ],
+)
+def test_initial_core_stats_reject_missing_extra_or_invalid_rolls(rolls):
+    with pytest.raises(ValueError):
+        resolve_initial_core_stats(rolls)
