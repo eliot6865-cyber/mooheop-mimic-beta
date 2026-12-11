@@ -211,3 +211,9 @@ def test_canonical_integer_fields_reject_boolean_values() -> None:
         CharacterRecord(character_id="char-bool-hp", name="乙", hp=True)
     with pytest.raises(ValidationError):
         ItemRecord(item_id="item-bool", category="x", name="검", quantity=True, weight=1)
+
+
+
+def test_character_rejects_noncanonical_talent_grade() -> None:
+    with pytest.raises(ValidationError):
+        CharacterRecord(character_id="char-talent", name="甲", talent="초인")
