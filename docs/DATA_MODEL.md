@@ -53,3 +53,13 @@
 - 외부 검증기 및 관리자 인증 연결
 
 이 문서는 구현 계약이며 원본 설정집을 대체하거나 미확정 규칙을 확정하지 않는다.
+
+
+## 2026-12-11 전투/기연/경제 데이터 추가
+
+- `MartialArtRecord.martial_realm_mastered`: 무공 경지 별 수치와 경지 통달 여부를 분리해 전투 피해 계산에 사용한다.
+- `CombatEncounterRecord`: 1대1 전투 참가자, 선공 순서, 라운드 AP, 현재 행동자, 종료/승자 상태.
+- `CombatActionRecord`: 기술, 명중/치명타/회피 D100, AP·MP 비용, 피해, 사건 참조.
+- `RewardDefinitionRecord`: 기연이 지급하는 재사용 가능한 실물 아이템 보상 템플릿.
+- `TradeRecord` 및 `TradeOfferRecord`: 합의된 전체 스택 거래, 결제/물품 사건, NPC 일정 체결 상태.
+- `QuestRewardClaimRecord`: 퀘스트 참여자별 공동 화폐 보상 청구 원장.
