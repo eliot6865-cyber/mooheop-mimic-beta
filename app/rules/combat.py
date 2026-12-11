@@ -344,10 +344,10 @@ def spend_counter_resources(
         raise ValueError("counter chain depth must be 0, 1, or 2")
     if counter_chain_depth >= 2:
         raise ValueError("the counter-counter limit has already been reached")
-    if isinstance(current_ap, bool) or not isinstance(current_ap, int) or current_ap < 2:
-        raise ValueError("insufficient AP; at least one AP must remain after countering")
     if counter_mp_cost is None:
         raise ValueError("counter MP cost is not specified")
+    if isinstance(current_ap, bool) or not isinstance(current_ap, int) or current_ap < 2:
+        raise ValueError("insufficient AP; at least one AP must remain after countering")
     next_ap, next_mp = spend_action_resources(
         current_ap=current_ap,
         current_mp=current_mp,
