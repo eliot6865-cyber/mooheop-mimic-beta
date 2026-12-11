@@ -50,7 +50,7 @@ def calculate_contribution_score(contribution: Mapping[str, object]) -> Decimal:
 
     total = D(0)
     for category, category_weight in CATEGORY_WEIGHTS.items():
-        raw = contribution.get(category, 0)
+        raw = contribution.get(category, {} if category == "combat" else 0)
         if category == "combat":
             if not isinstance(raw, Mapping):
                 raise ValueError("combat contribution must be a component mapping")
