@@ -675,6 +675,10 @@ class GameState(CanonicalModel):
         routes_by_id = {route.route_id: route for route in self.travel_routes}
         information_by_id = {info.information_id: info for info in self.information}
         opportunities_by_id = {opportunity.opportunity_id: opportunity for opportunity in self.opportunities}
+        reward_definitions_by_id = {reward.reward_definition_id: reward for reward in self.reward_definitions}
+        for opportunity in self.opportunities:
+            if not set(opportunity.reward_definition_ids).issubset(reward_definitions_by_id):
+                raise ValueError(f"opportunity {opportunity.opportunity_id} references an unknown reward definition")
         schedules_by_id = {schedule.schedule_id: schedule for schedule in self.npc_schedules}
 
         for route in self.travel_routes:

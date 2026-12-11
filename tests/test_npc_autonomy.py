@@ -1546,6 +1546,7 @@ def test_npc_scheduled_opportunity_acquisition_grants_reward_item():
                 character_id="npc-a",
                 discovered_at_shijin=0,
                 event_id="source-event",
+                source="현장",
             )
         ],
         reward_definition_ids=["reward-scheduled"],

@@ -393,8 +393,7 @@ def record_opportunity_discovery(
     return _replace_state(
         state,
         opportunities=updated_opportunities,
-        items=[*state.items, *reward_items],
-        events=[*state.events, event, *reward_events],
+        events=[*state.events, event],
     )
 
 
@@ -518,7 +517,8 @@ def record_opportunity_acquisition(
     return _replace_state(
         state,
         opportunities=updated_opportunities,
-        events=[*state.events, event],
+        items=[*state.items, *reward_items],
+        events=[*state.events, event, *reward_events],
     )
 
 
