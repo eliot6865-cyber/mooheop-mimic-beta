@@ -417,7 +417,7 @@ def calculate_hp_recovery_amount(
             rounding=ROUND_FLOOR
         )
     )
-    return max(1, amount) if amount > 0 else 0
+    return max(1, amount)
 
 
 def calculate_final_damage_after_defense(
