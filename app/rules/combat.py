@@ -523,6 +523,27 @@ def resolve_attack_with_evasion(
     return EvasionAttackResolution(attack, evasion_selected, evaded, remaining_ap)
 
 
+def spend_defense_activation_resources(
+    *,
+    current_ap: int,
+    current_mp: int,
+    initial_mp_cost: int | None,
+) -> tuple[int, int]:
+    """Pay the canonical AP 1 and explicit initial MP cost for a defense art.
+
+    This validates and returns resource balances only. It does not choose the
+    defense art, replace an existing active defense, or persist an active state.
+    """
+    if initial_mp_cost is None:
+        raise ValueError("defense activation MP cost is not specified")
+    return spend_action_resources(
+        current_ap=current_ap,
+        current_mp=current_mp,
+        ap_cost=1,
+        mp_cost=initial_mp_cost,
+    )
+
+
 def apply_passive_defense_upkeep(
     *,
     passive_defense_active: bool,
