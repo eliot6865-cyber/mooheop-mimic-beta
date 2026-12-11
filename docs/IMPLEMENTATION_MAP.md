@@ -10,7 +10,7 @@
 | 무공·초식·MP | GAME_RULEBOOK.md, QUICK_GUIDE.md | 데이터 계약·계산 연결 구현 / 개별 초식 데이터는 수치 미확정 |
 | NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 경로/이동 시진/일정/기연 발견·획득/물리 서신의 결정론적 기초 서비스 및 검증 구현 / 목표 기반 자율 판단·세력 정보전·NPC 성장/전투/거래 미구현 / 최신 전체 테스트 미확인 |
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 모델 일부만 존재 / 상태 전이·보상 1회성·전리품/기연 통합 미구현 |
-| 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord 기초 모델만 존재 / 원장·획득·귀속·원자적 보상 미구현 |
+| 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord 필드·소유/보유 분리·실제 취득 사건 ID 연결·물품+사건 원자 취득 구현 / 퀘스트 보상 청구·NPC 선행 지급·지갑·아이템 이동·스택 처리 미구현 |
 | 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | 미구현 |
 | 29개 UI·도감 | UI_AND_CODEX.md | 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 미구현 |
@@ -72,3 +72,12 @@
 - 수동 호신공 유지 MP를 매 턴 차감하고, 유지 조건 불충족 또는 MP 부족 시 부분 차감 없이 종료한다.
 - 상태 회복은 AP 1, 실패 횟수별 30%에서 80%까지의 D100 판정을 처리한다. 실패는 AP 외 불이익 없이 시도 횟수만 누적하고 성공은 0으로 초기화한다.
 - 해당 helper들은 단일 행동 판정이며, 전체 턴 순서·행동권·거리·능동 방어 지속시간·부상/상태 저장 상태 기계는 미완료다.
+
+
+## 물품 취득 기초 연결 (2026-12-11)
+
+- `record_item_acquisition`은 고유 물품과 실제 취득 사건을 한 상태 전이로 함께 추가한다.
+- 소유자와 보유자를 분리하고, 취득 시 소유자 및 일치하는 acquisition_event_id를 요구한다.
+- 발견/관찰만으로 소유권을 부여하지 않는다. 실제 취득 사건을 호출자가 명시해야 한다.
+- 보상 청구·분배·퀘스트 지급·전투 전리품·기연 보상은 아직 미구현이며, 세부 규칙 승인 전까지 설계하지 않는다.
+- 구현 세부는 `docs/INVENTORY_IMPLEMENTATION.md`를 참조한다.
