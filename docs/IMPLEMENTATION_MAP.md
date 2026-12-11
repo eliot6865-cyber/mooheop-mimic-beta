@@ -6,8 +6,8 @@
 |---|---|---|
 | 행동 처리·규칙 우선순위 | MASTER_SYSTEM_PROMPT.md | 미구현 |
 | 능력치·성장·경지 | GAME_RULEBOOK.md | 미구현 |
-| 전투·명중·회피·치명타·방어 | GAME_RULEBOOK.md | 미구현 |
-| 무공·초식·MP | GAME_RULEBOOK.md, QUICK_GUIDE.md | 미구현 |
+| 전투·명중·회피·치명타·방어 | GAME_RULEBOOK.md | 계산 연결 구현 / 실행 테스트 미확인 |
+| 무공·초식·MP | GAME_RULEBOOK.md, QUICK_GUIDE.md | 데이터 계약·계산 연결 구현 / 개별 초식 데이터는 수치 미확정 |
 | NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 미구현 |
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 미구현 |
 | 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 미구현 |
@@ -15,7 +15,7 @@
 | 29개 UI·도감 | UI_AND_CODEX.md | 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 미구현 |
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
-| 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 모델 구현 완료 / 테스트 7개 통과 |
+| 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 모델 구현 완료 / 테스트 7개 통과 |\n| 무공·초식 데이터 계약 | GAME_RULEBOOK.md, QUICK_GUIDE.md | MartialArtRecord·TechniqueRecord 추가 / 실행 테스트 미확인 |
 | 명시된 핵심 계산 규칙 | GAME_RULEBOOK.md | 구현 완료 / 계산 테스트 15개 통과; AP·최대 MP 등 미확정 항목 보류 |
 | 계정·인증·계정별 데이터 격리 | 별도 제품 기능(원본 7개 문서 외) | 미착수 / 인증 방식 미확정 |
 
