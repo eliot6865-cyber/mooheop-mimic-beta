@@ -15,7 +15,7 @@
 | 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 공통 탐색 셸 및 `/ui` 정적 서빙 구현 / 실제 게임 데이터/API 연결·도감·이미지·상호작용 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 미구현 |
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
-| 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 기초 모델 구현 + 캐릭터 핵심 능력치 키/XP/HP·MP/아이템 수량 검증 + 캐릭터·무공·초식 ID 중복 검증 추가 / 최신 전체 테스트 실행 미확인 |
+| 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 기초 모델 구현 + EventRecord/QuestRecord F~SS 등급 필드 + 핵심 능력치/XP/HP·MP/아이템 수량·무게·소유권 출처 검증 + 엄격한 bool/ID 참조 검증 + 캐릭터·무공·초식·NPC 기록 ID 중복 검증 추가 / 최신 전체 테스트 실행 미확인 |
 | 무공·초식 데이터 계약 | GAME_RULEBOOK.md, QUICK_GUIDE.md | MartialArtRecord·TechniqueRecord 추가 / 실행 테스트 미확인 |
 | 무기 적성 데이터 계약 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | WeaponAffinityRecord(무기 종류·7단계 적성 등급·D100 roll) 및 전투 보정 연결 / 실행 테스트 미확인 |
 | 명시된 핵심 계산 규칙 | GAME_RULEBOOK.md 및 승인 통합 규칙 | HP/MP·성장·전투 계산 일부 구현 / 최대 HP 소경지·최대 MP·시진별 HP 회복·초기 핵심 능력치 D100 입력 추가 / 핵심 능력치·무공/초식 숙련 XP 전이 추가 / 통찰·경맥/단전·시진별 실제 HP/MP 상태 갱신 미구현 / 최신 테스트 미확인 |
