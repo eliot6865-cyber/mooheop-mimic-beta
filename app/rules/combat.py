@@ -550,3 +550,32 @@ def apply_passive_defense_upkeep(
     if current_mp < upkeep_mp_cost:
         return False, current_mp
     return True, current_mp - upkeep_mp_cost
+
+
+@dataclass(frozen=True)
+class StatusRecoveryResolution:
+    succeeded: bool
+    success_chance_percent: int
+    remaining_ap: int
+    failed_attempts: int
+
+
+def resolve_status_recovery_attempt(
+    *,
+    current_ap: int,
+    failed_attempts: int,
+    d100_roll: int,
+) -> StatusRecoveryResolution:
+    """Resolve one AP-costing status recovery attempt with canonical escalation."""
+    from app.rules.calculations import calculate_status_recovery_chance_percent
+
+    chance = calculate_status_recovery_chance_percent(failed_attempts)
+    validate_d100_roll(d100_roll)
+    remaining_ap = spend_action_points(current_ap, 1)
+    succeeded = d100_roll <= chance
+    return StatusRecoveryResolution(
+        succeeded=succeeded,
+        success_chance_percent=chance,
+        remaining_ap=remaining_ap,
+        failed_attempts=0 if succeeded else failed_attempts + 1,
+    )
