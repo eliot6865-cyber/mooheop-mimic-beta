@@ -662,6 +662,10 @@ class SaveRecord(CanonicalModel):
 
     @model_validator(mode="after")
     def validate_validation_metadata(self) -> "SaveRecord":
+        if self.parent_save_id == self.save_id:
+            raise ValueError("save cannot be its own parent")
+        if self.rollback_save_id == self.save_id:
+            raise ValueError("save cannot roll back to itself")
         if self.validation_result in ("검증 통과", "검증 거부"):
             required = {
                 "rules_hash": self.rules_hash,
