@@ -7,7 +7,7 @@ Unknown canonical payload shapes remain opaque until separately specified.
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 from app.domain.npc_models import (
     InformationRecord,
@@ -57,7 +57,7 @@ class TechniqueRecord(CanonicalModel):
     hit_modifier: StrictInt | None = None
     mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
     mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
-    mastered: bool = False
+    mastered: StrictBool = False
     effects: Any = None
     conditions: Any = None
     duration: Any = None
@@ -74,7 +74,7 @@ class MartialArtRecord(CanonicalModel):
     martial_realm_stars: StrictInt | None = Field(default=None, ge=1, le=10)
     overall_mastery_stars: StrictInt | None = Field(default=None, ge=1, le=10)
     overall_mastery_xp: StrictInt | None = Field(default=None, ge=0, lt=100)
-    overall_mastered: bool = False
+    overall_mastered: StrictBool = False
     manual_completeness: Any = None
     learn_conditions: Any = None
     compatible_weapons: list[str] = Field(default_factory=list)
