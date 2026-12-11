@@ -753,6 +753,9 @@ class GameState(CanonicalModel):
             for character in ([self.player] if self.player is not None else []) + self.npcs
         }
         npc_ids = {npc.character_id for npc in self.npcs}
+        for character in character_by_id.values():
+            if character.birth_tick is not None and character.birth_tick > self.world_tick_shijin:
+                raise ValueError(f"character {character.character_id} birth time is ahead of the world clock")
         event_ids_set = set(event_ids)
         for goal in self.npc_goals:
             if goal.npc_id not in npc_ids:

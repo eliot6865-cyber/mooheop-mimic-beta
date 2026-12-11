@@ -1,5 +1,7 @@
 import pytest
+from datetime import datetime
 
+from app.domain.calendar import START_DATETIME
 from app.domain.models import CharacterRecord, GameState
 from app.services.life import advance_character_ages
 
@@ -40,3 +42,28 @@ def test_birthday_event_requires_timestamp_and_original_state_is_unchanged():
         advance_character_ages(state, current_shijin=4380, occurred_at=None)
     assert state.player.age == 0
     assert state.events == []
+
+
+def test_february_29_birthday_uses_gregorian_leap_year_rules():
+    birth_date = datetime(904, 2, 29, 23, 0)
+    before_birthday = datetime(905, 2, 28, 23, 0)
+    after_birthday = datetime(905, 3, 1, 1, 0)
+    birth_tick = int((birth_date - START_DATETIME).total_seconds() // 7200)
+    before_tick = int((before_birthday - START_DATETIME).total_seconds() // 7200)
+    after_tick = int((after_birthday - START_DATETIME).total_seconds() // 7200)
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", age=0, birth_tick=birth_tick),
+        world_tick_shijin=before_tick,
+    )
+    before = advance_character_ages(
+        state, current_shijin=before_tick, occurred_at="서기 905년 2월 28일 자시",
+    )
+    assert before.player.age == 0
+    after_state = GameState.model_validate({
+        **before.model_dump(),
+        "world_tick_shijin": after_tick,
+    })
+    after = advance_character_ages(
+        after_state, current_shijin=after_tick, occurred_at="서기 905년 3월 1일 축시",
+    )
+    assert after.player.age == 1
