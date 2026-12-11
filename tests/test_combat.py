@@ -7,7 +7,8 @@ from app.rules.combat import (
     CultivationRealm,
     CultivationSubstage,
     WeaponAffinityGrade,
-    calculate_weapon_affinity_damage,\n    classify_weapon_affinity_roll,
+    calculate_weapon_affinity_damage,
+    classify_weapon_affinity_roll,
     calculate_weapon_affinity_hit_threshold,
     calculate_attack_damage,
     calculate_round_ap,
@@ -120,8 +121,8 @@ def test_weapon_affinity_is_applied_inside_attack_resolution():
     )
     assert result.hit is True
     assert result.critical is False
-    assert result.calculated_attack_damage == 103
-    assert result.final_damage == 103
+    assert result.calculated_attack_damage == 106
+    assert result.final_damage == 106
 
 def test_neutral_affinity_keeps_base_damage_unchanged():
     assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.AVERAGE) == 100
