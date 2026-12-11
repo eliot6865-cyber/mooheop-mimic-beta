@@ -1,0 +1,121 @@
+:root {
+  color-scheme: dark;
+  --bg: #11151c;
+  --surface: #191f29;
+  --surface-raised: #202837;
+  --border: #303b4b;
+  --text: #edf1f7;
+  --muted: #a4afbd;
+  --accent: #c5a36b;
+  --accent-soft: rgba(197, 163, 107, .13);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.topbar {
+  min-height: 82px;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: #151a22;
+}
+.brand { display: flex; align-items: center; gap: 13px; }
+.brand-mark {
+  display: grid; place-items: center;
+  width: 42px; height: 42px;
+  border: 1px solid #8e754e;
+  border-radius: 11px;
+  color: var(--accent);
+  font-size: 22px;
+}
+.brand h1 { margin: 0; font-size: 18px; font-weight: 700; }
+.brand p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.connection-state {
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #b58a50; }
+.workspace { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 83px); }
+.sidebar {
+  display: flex; flex-direction: column;
+  min-height: calc(100vh - 83px);
+  padding: 20px 14px 16px;
+  border-right: 1px solid var(--border);
+  background: #151a22;
+}
+.sidebar-heading {
+  display: flex; justify-content: space-between;
+  padding: 0 10px 13px;
+  color: var(--muted); font-size: 12px; font-weight: 700;
+}
+.sidebar-heading span:last-child { color: var(--accent); }
+.panel-navigation { display: grid; gap: 4px; }
+.panel-link {
+  width: 100%; padding: 10px 11px;
+  border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: #c6cfda;
+  text-align: left; font-size: 13px; cursor: pointer;
+}
+.panel-link:hover { background: var(--surface-raised); color: var(--text); }
+.panel-link[aria-pressed="true"] {
+  border-color: #695638;
+  background: var(--accent-soft);
+  color: #f0d6a8;
+}
+.sidebar-note {
+  margin: auto 8px 0; padding-top: 20px;
+  color: #8491a0; font-size: 11px; line-height: 1.6;
+}
+.main-content { display: flex; flex-direction: column; padding: 27px clamp(20px, 4vw, 56px) 20px; min-width: 0; }
+.breadcrumb { display: flex; gap: 9px; color: #8793a2; font-size: 12px; }
+.breadcrumb span:last-child { color: var(--accent); }
+.panel-heading {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 18px; margin: 36px 0 28px;
+}
+.eyebrow { margin: 0 0 9px; color: var(--accent); font-size: 10px; letter-spacing: .12em; font-weight: 700; }
+.panel-heading h2 { margin: 0; font-size: clamp(23px, 3vw, 30px); }
+.panel-heading p:not(.eyebrow) { max-width: 720px; margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.read-only-tag {
+  flex: 0 0 auto; padding: 7px 10px; border: 1px solid var(--border);
+  border-radius: 7px; color: var(--muted); font-size: 11px;
+}
+.data-pending {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 310px; padding: 32px; border: 1px dashed #435064;
+  border-radius: 14px; background: rgba(25, 31, 41, .7); text-align: center;
+}
+.pending-icon { margin-bottom: 14px; color: var(--accent); font-size: 30px; }
+.data-pending h3 { margin: 0 0 10px; font-size: 17px; }
+.data-pending p { max-width: 620px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.8; }
+.data-pending .pending-footnote { margin-top: 14px; color: #7f8b99; font-size: 11px; }
+.main-footer {
+  display: flex; justify-content: space-between; gap: 12px;
+  margin-top: auto; padding-top: 22px; color: #778392; font-size: 11px;
+}
+@media (max-width: 760px) {
+  .topbar { padding: 13px 16px; align-items: flex-start; }
+  .brand-mark { width: 36px; height: 36px; }
+  .connection-state { font-size: 10px; padding: 7px 9px; }
+  .workspace { grid-template-columns: 1fr; }
+  .sidebar { min-height: 0; border-right: 0; border-bottom: 1px solid var(--border); padding: 12px; }
+  .panel-navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel-link { font-size: 12px; padding: 9px; }
+  .sidebar-note { display: none; }
+  .main-content { padding: 20px 16px; min-height: 460px; }
+  .panel-heading { margin: 25px 0 20px; }
+  .read-only-tag { display: none; }
+}
