@@ -1,7 +1,12 @@
 """Pure character progression state transitions based on explicit XP inputs."""
 
 from app.domain.models import CharacterRecord
-from app.rules.calculations import CORE_STATS, calculate_stat_xp_progress
+from app.rules.calculations import (
+    CORE_STATS,
+    adjust_current_hp_for_max_change,
+    calculate_hp_recovery_amount,
+    calculate_stat_xp_progress,
+)
 
 
 def apply_core_stat_xp(
@@ -34,6 +39,50 @@ def apply_core_stat_xp(
     payload = character.model_dump()
     payload["core_stats"] = {**character.core_stats, stat_name: next_stat}
     payload["xp"] = {**character.xp, stat_name: next_xp}
+    return CharacterRecord.model_validate(payload)
+
+
+
+def apply_permanent_max_hp_change(
+    character: CharacterRecord,
+    *,
+    old_max_hp: int,
+    new_max_hp: int,
+) -> CharacterRecord:
+    """Apply the canonical max-HP delta to current HP as one character update."""
+    if character.hp is None:
+        raise ValueError("current HP must be known before changing maximum HP")
+    next_hp = adjust_current_hp_for_max_change(
+        character.hp,
+        old_max_hp,
+        new_max_hp,
+    )
+    payload = character.model_dump()
+    payload["hp"] = next_hp
+    return CharacterRecord.model_validate(payload)
+
+
+def apply_hp_recovery(
+    character: CharacterRecord,
+    *,
+    max_hp: int,
+    activity: str,
+    duration_shijin: int = 1,
+) -> CharacterRecord:
+    """Apply documented rest/sleep recovery without treating injuries or statuses."""
+    if character.hp is None:
+        raise ValueError("current HP must be known before recovery")
+    if isinstance(max_hp, bool) or not isinstance(max_hp, int) or max_hp <= 0:
+        raise ValueError("max_hp must be a positive integer")
+    if character.hp > max_hp:
+        raise ValueError("current HP cannot exceed maximum HP before recovery")
+    recovered = calculate_hp_recovery_amount(
+        max_hp,
+        activity,
+        duration_shijin,
+    )
+    payload = character.model_dump()
+    payload["hp"] = min(max_hp, character.hp + recovered)
     return CharacterRecord.model_validate(payload)
 
 
@@ -89,4 +138,9 @@ def apply_martial_art_mastery_xp(
     return CharacterRecord.model_validate(payload)
 
 
-__all__ = ["apply_core_stat_xp", "apply_martial_art_mastery_xp"]
+__all__ = [
+    "apply_core_stat_xp",
+    "apply_permanent_max_hp_change",
+    "apply_hp_recovery",
+    "apply_martial_art_mastery_xp",
+]
