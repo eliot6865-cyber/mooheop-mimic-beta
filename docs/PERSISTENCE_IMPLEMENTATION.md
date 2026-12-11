@@ -6,6 +6,7 @@
 
 - `(account_id, save_id)` 복합 기본키로 계정 간 ID 공간을 분리한다.
 - 저장은 `BEGIN IMMEDIATE` 트랜잭션으로 수행한다.
+- 매 작업마다 연결을 열고 닫는 파일 기반 저장소이므로 `:memory:` 같은 임시 DB 경로는 명시적으로 거부한다.
 - 동일 계정의 기존 save_id 덮어쓰기를 거부한다(append-only).
 - parent_save_id와 rollback_save_id는 같은 account_id 안의 기존 저장본을 참조해야 한다.
 - load는 전체 SaveRecord를 복원해 반환하고, list_saves는 해당 계정의 저장본만 반환한다.
