@@ -5,7 +5,7 @@ the separately documented, user-approved modifier table.
 """
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_FLOOR
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from enum import Enum
 
 from app.rules.calculations import (
@@ -100,7 +100,7 @@ def calculate_weapon_affinity_damage(
         raise ValueError("damage must be a finite non-negative number")
     try:
         value = Decimal(str(damage))
-    except Exception as exc:
+    except (InvalidOperation, TypeError, ValueError) as exc:
         raise ValueError("damage must be a finite non-negative number") from exc
     if not value.is_finite() or value < 0:
         raise ValueError("damage must be a finite non-negative number")
