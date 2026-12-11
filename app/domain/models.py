@@ -166,6 +166,7 @@ class CharacterRecord(CanonicalModel):
     realm_stage: Literal["초입", "완숙", "극의"] | None = None
     hp: StrictInt | None = Field(default=None, ge=0)
     mp: StrictInt | None = Field(default=None, ge=0)
+    currency_wen: StrictInt = Field(default=0, ge=0)
     core_stats: dict[str, StrictInt] = Field(default_factory=dict)
     xp: dict[str, StrictInt] = Field(default_factory=dict)
     insights: dict[str, StrictInt] = Field(default_factory=dict)
@@ -231,6 +232,24 @@ class CharacterRecord(CanonicalModel):
             if isinstance(progress, bool) or not isinstance(progress, int) or not 1 <= progress <= 100:
                 raise ValueError(f"insight progress for {area} must be from 1 to 100")
         return value
+
+
+class CurrencyTransactionRecord(CanonicalModel):
+    """A character-to-character transfer in the canonical smallest currency unit."""
+
+    transaction_id: str = Field(min_length=1)
+    from_character_id: str = Field(min_length=1)
+    to_character_id: str = Field(min_length=1)
+    amount_wen: StrictInt = Field(gt=0)
+    transaction_type: Literal["거래", "보상", "증여", "벌금", "몰수", "환급", "대여", "상환"]
+    occurred_at_shijin: StrictInt = Field(ge=0)
+    event_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_participants(self) -> "CurrencyTransactionRecord":
+        if self.from_character_id == self.to_character_id:
+            raise ValueError("currency transfer participants must differ")
+        return self
 
 
 class EventRecord(CanonicalModel):
@@ -340,6 +359,7 @@ class GameState(CanonicalModel):
     npcs: list[CharacterRecord] = Field(default_factory=list)
     items: list[ItemRecord] = Field(default_factory=list)
     events: list[EventRecord] = Field(default_factory=list)
+    currency_transactions: list[CurrencyTransactionRecord] = Field(default_factory=list)
     quests: list[QuestRecord] = Field(default_factory=list)
     quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
     families: list[FamilyRecord] = Field(default_factory=list)
@@ -367,6 +387,7 @@ class GameState(CanonicalModel):
         event_ids = [event.event_id for event in self.events]
         quest_ids = [quest.quest_id for quest in self.quests]
         family_ids = [family.family_id for family in self.families]
+        currency_transaction_ids = [tx.transaction_id for tx in self.currency_transactions]
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         martial_art_ids = [
             art.martial_art_id
@@ -420,6 +441,7 @@ class GameState(CanonicalModel):
             ("event_id", event_ids),
             ("quest_id", quest_ids),
             ("family_id", family_ids),
+            ("currency_transaction_id", currency_transaction_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
             ("route_id", route_ids),
@@ -544,6 +566,19 @@ class GameState(CanonicalModel):
                 raise ValueError(f"travel {travel.travel_id} is marked stopped after route completion")
             if travel.status == "이동중" and _location_id_for_validation(character_by_id[travel.npc_id].location) != travel.current_location_id:
                 raise ValueError(f"travel {travel.travel_id} location differs from its NPC location")
+
+        for transaction in self.currency_transactions:
+            if transaction.from_character_id not in character_id_set or transaction.to_character_id not in character_id_set:
+                raise ValueError(f"currency transaction {transaction.transaction_id} references an unknown character")
+            if transaction.event_id not in event_ids_set:
+                raise ValueError(f"currency transaction {transaction.transaction_id} references an unknown event")
+            if transaction.occurred_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"currency transaction {transaction.transaction_id} is ahead of the world clock")
+            transaction_event = next(event for event in self.events if event.event_id == transaction.event_id)
+            if transaction_event.event_type != "화폐 이동" or not {
+                transaction.from_character_id, transaction.to_character_id
+            }.issubset(set(transaction_event.related_entities)):
+                raise ValueError(f"currency transaction {transaction.transaction_id} has an invalid event reference")
 
         for item in self.items:
             if item.owner_id is not None and item.acquisition_event_id is None:
@@ -797,6 +832,7 @@ class SaveRecord(CanonicalModel):
 
 __all__ = [
     "CharacterRecord",
+    "CurrencyTransactionRecord",
     "EventRecord",
     "GameState",
     "ItemRecord",
