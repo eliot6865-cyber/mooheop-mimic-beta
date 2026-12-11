@@ -121,8 +121,9 @@ def test_weapon_affinity_is_applied_inside_attack_resolution():
     )
     assert result.hit is True
     assert result.critical is False
-    assert result.calculated_attack_damage == 106
-    assert result.final_damage == 106
+    # The +3% absolute weapon aptitude damage modifier applies after mastery.
+    assert result.calculated_attack_damage == 109
+    assert result.final_damage == 109
 
 def test_neutral_affinity_keeps_base_damage_unchanged():
     assert calculate_weapon_affinity_damage(100, WeaponAffinityGrade.AVERAGE) == 100
