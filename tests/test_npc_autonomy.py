@@ -455,6 +455,64 @@ def test_world_time_does_not_reuse_a_stale_calendar_timestamp():
     assert state.npc_schedules[0].status == "pending"
 
 
+def test_scheduled_message_can_be_sent_before_recipient_reaches_destination():
+    info = InformationRecord(
+        information_id="info-scheduled",
+        subject_id="subject-scheduled",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="발신자가 알고 있는 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-scheduled",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-scheduled"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-message",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="send_message",
+        target_id="message-scheduled",
+        precondition_key="send_ready",
+        execution_id="execution-message",
+        event_id="event-message",
+    )
+    state = npc_state(
+        schedule=schedule,
+        message=message,
+        info=info,
+        player_location="place-c",
+    )
+    sent = execute_npc_schedule(
+        state,
+        schedule_id="schedule-message",
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"send_ready": True},
+    )
+    assert sent.npc_messages[0].sent is True
+    assert sent.npc_messages[0].delivered_at_shijin is None
+    assert sent.npc_schedules[0].status == "executed"
+
+    tick2 = advance_npc_travels(sent, 2)
+    returned_player = tick2.player.model_copy(update={"location": "place-b"})
+    arrived = GameState.model_validate(
+        {**tick2.model_dump(), "player": returned_player.model_dump()}
+    )
+    delivered = deliver_due_npc_messages(arrived, 2)
+    assert delivered.npc_messages[0].delivered_at_shijin == 2
+    assert "player" in delivered.information[0].known_by
+
+
 def test_message_waits_until_recipient_reaches_route_destination():
     info = InformationRecord(
         information_id="info-1",
