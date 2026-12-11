@@ -117,3 +117,9 @@ def test_sqlite_save_store_preserves_decimal_item_weight(tmp_path):
     loaded = store.load("account-a", "save-decimal-weight")
     assert isinstance(loaded.state.items[0].weight, Decimal)
     assert loaded.state.items[0].weight == Decimal("1.25")
+
+
+
+def test_sqlite_save_store_rejects_ephemeral_memory_database_path():
+    with pytest.raises(ValueError, match="persistent file"):
+        SQLiteSaveStore(":memory:")
