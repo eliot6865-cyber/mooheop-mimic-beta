@@ -489,6 +489,19 @@ class GameState(CanonicalModel):
                 raise ValueError(f"owned item {item.item_id} requires an acquisition event")
             if item.acquisition_event_id is not None and item.acquisition_event_id not in event_ids_set:
                 raise ValueError(f"item {item.item_id} references an unknown acquisition event")
+            if isinstance(item.source, dict) and item.source.get("transfer_event_id") is not None:
+                transfer_event_id = item.source["transfer_event_id"]
+                transfer_event = next(
+                    (event for event in self.events if event.event_id == transfer_event_id),
+                    None,
+                )
+                if transfer_event is None:
+                    raise ValueError(f"item {item.item_id} references an unknown transfer event")
+                if (
+                    transfer_event.event_type != "물품 소유·보유 상태 변경"
+                    or item.item_id not in transfer_event.related_entities
+                ):
+                    raise ValueError(f"item {item.item_id} has an invalid transfer event reference")
 
         for relationship in self.relationships:
             if relationship.subject_id not in character_by_id or relationship.target_id not in character_by_id:
