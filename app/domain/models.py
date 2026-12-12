@@ -1272,11 +1272,11 @@ class GameState(CanonicalModel):
                     raise ValueError(f"settled trade offer {offer.offer_id} does not match its trade")
             elif trade is not None:
                 raise ValueError(f"unsettled trade offer {offer.offer_id} already has a completed trade")
-            elif offer.status == "대기":
+            else:
                 if offer.currency_transaction_id in currency_transaction_ids:
-                    raise ValueError(f"pending trade offer {offer.offer_id} reuses a currency transaction ID")
+                    raise ValueError(f"unsettled trade offer {offer.offer_id} already has a currency transaction")
                 if offer.currency_event_id in event_ids_set or offer.item_event_id in event_ids_set:
-                    raise ValueError(f"pending trade offer {offer.offer_id} reserves an event ID already in use")
+                    raise ValueError(f"unsettled trade offer {offer.offer_id} already has settlement events")
 
         for transaction in self.currency_transactions:
             if transaction.from_character_id not in character_id_set or transaction.to_character_id not in character_id_set:

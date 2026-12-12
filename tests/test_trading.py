@@ -367,3 +367,52 @@ def test_game_state_rejects_trade_offer_and_npc_execution_event_tampering():
             if event.event_id == "event-schedule-ledger" else event.model_dump()
             for event in completed.events
         ]})
+
+
+def test_cancelled_trade_offer_rejects_orphaned_settlement_records():
+    from app.domain.models import CurrencyTransactionRecord, EventRecord
+    from app.services.trading import create_trade_offer
+
+    state = trade_state()
+    offered = create_trade_offer(
+        state, offer_id="cancelled-offer", buyer_id="buyer", seller_id="seller",
+        item_id="item-trade", amount_wen=100, location_id="market",
+        buyer_agreed=True, seller_agreed=True, offer_event_id="event-cancelled-offer",
+        currency_transaction_id="tx-cancelled", currency_event_id="event-cancelled-money",
+        item_event_id="event-cancelled-item", occurred_at="시각", current_shijin=2,
+    )
+    cancelled = offered.trade_offers[0].model_copy(update={"status": "취소"})
+    valid_cancelled_state = GameState.model_validate({
+        **offered.model_dump(),
+        "trade_offers": [cancelled.model_dump()],
+    })
+    assert valid_cancelled_state.trade_offers[0].status == "취소"
+
+    payment = EventRecord(
+        event_id="event-cancelled-money", occurred_at="시각",
+        related_entities=["cancelled-offer", "buyer", "seller"],
+        event_type="화폐 이동", result="100문 지급",
+    )
+    transaction = CurrencyTransactionRecord(
+        transaction_id="tx-cancelled", from_character_id="buyer",
+        to_character_id="seller", amount_wen=100, transaction_type="거래",
+        occurred_at_shijin=2, event_id="event-cancelled-money",
+    )
+    with pytest.raises(ValueError, match="already has a currency transaction"):
+        GameState.model_validate({
+            **valid_cancelled_state.model_dump(),
+            "currency_transactions": [transaction.model_dump()],
+            "events": [*valid_cancelled_state.events, payment.model_dump()],
+        })
+
+    item_event = EventRecord(
+        event_id="event-cancelled-item", occurred_at="시각", location="market",
+        related_entities=["cancelled-offer", "item-trade", "buyer", "seller"],
+        event_type="물품 소유·보유 상태 변경",
+        result="거래로 소유권 및 보유권 이전",
+    )
+    with pytest.raises(ValueError, match="already has settlement events"):
+        GameState.model_validate({
+            **valid_cancelled_state.model_dump(),
+            "events": [*valid_cancelled_state.events, item_event.model_dump()],
+        })
