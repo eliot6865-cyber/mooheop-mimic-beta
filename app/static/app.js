@@ -737,7 +737,6 @@
     playerTravelResult.textContent = "현재 위치에서 이동을 중단합니다...";
     try {
       await submitPlayerTravel("/api/v1/player/actions/travel/stop", {
-        elapsed_shijin: 1,
         expected_world_tick: playerReadModel.dashboard.world_clock.tick
       }, "현재 위치에서 이동을 중단했습니다.");
     } catch (error) {
