@@ -50,7 +50,7 @@ class BarterCompareRequest(BaseModel):
 
 
 class RandomCharacterRollPreviewRequest(BaseModel):
-    """Requests secure server-generated D100 results for supported fields only."""
+    """Requests secure server-generated raw rolls for supported fields only."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -64,7 +64,7 @@ class RandomCharacterRollPreviewRequest(BaseModel):
 
 
 class CharacterRollPreviewRequest(BaseModel):
-    """Only accepts explicitly supplied D100 results; it never rolls for clients."""
+    """Accepts explicit raw roll results; it never rolls for clients."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -72,7 +72,7 @@ class CharacterRollPreviewRequest(BaseModel):
     core_stat_rolls: dict[str, StrictInt]
     weapon_type: str | None = None
     weapon_affinity_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
-    constitution_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
+    constitution_roll: Annotated[StrictInt, Field(ge=1, le=1000)] | None = None
     yin_yang_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
 
     @model_validator(mode="after")
@@ -215,11 +215,11 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
         },
         "constitution": {
             "status": "raw_roll_only" if payload.constitution_roll is not None else "unresolved",
-            "detail": "D100 원시값만 확보했으며 체질 분류 구간과 효과 규칙은 확정되지 않았습니다.",
+            "detail": "D1000 체질 희귀도 원시값만 확보했으며 체질 종류·효과 분류는 아직 적용하지 않았습니다.",
         },
         "yin_yang": {
             "status": "raw_roll_only" if payload.yin_yang_roll is not None else "unresolved",
-            "detail": "D100 원시값만 확보했으며 음양 성향 분류 구간과 효과 규칙은 확정되지 않았습니다.",
+            "detail": "D100 원시값만 확보했으며 음양 유형별 출현 구간·효과 규칙은 아직 적용하지 않았습니다.",
         },
         "realm_and_substage": {
             "status": "unresolved",
@@ -252,10 +252,16 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             for stat, roll in payload.core_stat_rolls.items()
         },
         "weapon_affinity": weapon_affinity,
-        "unclassified_d100_rolls": {
+        "unclassified_rolls": {
             key: value for key, value in {
-                "constitution": payload.constitution_roll,
-                "yin_yang": payload.yin_yang_roll,
+                "constitution": (
+                    {"die": "D1000", "roll": payload.constitution_roll}
+                    if payload.constitution_roll is not None else None
+                ),
+                "yin_yang": (
+                    {"die": "D100", "roll": payload.yin_yang_roll}
+                    if payload.yin_yang_roll is not None else None
+                ),
             }.items() if value is not None
         },
         "hp_preview": {
@@ -276,7 +282,7 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
 
 @app.post("/api/v1/character/roll-preview/random", tags=["character"])
 def preview_random_character_rolls(payload: RandomCharacterRollPreviewRequest) -> dict:
-    """Roll only the already-defined D100 fields; this is still preview-only."""
+    """Roll supported raw dimensions securely; this is still preview-only."""
     generated = CharacterRollPreviewRequest(
         talent_roll=secrets.randbelow(100) + 1,
         core_stat_rolls={
@@ -285,7 +291,7 @@ def preview_random_character_rolls(payload: RandomCharacterRollPreviewRequest) -
         },
         weapon_type=payload.weapon_type,
         weapon_affinity_roll=secrets.randbelow(100) + 1,
-        constitution_roll=secrets.randbelow(100) + 1,
+        constitution_roll=secrets.randbelow(1000) + 1,
         yin_yang_roll=secrets.randbelow(100) + 1,
     )
     result = preview_character_rolls(generated)
