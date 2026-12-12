@@ -1383,6 +1383,32 @@ class GameState(CanonicalModel):
                     raise ValueError(f"trade schedule {schedule.schedule_id} requires a completed trade result")
                 if schedule.status != "executed" and trade is not None:
                     raise ValueError(f"trade schedule {schedule.schedule_id} cannot remain unexecuted after settlement")
+            if schedule.action_type == "accept_quest":
+                quest = quests_by_id.get(schedule.target_id)
+                if quest is None:
+                    raise ValueError(f"quest schedule {schedule.schedule_id} references an unknown quest")
+                if schedule.status == "executed":
+                    participation = next(
+                        (
+                            item for item in self.quest_participations
+                            if item.quest_id == schedule.target_id
+                            and item.character_id == schedule.npc_id
+                        ),
+                        None,
+                    )
+                    event = events_by_id.get(schedule.event_id)
+                    if participation is None or participation.accepted_at_shijin < schedule.due_at_shijin:
+                        raise ValueError(
+                            f"executed quest schedule {schedule.schedule_id} has no matching participation"
+                        )
+                    if (
+                        event is None
+                        or event.event_type != "퀘스트 수락"
+                        or not {schedule.npc_id, schedule.target_id}.issubset(set(event.related_entities))
+                    ):
+                        raise ValueError(
+                            f"executed quest schedule {schedule.schedule_id} has an invalid acceptance event"
+                        )
             if schedule.action_type == "travel" and schedule.target_id not in routes_by_id:
                 raise ValueError(f"schedule {schedule.schedule_id} references an unknown travel route")
             if schedule.action_type in ("discover", "acquire") and schedule.target_id not in opportunities_by_id:

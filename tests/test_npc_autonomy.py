@@ -1441,6 +1441,59 @@ def test_npc_autonomously_accepts_open_quest_from_its_scheduled_goal():
     assert updated.events[-1].event_type == "퀘스트 수락"
 
 
+def test_quest_schedule_restore_requires_existing_quest_and_matching_acceptance():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-quest-integrity",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="accept_quest",
+        target_id="quest-integrity",
+        precondition_key="quest_open",
+        execution_id="execution-quest-integrity",
+        event_id="event-quest-integrity",
+    )
+    with pytest.raises(ValidationError, match="unknown quest"):
+        GameState(
+            player=CharacterRecord(character_id="player", name="주인공"),
+            npcs=[CharacterRecord(character_id="npc-a", name="甲")],
+            npc_schedules=[schedule],
+        )
+
+    quest = QuestRecord(
+        quest_id="quest-integrity",
+        acceptance_mode="협력",
+        status="모집중",
+    )
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공"),
+        npcs=[CharacterRecord(character_id="npc-a", name="甲")],
+        quests=[quest],
+        npc_schedules=[schedule],
+    )
+    updated = execute_npc_schedule(
+        state,
+        schedule_id="schedule-quest-integrity",
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"quest_open": True},
+    )
+    assert updated.npc_schedules[0].status == "executed"
+    assert updated.quest_participations[0].character_id == "npc-a"
+
+    corrupted = updated.model_dump()
+    corrupted["quest_participations"] = []
+    with pytest.raises(ValidationError, match="matching participation"):
+        GameState.model_validate(corrupted)
+
+    corrupted = updated.model_dump()
+    corrupted["events"] = [
+        event for event in corrupted["events"]
+        if event["event_id"] != "event-quest-integrity"
+    ]
+    with pytest.raises(ValidationError, match="invalid acceptance event"):
+        GameState.model_validate(corrupted)
+
+
 def test_npc_exclusive_quest_schedule_waits_for_reopening_window():
     from app.domain.models import QuestParticipationRecord
 
