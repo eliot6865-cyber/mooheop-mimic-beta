@@ -26,7 +26,7 @@ def test_campaign_blueprint_exposes_only_canonical_start_facts():
         "qingcheng_outer_disciple", "family_branch", "escort_guard",
         "merchant_guard", "wandering_martial_artist",
     }
-    assert payload["initial_world_state"] == "not_generated"
+    assert payload["initial_world_state"] == "seeded_on_first_campaign_creation"
 
 
 def test_runtime_readiness_does_not_claim_game_is_playable():
@@ -424,7 +424,7 @@ def test_authenticated_campaign_creation_builds_player_and_starting_package_once
     assert response.status_code == 200
     payload = response.json()
     assert payload["created"] is True
-    assert payload["persistence"] == "process_memory_only"
+    assert payload["persistence"] == "sqlite_autosave_unverified_restore_gated"
     assert payload["player"]["dashboard"]["character"]["name"] == "검객"
     assert payload["world_seed"]["npc_count"] == 10
     assert payload["world_seed"]["faction_count"] == 21
@@ -471,7 +471,7 @@ def test_authenticated_player_can_advance_canonical_world_time_once_per_fresh_ti
     payload = advanced.json()
     assert payload["advanced"] is True
     assert payload["elapsed_shijin"] == 1
-    assert payload["persistence"] == "process_memory_only"
+    assert payload["persistence"] == "sqlite_autosave_unverified_restore_gated"
     assert payload["player"]["dashboard"]["world_clock"]["tick"] == 1
     assert main_module._account_sessions.get_or_create("kakao:9010").snapshot().world_tick_shijin == 1
 
