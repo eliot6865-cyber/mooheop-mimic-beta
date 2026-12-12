@@ -91,8 +91,9 @@ def validate_and_attest_latest_save(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate and attest the latest Wuxia RPG SQLite save.")
     parser.add_argument("--database", default=os.getenv("WUXIA_SAVE_DB_PATH", "data/wuxia_saves.sqlite3"))
-    parser.add_argument("--account-id", required=True)
-    parser.add_argument("--save-id", required=True)
+    parser.add_argument("--account-id")
+    parser.add_argument("--save-id")
+    parser.add_argument("--all-latest", action="store_true", help="validate each account's latest unverified snapshot")
     parser.add_argument("--rule-version", default=os.getenv("WUXIA_RULE_VERSION", "1.1"))
     parser.add_argument("--world-version", default=os.getenv("WUXIA_WORLD_VERSION", "2.0"))
     parser.add_argument("--validator-version", default=os.getenv("WUXIA_VALIDATOR_VERSION", "local-sidecar-1"))
@@ -100,6 +101,42 @@ def main() -> int:
     args = parser.parse_args()
 
     store = SQLiteSaveStore(args.database)
+    if args.all_latest:
+        if args.account_id or args.save_id:
+            parser.error("--all-latest cannot be combined with --account-id or --save-id")
+        results = []
+        for account in store.list_account_ids():
+            latest = store.latest_save(account)
+            if latest is None or latest.validation_result not in UNVERIFIED_RESULTS:
+                continue
+            results.append(validate_and_attest_latest_save(
+                store,
+                account,
+                latest.save_id,
+                rule_version=args.rule_version,
+                world_version=args.world_version,
+                validator_version=args.validator_version,
+                rules_hash=args.rules_hash,
+            ))
+        print(json.dumps([{
+            "account_id": account,
+            "save_id": record.save_id,
+            "source_save_id": record.parent_save_id,
+            "save_version": record.save_version,
+            "validation_result": record.validation_result,
+            "rules_hash": record.rules_hash,
+            "validator_version": record.validator_version,
+            "validation_execution_id": record.validation_execution_id,
+        } for account, record in zip(
+            [account for account in store.list_account_ids()
+             if (store.latest_save(account) is not None and
+                 store.latest_save(account).validation_result in UNVERIFIED_RESULTS)],
+            results,
+        )], ensure_ascii=False, sort_keys=True))
+        return 0
+
+    if not args.account_id or not args.save_id:
+        parser.error("provide --account-id and --save-id, or use --all-latest")
     record = validate_and_attest_latest_save(
         store,
         args.account_id,
