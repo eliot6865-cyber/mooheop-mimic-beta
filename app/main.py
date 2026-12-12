@@ -31,6 +31,7 @@ from app.rules.character import (
     classify_talent_roll,
     classify_constitution_rarity_roll,
     classify_yin_yang_roll,
+    YIN_YANG_RARITY,
     simultaneous_meditation_method_limit,
     resolve_initial_core_stats,
 )
@@ -327,16 +328,9 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             {
                 "roll": payload.yin_yang_roll,
                 "type": classify_yin_yang_roll(payload.yin_yang_roll).value,
-                "rarity": {
-                    "중화": "일반",
-                    "편음": "일반~희귀",
-                    "편양": "일반~희귀",
-                    "순음": "희귀~특수",
-                    "순양": "희귀~특수",
-                    "극음": "극희귀",
-                    "극양": "극희귀",
-                    "음양동체": "전설",
-                }[classify_yin_yang_roll(payload.yin_yang_roll).value],
+                "rarity": YIN_YANG_RARITY[
+                    classify_yin_yang_roll(payload.yin_yang_roll)
+                ],
                 "mechanical_effect": None,
             }
             if payload.yin_yang_roll is not None else None
