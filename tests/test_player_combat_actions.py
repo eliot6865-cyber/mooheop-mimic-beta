@@ -286,7 +286,7 @@ def test_player_active_defense_rejects_incomplete_data_without_mutation():
             technique_id="guard-stance",
             name="호신식",
             kind="능동 방어",
-            mp_cost=8,
+            mp_cost=None,
             duration=2,
             effects={"damage_reduction_percent": 25},
         )],
