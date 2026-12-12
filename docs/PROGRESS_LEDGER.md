@@ -63,3 +63,6 @@
 
 
 | 2026-12-12 | 정본 세계 시계 행동 | 인증된 플레이어가 예상 세계 tick을 함께 제출해 1시진 이상 정본 시간을 진행하는 API/UI를 연결했다. 기존 GameSession/세계 시계/NPC 일정 실행 경로를 호출하고 오래된 tick은 409로 거부한다. 세션은 여전히 프로세스 메모리 전용이다. | `app/main.py`, `app/static/index.html`, `app/static/app.js`, `tests/test_campaign_api.py`; CI run `48964281116`: 787 passed, 0 failed (commit `b3257cf`) |
+
+
+| 2026-12-12 | 정본 초기 세계 인물·세력 배치 | 최초 캐릭터 생성 시 정본 공략집의 공개 인물 10명과 세계관 설정집의 문파·조직 14개 및 역사적 지방 권력 7개를 캠페인에 초기화한다. NPC ID는 UUIDv4이며 알려진 평판을 실제 능력치로 오인하지 않도록 분리했다. 개별 퀘스트·기연의 이름·위치·조건·보상은 정본에 명시되지 않아 생성하지 않았다. | `app/services/initial_world.py`, `app/main.py`, `tests/test_initial_world.py`, `tests/test_campaign_api.py`; CI run `48965521485`: 789 passed, 0 failed |
