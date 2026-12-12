@@ -71,6 +71,19 @@
           </div>
           <pre id="starting-background-details" class="preview-result" aria-live="polite">배경 정보를 불러오고 있습니다.</pre>
         </div>
+        <div class="preview-card" id="campaign-create-card" hidden>
+          <h3>첫 캐릭터 생성</h3>
+          <p>로그인한 계정에 승인된 시작 배경으로 캐릭터를 한 번 생성합니다. 현재 런타임 세션은 서버 프로세스 메모리에만 유지되며, 영속 저장·재시작 복원은 아직 연결되지 않았습니다.</p>
+          <form id="campaign-create-form">
+            <div class="roll-grid">
+              <label>캐릭터 이름 <input name="name" type="text" maxlength="80" required></label>
+              <label>나이 <input name="age" type="number" min="0" step="1" required></label>
+              <label>성별 <input name="gender" type="text" maxlength="40" required></label>
+            </div>
+            <button type="submit" class="preview-submit" id="campaign-create-submit">선택한 배경으로 캐릭터 생성</button>
+          </form>
+          <pre id="campaign-create-result" class="preview-result" aria-live="polite">로그인 후 캐릭터를 생성할 수 있습니다.</pre>
+        </div>
         <div class="preview-card">
           <h3>캐릭터 능력치 판정 미리보기</h3>
           <p>직접 굴린 결과를 입력하거나 서버에서 보안 난수로 판정합니다. 재능·능력치·무기 적성·음양은 D100, 체질 희귀도는 D1000입니다. 아직 캐릭터 생성·저장은 진행하지 않습니다.</p>
