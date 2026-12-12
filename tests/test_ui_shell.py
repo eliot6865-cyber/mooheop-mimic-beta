@@ -30,3 +30,22 @@ def test_ui_shell_exposes_keyboard_navigation_and_live_panel_title():
     stylesheet = client.get("/static/styles.css")
     assert ".skip-link:focus" in stylesheet.text
     assert ":focus-visible" in stylesheet.text
+
+
+def test_character_roll_preview_form_is_connected_to_read_only_api():
+    response = client.get("/ui")
+    assert response.status_code == 200
+    assert 'id="character-roll-preview-form"' in response.text
+    assert 'name="talent_roll"' in response.text
+    assert 'name="weapon_affinity_roll"' in response.text
+    script = client.get("/static/app.js")
+    assert 'fetch("/api/v1/character/roll-preview"' in script.text
+    assert "preview_only" in client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 100,
+            "core_stat_rolls": {"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+            "weapon_type": "검",
+            "weapon_affinity_roll": 100,
+        },
+    ).json()

@@ -88,5 +88,41 @@
     }
   }
 
+  const previewForm = document.getElementById("character-roll-preview-form");
+  const previewResult = document.getElementById("character-roll-preview-result");
+
+  previewForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!previewForm.reportValidity()) return;
+    const values = new FormData(previewForm);
+    const payload = {
+      talent_roll: Number(values.get("talent_roll")),
+      core_stat_rolls: {
+        STR: Number(values.get("STR")),
+        AGI: Number(values.get("AGI")),
+        STA: Number(values.get("STA")),
+        DUR: Number(values.get("DUR")),
+        SENSE: Number(values.get("SENSE"))
+      },
+      weapon_type: String(values.get("weapon_type")).trim(),
+      weapon_affinity_roll: Number(values.get("weapon_affinity_roll"))
+    };
+    previewResult.textContent = "판정 중...";
+    try {
+      const response = await fetch("/api/v1/character/roll-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      previewResult.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      previewResult.textContent = `판정 실패: ${error.message}`;
+    }
+  });
+
   connectApi();
 })();
