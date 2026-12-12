@@ -742,3 +742,90 @@ def test_domain_package_exports_all_npc_goal_and_information_ledger_records():
         InformationTransmissionRecord,
         NpcGoalRecord,
     ))
+
+
+def test_structured_injury_records_validate_canonical_severity_and_evidence():
+    from app.domain import InjuryRecord
+
+    injury = InjuryRecord(
+        injury_id="injury-arm-1",
+        name="오른팔 골절",
+        severity="중증",
+        body_part="오른팔",
+        effects={"description": "팔 사용에 지장"},
+        treatment_conditions=["정골 치료"],
+        incapacitated=False,
+        occurred_at_shijin=12,
+    )
+    character = CharacterRecord(
+        character_id="injured-character",
+        name="부상자",
+        injuries=[injury.model_dump()],
+    )
+    assert character.injuries[0]["severity"] == "중증"
+
+
+def test_character_rejects_duplicate_structured_injury_ids():
+    injury = {
+        "injury_id": "same-injury",
+        "name": "상처",
+        "severity": "경미",
+    }
+    with pytest.raises(ValidationError, match="unique"):
+        CharacterRecord(
+            character_id="duplicate-injury",
+            name="부상자",
+            injuries=[injury, {**injury, "name": "다른 상처"}],
+        )
+
+
+def test_status_condition_requires_explicit_unit_for_numeric_duration():
+    with pytest.raises(ValidationError, match="numeric status duration"):
+        CharacterRecord(
+            character_id="duration-invalid",
+            name="상태 검증",
+            status_conditions=[{
+                "condition_id": "poison",
+                "name": "독",
+                "remaining_duration": 3,
+            }],
+        )
+
+
+def test_timed_status_condition_preserves_explicit_effects_and_treatment():
+    from app.domain import StatusConditionRecord
+
+    condition = StatusConditionRecord(
+        condition_id="poison",
+        name="독",
+        severity="중상",
+        duration_unit="전투 라운드",
+        remaining_duration=3,
+        effects={"mp_per_round": -2},
+        treatment_conditions=["해독약", "해독 시술"],
+    )
+    character = CharacterRecord(
+        character_id="poisoned-character",
+        name="중독자",
+        status_conditions=[condition.model_dump()],
+    )
+    assert character.status_conditions[0]["remaining_duration"] == 3
+    assert character.status_conditions[0]["effects"]["mp_per_round"] == -2
+
+
+def test_status_condition_rejects_unknown_timed_duration_and_blank_treatment():
+    from app.domain import StatusConditionRecord
+
+    with pytest.raises(ValidationError):
+        StatusConditionRecord(
+            condition_id="poison",
+            name="독",
+            duration_unit="미정",
+            remaining_duration=2,
+        )
+    with pytest.raises(ValidationError):
+        StatusConditionRecord(
+            condition_id="poison",
+            name="독",
+            treatment_conditions=[""],
+        )
