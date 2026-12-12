@@ -310,3 +310,80 @@ def test_npc_death_can_pass_family_headship_and_estate_to_player_spouse():
     assert updated.player.currency_wen == 510
     assert updated.families[0].head_id == "player"
     assert updated.families[0].marriages[0].status == "사별"
+
+
+
+def test_multiple_family_lines_with_different_heirs_do_not_arbitrarily_transfer_estate():
+    occurred_at = format_world_datetime(0)
+    state = GameState(
+        npcs=[
+            CharacterRecord(
+                character_id="deceased", name="망자", age=50,
+                hp=100, max_hp=100, currency_wen=700, location="장안",
+            ),
+            CharacterRecord(
+                character_id="heir-one", name="첫째 혈통", age=0,
+                hp=100, max_hp=100, location="장안",
+            ),
+            CharacterRecord(
+                character_id="heir-two", name="둘째 혈통", age=0,
+                hp=100, max_hp=100, location="장안",
+            ),
+        ],
+        world_tick_shijin=0,
+    )
+    for family_id, child_id in (("family-one", "heir-one"), ("family-two", "heir-two")):
+        state = create_family(
+            state,
+            family_id=family_id,
+            name=family_id,
+            founder_id="deceased",
+            event=EventRecord(
+                event_id=f"{family_id}-found",
+                occurred_at=occurred_at,
+                location="장안",
+                cause="가문 창설",
+                related_entities=["deceased"],
+                event_type="가문 창설",
+                result="가문 창설",
+            ),
+            current_shijin=0,
+        )
+        state = record_childbirth(
+            state,
+            family_id=family_id,
+            relation_id=f"{family_id}-lineage",
+            parent_ids=["deceased"],
+            child_id=child_id,
+            event=EventRecord(
+                event_id=f"{family_id}-birth",
+                occurred_at=occurred_at,
+                location="장안",
+                cause="출생",
+                related_entities=["deceased", child_id],
+                event_type="출생",
+                result="출생",
+            ),
+            current_shijin=0,
+        )
+
+    updated = record_npc_death(
+        state,
+        death_id="multi-family-death",
+        character_id="deceased",
+        cause="병사",
+        event=EventRecord(
+            event_id="multi-family-death-event",
+            occurred_at=occurred_at,
+            location="장안",
+            cause="병사",
+            related_entities=["deceased"],
+            event_type="사망",
+            result="병사",
+        ),
+        current_shijin=0,
+    )
+    deceased = next(npc for npc in updated.npcs if npc.character_id == "deceased")
+    assert updated.deaths[0].inherited_by is None
+    assert deceased.currency_wen == 700
+    assert {family.head_id for family in updated.families} == {"heir-one", "heir-two"}
