@@ -38,9 +38,14 @@ def test_campaign_blueprint_and_readiness_do_not_claim_playable_beta():
 
 
 
-def test_player_view_requires_a_valid_kakao_session():
+def test_player_view_requires_a_valid_kakao_session(monkeypatch):
     from fastapi.testclient import TestClient
 
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
     client = TestClient(app)
     response = client.get("/api/v1/player/view")
     assert response.status_code == 401
