@@ -97,7 +97,7 @@ def main() -> int:
     parser.add_argument("--rule-version", default=os.getenv("WUXIA_RULE_VERSION", "1.1"))
     parser.add_argument("--world-version", default=os.getenv("WUXIA_WORLD_VERSION", "2.0"))
     parser.add_argument("--validator-version", default=os.getenv("WUXIA_VALIDATOR_VERSION", "local-sidecar-1"))
-    parser.add_argument("--rules-hash", default=os.getenv("WUXIA_RULES_HASH"))
+    parser.add_argument("--rules-hash", default=os.getenv("WUXIA_RULES_HASH") or None)
     args = parser.parse_args()
 
     store = SQLiteSaveStore(args.database)
