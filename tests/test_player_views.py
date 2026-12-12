@@ -112,6 +112,9 @@ def test_quest_journal_excludes_quests_without_player_participation():
                 quest_id="player-quest",
                 objective="플레이어 임무",
                 rewards={"unique": [{"name": "미발견 비급", "visibility": "미발견"}]},
+                related_entities=["npc-secret-contact"],
+                contribution={"npc": {"combat": 100}},
+                result={"npc_private_outcome": "비공개 결말"},
             ),
             QuestRecord(quest_id="other-quest", objective="타인 임무"),
         ],
@@ -125,7 +128,11 @@ def test_quest_journal_excludes_quests_without_player_participation():
     journal = get_player_quest_journal(state)
     assert len(journal) == 1
     assert journal[0]["quest"]["quest_id"] == "player-quest"
+    assert journal[0]["quest"]["objective"] == "플레이어 임무"
     assert "rewards" not in journal[0]["quest"]
+    assert "related_entities" not in journal[0]["quest"]
+    assert "contribution" not in journal[0]["quest"]
+    assert "result" not in journal[0]["quest"]
 
 
 def test_known_information_hides_private_records_not_known_by_player():
