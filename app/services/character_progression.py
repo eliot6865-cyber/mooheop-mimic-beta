@@ -43,6 +43,15 @@ def apply_core_stat_xp(
     payload = character.model_dump()
     payload["core_stats"] = {**character.core_stats, stat_name: next_stat}
     payload["xp"] = {**character.xp, stat_name: next_xp}
+    if stat_name == "STA" and character.max_hp is not None:
+        next_max_hp = character.max_hp + (2 * (next_stat - current_stat))
+        if character.hp is not None:
+            if character.hp > character.max_hp:
+                raise ValueError("current HP cannot exceed recorded maximum HP before STA growth")
+            payload["hp"] = adjust_current_hp_for_max_change(
+                character.hp, character.max_hp, next_max_hp,
+            )
+        payload["max_hp"] = next_max_hp
     return CharacterRecord.model_validate(payload)
 
 
