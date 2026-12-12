@@ -408,3 +408,9 @@
 
 - ItemRecord.current_location ↔ 최신 물품 이전 EventRecord.location 일치 검증.
 - 서비스 호출과 저장/복원 양쪽에 검사하고 사건 위치 변조 회귀 테스트를 추가한다.
+
+
+## 2026-12-12 퀘스트 실물 보상 사건 수량 검증
+
+- QuestItemRewardClaimRecord.quantity 및 RewardDefinitionRecord.name ↔ 취득 EventRecord.result(`{물품명} {수량}개 지급`) 일치 여부를 검증한다.
+- 청구 원장·아이템과 사건 결과가 서로 다른 저장본을 차단한다.

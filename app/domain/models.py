@@ -984,7 +984,11 @@ class GameState(CanonicalModel):
                 if not provenance_matches:
                     raise ValueError("quest item reward claim has lost its acquisition provenance")
                 event = next(event for event in self.events if event.event_id == claim.event_id)
-                if event.event_type != "퀘스트 물품 보상" or not {claim.quest_id, claim.character_id, claim.reward_definition_id, claim.claim_id, claim.item_id}.issubset(set(event.related_entities)):
+                if (
+                    event.event_type != "퀘스트 물품 보상"
+                    or event.result != f"{template.name} {claim.quantity}개 지급"
+                    or not {claim.quest_id, claim.character_id, claim.reward_definition_id, claim.claim_id, claim.item_id}.issubset(set(event.related_entities))
+                ):
                     raise ValueError("quest item reward claim has an invalid event")
         item_claim_groups = {}
         for claim in self.quest_item_reward_claims:
