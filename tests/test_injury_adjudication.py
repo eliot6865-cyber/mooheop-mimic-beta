@@ -1,7 +1,7 @@
 import pytest
 
 from app.domain.models import CharacterRecord, InjuryRecord
-from app.services.injury_adjudication import adjudicate_combat_injury
+from app.services.injury_adjudication import adjudicate_combat_injury, calculate_injury_stat_penalties
 
 
 def character(injuries=None):
@@ -83,3 +83,61 @@ def test_legacy_unstructured_injury_notes_are_preserved_and_do_not_break_adjudic
     assert updated.injuries[0] == {"name": "과거 기록 메모"}
     assert len(updated.injuries) == 2
     assert event is not None
+
+
+
+def test_active_injury_applies_body_part_stat_penalty():
+    updated, _ = adjudicate(
+        character(), damage=30, critical=False, injury_roll=1, body_part_roll=80,
+    )
+    injury = InjuryRecord.model_validate(updated.injuries[-1])
+    assert injury.body_part == "왼다리"
+    assert injury.effects == {"stat_penalties": {"AGI": 2}}
+    assert calculate_injury_stat_penalties(updated) == {"AGI": 2}
+
+
+def test_recovered_injury_no_longer_applies_stat_penalty():
+    recovered = {
+        "injury_id": "recovered",
+        "name": "회복한 다리 부상",
+        "severity": "중상",
+        "body_part": "왼다리",
+        "effects": {"stat_penalties": {"AGI": 2}},
+        "status": "회복",
+    }
+    assert calculate_injury_stat_penalties(character([recovered])) == {}
+
+
+def test_multiple_injuries_use_strongest_penalty_without_double_counting():
+    injuries = [
+        {
+            "injury_id": "left-arm",
+            "name": "왼팔 부상",
+            "severity": "중상",
+            "body_part": "왼팔",
+            "effects": {"stat_penalties": {"STR": 2}},
+            "status": "진행중",
+        },
+        {
+            "injury_id": "right-arm",
+            "name": "오른팔 부상",
+            "severity": "중증",
+            "body_part": "오른팔",
+            "effects": {"stat_penalties": {"STR": 3}},
+            "status": "치료중",
+        },
+    ]
+    assert calculate_injury_stat_penalties(character(injuries)) == {"STR": 3}
+
+
+def test_invalid_structured_injury_penalty_data_is_rejected():
+    injury = {
+        "injury_id": "bad-penalty",
+        "name": "잘못된 부상",
+        "severity": "중상",
+        "body_part": "왼다리",
+        "effects": {"stat_penalties": {"AGI": -1}},
+        "status": "진행중",
+    }
+    with pytest.raises(ValueError, match="non-negative integer"):
+        calculate_injury_stat_penalties(character([injury]))
