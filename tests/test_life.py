@@ -67,3 +67,15 @@ def test_february_29_birthday_uses_gregorian_leap_year_rules():
         after_state, current_shijin=after_tick, occurred_at="서기 905년 3월 1일 축시",
     )
     assert after.player.age == 1
+
+
+
+def test_family_and_life_services_are_available_from_public_package():
+    from app import services
+
+    assert services.advance_character_ages is advance_character_ages
+    assert callable(services.create_family)
+    assert callable(services.record_marriage)
+    assert callable(services.record_childbirth)
+    assert callable(services.end_marriage)
+    assert callable(services.record_succession)
