@@ -5,8 +5,10 @@ import pytest
 from app.domain.calendar import format_world_datetime
 from app.domain.life_models import FamilyRecord, MarriageRecord, ParentChildRecord
 from app.domain.models import CharacterRecord, EventRecord, GameState, ItemRecord
+from app.domain.npc_models import NpcTravelRecord, TravelRouteRecord, TravelSegmentRecord
 from app.services.inventory import record_item_acquisition
 from app.services.life import advance_character_ages, record_npc_death
+from app.services.npc_autonomy import advance_npc_travels
 
 
 def death_fixture(*, include_heir=True, currency_wen=1200, include_item=True):
@@ -235,3 +237,60 @@ def test_dead_npc_does_not_continue_aging_after_world_clock_advances():
     deceased = next(item for item in advanced.npcs if item.character_id == "npc-head")
     assert deceased.age == 50
     assert deceased.life_status["status"] == "사망"
+
+
+
+def test_npc_death_stops_active_travel_and_dead_traveler_never_moves_again():
+    state = GameState(
+        npcs=[
+            CharacterRecord(
+                character_id="traveler", name="길 위의 무인", hp=100, max_hp=100,
+                location="장안",
+            )
+        ],
+        travel_routes=[
+            TravelRouteRecord(
+                route_id="route-death",
+                origin_location_id="장안",
+                destination_location_id="낙양",
+                segments=[
+                    TravelSegmentRecord(
+                        origin_location_id="장안",
+                        destination_location_id="낙양",
+                        distance_li="10",
+                        travel_time_shijin=10,
+                        travel_mode="도보",
+                    )
+                ],
+            )
+        ],
+        npc_travels=[
+            NpcTravelRecord(
+                travel_id="travel-death",
+                npc_id="traveler",
+                route_id="route-death",
+                started_at_shijin=0,
+                elapsed_shijin=0,
+                current_location_id="장안",
+                distance_traveled_li="0",
+                status="이동중",
+            )
+        ],
+        world_tick_shijin=0,
+    )
+    dead = record_npc_death(
+        state, death_id="death-traveler", character_id="traveler",
+        cause="사고",
+        event=EventRecord(
+            event_id="traveler-death-event",
+            occurred_at=format_world_datetime(0),
+            location="장안", cause="사고", related_entities=["traveler"],
+            event_type="사망", result="사고",
+        ),
+        current_shijin=0,
+    )
+    assert dead.npc_travels[0].status == "중단"
+    later = advance_npc_travels(dead, 5)
+    assert later.npc_travels[0].status == "중단"
+    assert later.npc_travels[0].elapsed_shijin == 0
+    assert next(npc for npc in later.npcs if npc.character_id == "traveler").location == "장안"
