@@ -18,6 +18,7 @@ from app.services.player_views import (
     get_player_family_history,
     get_player_inventory,
     get_player_known_information,
+    get_player_public_rumors,
     get_player_quest_journal,
     get_player_read_model,
     get_player_relationships,
@@ -825,3 +826,42 @@ def test_player_opportunity_journal_exposes_only_discovered_or_known_opportuniti
     assert by_id["op-known"]["location_id"] is None
     assert by_id["op-known"]["known_information"][0]["summary"] == "북쪽 산중에 기연이 있다는 소문"
     assert all("reward_definition_ids" not in item for item in journal)
+
+def test_public_rumors_exclude_private_information_even_when_player_knows_other_private_facts():
+    state = base_state()
+    state.information = [
+        InformationRecord(
+            information_id="public-rumor",
+            subject_id="opportunity-public",
+            source_event_id="public-event",
+            confidence="소문",
+            visibility="공개",
+            summary="북쪽 산중에 오래된 유적이 있다는 소문",
+            known_by=["npc"],
+        ),
+        InformationRecord(
+            information_id="private-known",
+            subject_id="private-subject",
+            source_event_id="private-event",
+            confidence="확인",
+            visibility="비공개",
+            summary="주인공만 알고 있는 비밀",
+            known_by=["player"],
+        ),
+        InformationRecord(
+            information_id="private-unknown",
+            subject_id="private-subject-2",
+            source_event_id="private-event-2",
+            confidence="확인",
+            visibility="비공개",
+            summary="다른 인물의 비밀",
+            known_by=["npc"],
+        ),
+    ]
+
+    rumors = get_player_public_rumors(state)
+
+    assert [item["information_id"] for item in rumors] == ["public-rumor"]
+    assert rumors[0]["summary"] == "북쪽 산중에 오래된 유적이 있다는 소문"
+    assert "known_by" not in rumors[0]
+    assert get_player_read_model(state)["public_rumors"] == rumors
