@@ -91,6 +91,11 @@ def test_player_family_actions_bind_succession_to_player():
         family_id="family-1", name="이씨 가문",
         event=event("family-created", "가문 창설", ["player"], "가문 창설"),
     )
+    actions.record_marriage(
+        family_id="family-1", marriage_id="marriage-1",
+        partner_ids=["player", "spouse"],
+        event=event("married", "혼인", ["player", "spouse"], "혼인"),
+    )
     updated = actions.record_succession(
         family_id="family-1", succession_id="succession-1",
         predecessor_id="player", successor_id="spouse",
