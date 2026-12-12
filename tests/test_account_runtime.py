@@ -62,3 +62,16 @@ def test_account_session_registry_rejects_ephemeral_or_blank_database_paths():
         AccountSessionRegistry(":memory:")
     with pytest.raises(ValueError, match="persistent SQLite file"):
         AccountSessionRegistry("   ")
+
+def test_save_summaries_expose_metadata_but_never_snapshot_state(tmp_path):
+    registry = AccountSessionRegistry(tmp_path / "save-summaries.sqlite3")
+    session = registry.get_or_create("kakao:56789")
+    session.apply(lambda state: state.model_copy(update={"world_state": {"private_marker": "do-not-expose"}}))
+
+    summaries = registry.list_save_summaries("kakao:56789")
+    assert len(summaries) == 1
+    assert summaries[0]["save_version"] == 1
+    assert summaries[0]["validation_result"] == "미검증"
+    assert "state" not in summaries[0]
+    assert "private_marker" not in str(summaries[0])
+    assert registry.list_save_summaries("kakao:67890") == []
