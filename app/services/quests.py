@@ -283,7 +283,7 @@ def claim_quest_currency_reward(
             event_id=event_id,
             occurred_at=occurred_at,
             cause="퀘스트 공동 보상 지급",
-            related_entities=[quest_id, payer_id, character_id],
+            related_entities=[quest_id, payer_id, character_id, claim_id],
             event_type="화폐 이동",
             result=f"{amount}문 지급",
         )
