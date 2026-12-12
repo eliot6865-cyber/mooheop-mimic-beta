@@ -6,6 +6,8 @@ import app.services as services
 def test_game_session_and_player_action_adapters_are_public_services():
     expected = {
         "GameSession",
+        "create_unverified_save_record",
+        "restore_verified_game_state",
         "PlayerCombatActions",
         "PlayerCurrencyActions",
         "PlayerFamilyActions",
