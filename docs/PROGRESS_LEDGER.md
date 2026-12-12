@@ -533,3 +533,11 @@
 - CI run `48993701473`, commit `af83604344328c4666567211ac11424957de6b7a`: **997 passed / 0 failed**. Browser JavaScript syntax, Docker build, container startup and /health smoke test 통과.
 - 단계별 재산정: 1~10단계 **100/95/95/85/75/89/86/64/85/63**, 동일 가중 평균 **83.7%**.
 - 아직 미완료: 다수 전투·전술·부상/상태 수명주기, 퀘스트 기여도 자동 산정과 범용 NPC 목표 매핑, 무공/장비/지역 도감의 미확정 자료 및 나머지 패널, 무료 영속 호스팅 운영 검증. `playable_beta=false` 유지.
+
+
+## 2026-12-13 NPC 이동 퀘스트·검증 저장본 재시작 종단 시나리오
+
+- 새 종단 통합 테스트에서 계정 세션 생성 → NPC 이동 목표 일정화 → 퀘스트 연결 이동 시작 → 정본 세계 시계 전진 → NPC 목적지 도착 → 도착 증거로 NPC 퀘스트 완료 → SQLite 미검증 저장본 기록 → 별도 validator attestation append → 새 AccountSessionRegistry 프로세스에서 검증 저장본 자동 복원까지 검증했다.
+- CI run `48993960883`, commit `a0416187955b7f11886638011710335758efe687`: **998 passed / 0 failed**. Browser JavaScript syntax, Docker build, container startup and /health smoke test 통과.
+- 단계별 재산정: 1~10단계 **100/95/95/85/75/89/86/64/86/64**, 동일 가중 평균 **83.9%**.
+- 남은 배포 차단: 실제 무료 호스팅 제공자 및 영속 디스크를 사용한 운영 환경 재시작/백업/복원 확인. 게임 차단: 다수 전투·전술·부상/상태 수명주기, 기여도 자동 산정, 범용 NPC 행동 목표 매핑, 나머지 미연결 도감·UI. `playable_beta=false` 유지.
