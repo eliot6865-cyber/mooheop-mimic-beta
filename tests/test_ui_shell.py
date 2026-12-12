@@ -66,3 +66,16 @@ def test_market_panel_exposes_barter_value_comparison():
     assert 'name="offered_values"' in response.text
     script = client.get("/static/app.js").text
     assert 'fetch("/api/v1/economy/barter-compare"' in script
+
+
+def test_ui_connects_kakao_account_and_authenticated_player_read_model():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert 'id="kakao-login"' in page.text
+    assert 'id="kakao-logout"' in page.text
+    assert 'id="account-status"' in page.text
+    assert 'id="player-data-panel"' in page.text
+    assert 'fetch("/api/v1/auth/me"' in script.text
+    assert 'fetch("/api/v1/player/view"' in script.text
+    assert "renderPlayerPanel" in script.text
+    assert "playerReadModel = await playerResponse.json()" in script.text
