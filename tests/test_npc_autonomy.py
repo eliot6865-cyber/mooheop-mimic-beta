@@ -3323,3 +3323,63 @@ def test_npc_does_not_invent_a_route_to_a_known_remote_opportunity():
 
     assert unchanged.npc_goals == []
     assert unchanged.events == state.events
+
+
+
+def test_npc_opportunity_route_choice_breaks_time_ties_by_distance_then_route_id():
+    from app.domain.calendar import format_world_datetime
+
+    routes = [
+        TravelRouteRecord(
+            route_id=route_id,
+            origin_location_id="place-a",
+            destination_location_id="place-b",
+            segments=[
+                TravelSegmentRecord(
+                    origin_location_id="place-a",
+                    destination_location_id="place-b",
+                    distance_li=Decimal(distance),
+                    travel_time_shijin=2,
+                    travel_mode="도보",
+                )
+            ],
+        )
+        for route_id, distance in (
+            ("route-z", "20"),
+            ("route-m", "10"),
+            ("route-a", "10"),
+        )
+    ]
+    opportunity = OpportunityRecord(
+        opportunity_id="route-tie-opportunity",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="route-tie-info",
+        subject_id="route-tie-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="기연 위치 정보",
+        known_by=["npc-a"],
+    )
+    initial = npc_state(
+        opportunity=opportunity,
+        info=public_info,
+        npc_location="place-a",
+    )
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "travel_routes": [route.model_dump() for route in routes],
+    })
+
+    generated = generate_npc_opportunity_goals(
+        state,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+    )
+
+    assert len(generated.npc_goals) == 1
+    assert generated.npc_goals[0].target_id == "route-a"
