@@ -1,0 +1,96 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_campaign_blueprint_exposes_only_canonical_start_facts():
+    response = client.get("/api/v1/campaign/blueprint")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["start"] == {
+        "gregorian": "0900-01-01T23:00:00",
+        "shijin": "자시",
+        "dynasty": "당",
+        "emperor": "당 소종 이엽",
+        "reign": "광화 3년",
+        "capital": "장안",
+        "secondary_capital": "낙양",
+    }
+    assert payload["player_character"] == "not_created"
+    assert payload["initial_world_state"] == "not_generated"
+
+
+def test_runtime_readiness_does_not_claim_game_is_playable():
+    response = client.get("/api/v1/runtime/readiness")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["api"] == "ready"
+    assert payload["gameplay_session"] == "not_ready"
+    assert payload["playable_beta"] is False
+    assert "authenticated_account_identity" in payload["blockers"]
+    assert "external_save_validator" in payload["blockers"]
+
+
+def test_character_roll_preview_uses_supplied_d100_without_committing_state():
+    response = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 100,
+            "core_stat_rolls": {
+                "STR": 1, "AGI": 25, "STA": 50, "DUR": 75, "SENSE": 100
+            },
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["committed"] is False
+    assert payload["preview_only"] is True
+    assert payload["talent"]["grade"] == "무학의 기재"
+    assert payload["talent"]["simultaneous_meditation_method_limit"] == 4
+    assert payload["core_stats"]["STR"] == {"roll": 1, "value": 1}
+    assert payload["core_stats"]["SENSE"] == {"roll": 100, "value": 100}
+    assert "constitution" in payload["unresolved_creation_fields"]
+
+
+def test_character_roll_preview_rejects_incomplete_or_extra_stat_rolls():
+    incomplete = client.post(
+        "/api/v1/character/roll-preview",
+        json={"talent_roll": 50, "core_stat_rolls": {"STR": 50}},
+    )
+    extra = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {
+                "STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50,
+                "EXTRA": 50,
+            },
+        },
+    )
+    assert incomplete.status_code == 422
+    assert extra.status_code == 422
+
+
+def test_character_roll_preview_rejects_boolean_and_out_of_range_d100():
+    boolean = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": True,
+            "core_stat_rolls": {
+                "STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50
+            },
+        },
+    )
+    out_of_range = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 101,
+            "core_stat_rolls": {
+                "STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50
+            },
+        },
+    )
+    assert boolean.status_code == 422
+    assert out_of_range.status_code == 422

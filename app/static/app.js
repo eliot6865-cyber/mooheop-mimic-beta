@@ -38,6 +38,10 @@
   const description = document.getElementById("panel-description");
   const number = document.getElementById("panel-number");
   const breadcrumb = document.getElementById("breadcrumb-current");
+  const connection = document.querySelector(".connection-state");
+  const pendingTitle = document.querySelector(".data-pending h3");
+  const pendingText = document.querySelector(".data-pending p");
+  const pendingFootnote = document.querySelector(".pending-footnote");
 
   panels.forEach(([name, detail], index) => {
     const button = document.createElement("button");
@@ -56,6 +60,33 @@
     });
     nav.appendChild(button);
   });
-
   description.textContent = panels[0][1];
+
+  async function connectApi() {
+    try {
+      const [blueprintResponse, readinessResponse] = await Promise.all([
+        fetch("/api/v1/campaign/blueprint", { headers: { Accept: "application/json" } }),
+        fetch("/api/v1/runtime/readiness", { headers: { Accept: "application/json" } })
+      ]);
+      if (!blueprintResponse.ok || !readinessResponse.ok) {
+        throw new Error("API response was not successful");
+      }
+      const blueprint = await blueprintResponse.json();
+      const readiness = await readinessResponse.json();
+      connection.textContent = readiness.playable_beta
+        ? "게임 세션 연결"
+        : "API 연결됨 · 캠페인 시작 전";
+      pendingTitle.textContent = "신규 캠페인 시작 준비";
+      pendingText.textContent =
+        `정본 시작 시점은 ${blueprint.start.gregorian.replace("T", " ")} (${blueprint.start.shijin}), ${blueprint.start.dynasty} ${blueprint.start.emperor} · ${blueprint.start.reign}입니다. 플레이어 캐릭터와 초기 세계 상태는 아직 생성되지 않았습니다.`;
+      pendingFootnote.textContent =
+        `실제 플레이 전 남은 연동: ${readiness.blockers.join(", ")}. 이 화면은 임의의 캐릭터·NPC·수치 데이터를 만들지 않습니다.`;
+    } catch (_error) {
+      connection.textContent = "게임 API 연결 실패";
+      pendingTitle.textContent = "게임 데이터 연결 대기";
+      pendingText.textContent = "캠페인 API에 연결하지 못했습니다. 캐릭터와 세계 데이터는 표시하지 않습니다.";
+    }
+  }
+
+  connectApi();
 })();
