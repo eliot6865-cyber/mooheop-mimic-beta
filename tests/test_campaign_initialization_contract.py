@@ -40,7 +40,7 @@ def test_runtime_readiness_does_not_claim_a_playable_beta_before_required_integr
         "campaign_initialization_from_confirmed_character",
         "gameplay_action_api_and_ui_integration",
         "external_save_validator",
-        "verified_save_rules_hash_configuration",
+        "verified_save_validator_configuration",
         "free_deployment_persistent_storage",
     } <= set(readiness["blockers"])
     assert "verified_save_activation_and_rollback" not in readiness["blockers"]
