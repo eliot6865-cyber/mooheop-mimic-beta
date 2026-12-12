@@ -62,6 +62,7 @@ def start_combat_encounter(
     participant_ids: list[str],
     turn_order: list[str] | None = None,
     initiative_rolls: dict[str, int] | None = None,
+    side_by_participant: dict[str, str] | None = None,
     location_id: str,
     occurred_at: str,
     current_shijin: int,
@@ -70,8 +71,8 @@ def start_combat_encounter(
         raise ValueError("combat start time must match the current world clock")
     if any(item.encounter_id == encounter_id for item in state.combat_encounters):
         raise ValueError("combat encounter ID already exists")
-    if len(participant_ids) != 2 or len(set(participant_ids)) != 2:
-        raise ValueError("this combat engine currently requires exactly two unique participants")
+    if len(participant_ids) < 2 or len(set(participant_ids)) != len(participant_ids):
+        raise ValueError("combat requires at least two unique participants")
     characters = {character.character_id: character for character in _characters(state)}
     if any(character_id not in characters for character_id in participant_ids):
         raise ValueError("unknown combat participant")
@@ -95,69 +96,91 @@ def start_combat_encounter(
             raise ValueError("a character with zero HP cannot enter combat")
         if _location_id(character.location) != location_id:
             raise ValueError("all combat participants must be at the encounter location")
-    first, second = (characters[item] for item in participant_ids)
+
+    if side_by_participant is None:
+        if len(participant_ids) > 2:
+            raise ValueError("multi-participant combat requires explicit opposing sides")
+        side_by_participant = {participant_ids[0]: participant_ids[0], participant_ids[1]: participant_ids[1]}
+    if set(side_by_participant) != set(participant_ids) or len(set(side_by_participant.values())) < 2:
+        raise ValueError("combat requires an explicit side assignment for every participant")
+
     initiative_evidence = None
     if turn_order is None:
-        first_stars, first_mastered = _movement_mastery(first)
-        second_stars, second_mastered = _movement_mastery(second)
-        if initiative_rolls is not None and (not isinstance(initiative_rolls, dict) or set(initiative_rolls) != set(participant_ids)):
-            raise ValueError("initiative rolls must contain exactly both participant IDs")
-        first_score = calculate_initiative_score(first.core_stats["AGI"], first_stars, first_mastered)
-        second_score = calculate_initiative_score(second.core_stats["AGI"], second_stars, second_mastered)
-        if initiative_rolls is None and abs(first_score - second_score) <= 10:
-            initiative_rolls = {
-                participant_ids[0]: secrets.randbelow(100) + 1,
-                participant_ids[1]: secrets.randbelow(100) + 1,
+        scores = {}
+        for character_id in participant_ids:
+            character = characters[character_id]
+            stars, mastered = _movement_mastery(character)
+            scores[character_id] = calculate_initiative_score(character.core_stats["AGI"], stars, mastered)
+        if initiative_rolls is not None and set(initiative_rolls) != set(participant_ids):
+            raise ValueError("initiative rolls must contain exactly all participant IDs")
+        rolls = {}
+        adjusted = dict(scores)
+        # Preserve the canonical 1v1 initiative resolver exactly.
+        if len(participant_ids) == 2:
+            first, second = (characters[item] for item in participant_ids)
+            first_stars, first_mastered = _movement_mastery(first)
+            second_stars, second_mastered = _movement_mastery(second)
+            if initiative_rolls is None and abs(scores[participant_ids[0]] - scores[participant_ids[1]]) <= 10:
+                initiative_rolls = {item: secrets.randbelow(100) + 1 for item in participant_ids}
+            result = resolve_combat_initiative(
+                first_agi=first.core_stats["AGI"], first_lightness_stars=first_stars, first_lightness_mastered=first_mastered,
+                second_agi=second.core_stats["AGI"], second_lightness_stars=second_stars, second_lightness_mastered=second_mastered,
+                first_roll=None if initiative_rolls is None else initiative_rolls[participant_ids[0]],
+                second_roll=None if initiative_rolls is None else initiative_rolls[participant_ids[1]],
+            )
+            turn_order = [participant_ids[0], participant_ids[1]] if result.first_moves_first else [participant_ids[1], participant_ids[0]]
+            initiative_evidence = {
+                "method": result.method, "scores": {participant_ids[0]: result.first_score, participant_ids[1]: result.second_score},
+                "rolls": {participant_ids[0]: result.first_roll, participant_ids[1]: result.second_roll},
+                "adjusted_rolls": {participant_ids[0]: result.first_adjusted_roll, participant_ids[1]: result.second_adjusted_roll},
+                "first_actor_id": turn_order[0],
             }
-        result = resolve_combat_initiative(
-            first_agi=first.core_stats["AGI"], first_lightness_stars=first_stars, first_lightness_mastered=first_mastered,
-            second_agi=second.core_stats["AGI"], second_lightness_stars=second_stars, second_lightness_mastered=second_mastered,
-            first_roll=None if initiative_rolls is None else initiative_rolls[participant_ids[0]],
-            second_roll=None if initiative_rolls is None else initiative_rolls[participant_ids[1]],
-        )
-        turn_order = [participant_ids[0], participant_ids[1]] if result.first_moves_first else [participant_ids[1], participant_ids[0]]
-        initiative_evidence = {
-            "method": result.method,
-            "scores": {participant_ids[0]: result.first_score, participant_ids[1]: result.second_score},
-            "rolls": {participant_ids[0]: result.first_roll, participant_ids[1]: result.second_roll},
-            "adjusted_rolls": {participant_ids[0]: result.first_adjusted_roll, participant_ids[1]: result.second_adjusted_roll},
-            "first_actor_id": turn_order[0],
-        }
+        else:
+            # Higher AGI/lightness initiative scores act first. Close scores
+            # receive server-side D100 tie-break rolls, persisted as evidence.
+            ordered = sorted(participant_ids, key=lambda item: (-scores[item], item))
+            for index in range(1, len(ordered)):
+                previous, current = ordered[index - 1], ordered[index]
+                if abs(scores[previous] - scores[current]) <= 10:
+                    if initiative_rolls is None:
+                        rolls[previous] = secrets.randbelow(100) + 1
+                        rolls[current] = secrets.randbelow(100) + 1
+                    else:
+                        rolls[previous] = initiative_rolls[previous]
+                        rolls[current] = initiative_rolls[current]
+                    if rolls[current] > rolls[previous]:
+                        ordered[index - 1], ordered[index] = current, previous
+            turn_order = ordered
+            initiative_evidence = {"method": "multi_participant_agi_lightness_with_d100_ties", "scores": scores, "rolls": rolls, "first_actor_id": turn_order[0]}
     else:
-        if not isinstance(turn_order, list) or len(turn_order) != 2 or set(turn_order) != set(participant_ids):
-            raise ValueError("turn order must list both participants exactly once")
+        if not isinstance(turn_order, list) or len(turn_order) != len(participant_ids) or set(turn_order) != set(participant_ids):
+            raise ValueError("turn order must list every participant exactly once")
         if initiative_rolls is not None:
             raise ValueError("initiative rolls cannot accompany an explicit trusted turn order")
-    first_ap, second_ap = calculate_round_ap(
-        CultivationPosition(CultivationRealm(first.realm), CultivationSubstage(first.realm_stage)),
-        CultivationPosition(CultivationRealm(second.realm), CultivationSubstage(second.realm_stage)),
-    )
-    ap_by_id = {participant_ids[0]: first_ap, participant_ids[1]: second_ap}
+
+    ap_by_id = {}
+    for character_id in participant_ids:
+        character = characters[character_id]
+        ap, _ = calculate_round_ap(
+            CultivationPosition(CultivationRealm(character.realm), CultivationSubstage(character.realm_stage)),
+            CultivationPosition(CultivationRealm(character.realm), CultivationSubstage(character.realm_stage)),
+        )
+        ap_by_id[character_id] = ap
     encounter = CombatEncounterRecord(
-        encounter_id=encounter_id,
-        participant_ids=participant_ids,
-        turn_order=turn_order,
-        ap_per_round=ap_by_id,
-        ap_remaining=ap_by_id,
-        current_actor_id=turn_order[0],
-        round_number=1,
-        location_id=location_id,
-        started_at_shijin=current_shijin,
-        status="진행중",
+        encounter_id=encounter_id, participant_ids=participant_ids, turn_order=turn_order,
+        ap_per_round=ap_by_id, ap_remaining=ap_by_id, current_actor_id=turn_order[0],
+        round_number=1, location_id=location_id, started_at_shijin=current_shijin,
+        status="진행중", side_by_participant=side_by_participant,
     )
     event = EventRecord(
-        event_id=f"{encounter_id}:start",
-        occurred_at=occurred_at,
-        location=location_id,
-        cause="전투 개시",
-        related_entities=[encounter_id, *participant_ids],
+        event_id=f"{encounter_id}:start", occurred_at=occurred_at, location=location_id,
+        cause="전투 개시", related_entities=[encounter_id, *participant_ids],
         event_type="전투 시작",
-        conditions={"initiative": initiative_evidence} if initiative_evidence is not None else {"initiative": {"method": "trusted_explicit_order", "first_actor_id": turn_order[0]}},
-        result="1대1 전투 시작",
+        conditions={"initiative": initiative_evidence} if initiative_evidence is not None else {"initiative": {"method": "trusted_explicit_order", "first_actor_id": turn_order[0]}, "sides": side_by_participant},
+        result=f"{len(participant_ids)}인 다수 전투 시작" if len(participant_ids) > 2 else "1대1 전투 시작",
     )
     return GameState.model_validate({
-        **state.model_dump(),
-        "combat_encounters": [*state.combat_encounters, encounter.model_dump()],
+        **state.model_dump(), "combat_encounters": [*state.combat_encounters, encounter.model_dump()],
         "events": [*state.events, event.model_dump()],
     })
 
