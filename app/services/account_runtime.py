@@ -26,9 +26,9 @@ class AccountSessionRegistry:
             self._temporary_directory = TemporaryDirectory(prefix="wuxia-test-saves-")
             path = Path(self._temporary_directory.name) / "saves.sqlite3"
         else:
+            if str(database_path).strip() in {"", ":memory:"}:
+                raise ValueError("database_path must be a persistent SQLite file")
             path = Path(database_path)
-        if str(path).strip() in {"", ":memory:"}:
-            raise ValueError("database_path must be a persistent SQLite file")
         path.parent.mkdir(parents=True, exist_ok=True)
         self._store = SQLiteSaveStore(path)
         self._lock = RLock()
