@@ -1,0 +1,178 @@
+"""Player-facing read models that expose only the viewer's own and known state.
+
+These projections are pure: they never mutate GameState, infer hidden facts,
+or make information public merely because it exists in the save.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.domain.models import GameState
+from app.domain.calendar import format_world_datetime
+
+
+def _json(model: Any) -> dict[str, Any]:
+    return model.model_dump(mode="json")
+
+
+def _require_player(state: GameState) -> str:
+    if state.player is None:
+        raise ValueError("player character has not been created")
+    return state.player.character_id
+
+
+def get_player_dashboard(state: GameState) -> dict[str, Any]:
+    """Return the player's own status and immediate gameplay counters."""
+    player_id = _require_player(state)
+    player = state.player
+    held_items = [item for item in state.items if item.holder_id == player_id]
+    owned_items = [item for item in state.items if item.owner_id == player_id]
+    participations = [
+        item for item in state.quest_participations
+        if item.character_id == player_id
+    ]
+    active_encounters = [
+        item for item in state.combat_encounters
+        if player_id in item.participant_ids and item.status == "진행중"
+    ]
+    return {
+        "character": _json(player),
+        "world_clock": {
+            "tick": state.world_tick_shijin,
+            "datetime": format_world_datetime(state.world_tick_shijin),
+        },
+        "inventory": {
+            "held_stack_count": len(held_items),
+            "held_item_quantity": sum(item.quantity for item in held_items),
+            "owned_stack_count": len(owned_items),
+            "owned_elsewhere_stack_count": sum(
+                1 for item in owned_items if item.holder_id != player_id
+            ),
+        },
+        "quests": {
+            "active": sum(item.status in {"수락", "진행중"} for item in participations),
+            "completed": sum(item.status == "완료" for item in participations),
+            "abandoned_or_failed": sum(item.status in {"포기", "실패"} for item in participations),
+        },
+        "active_combat_count": len(active_encounters),
+    }
+
+
+def get_player_inventory(state: GameState) -> dict[str, list[dict[str, Any]]]:
+    """Separate items physically held by the player from property held elsewhere."""
+    player_id = _require_player(state)
+    held = [item for item in state.items if item.holder_id == player_id]
+    owned_elsewhere = [
+        item for item in state.items
+        if item.owner_id == player_id and item.holder_id != player_id
+    ]
+    return {
+        "held": [_json(item) for item in held],
+        "owned_elsewhere": [_json(item) for item in owned_elsewhere],
+    }
+
+
+def get_player_quest_journal(state: GameState) -> list[dict[str, Any]]:
+    """Show only quests in which the player has a recorded participation."""
+    player_id = _require_player(state)
+    quests = {item.quest_id: item for item in state.quests}
+    currency_claims = {
+        item.quest_id: item for item in state.quest_reward_claims
+        if item.character_id == player_id
+    }
+    item_claims = [
+        item for item in state.quest_item_reward_claims
+        if item.character_id == player_id
+    ]
+    result = []
+    for participation in state.quest_participations:
+        if participation.character_id != player_id:
+            continue
+        quest = quests.get(participation.quest_id)
+        if quest is None:
+            continue
+        result.append({
+            "quest": _json(quest),
+            "participation": _json(participation),
+            "currency_reward_claim": (
+                _json(currency_claims[quest.quest_id])
+                if quest.quest_id in currency_claims else None
+            ),
+            "item_reward_claims": [
+                _json(claim) for claim in item_claims
+                if claim.quest_id == quest.quest_id
+            ],
+        })
+    return result
+
+
+def get_player_relationships(state: GameState) -> list[dict[str, Any]]:
+    """Return relationship records in which the player is one of the two parties."""
+    player_id = _require_player(state)
+    return [
+        _json(item) for item in state.relationships
+        if player_id in {item.subject_id, item.target_id}
+    ]
+
+
+def get_player_known_information(state: GameState) -> list[dict[str, Any]]:
+    """Return public information and private information explicitly known by the player."""
+    player_id = _require_player(state)
+    return [
+        _json(item) for item in state.information
+        if item.visibility == "공개" or player_id in item.known_by
+    ]
+
+
+def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]]]:
+    """Return only encounters/actions in which the player was a participant."""
+    player_id = _require_player(state)
+    encounters = [
+        item for item in state.combat_encounters
+        if player_id in item.participant_ids
+    ]
+    encounter_ids = {item.encounter_id for item in encounters}
+    actions = [
+        item for item in state.combat_actions
+        if item.encounter_id in encounter_ids
+        and player_id in {item.actor_id, item.target_id}
+    ]
+    return {
+        "encounters": [_json(item) for item in encounters],
+        "actions": [_json(item) for item in actions],
+    }
+
+
+def get_player_read_model(state: GameState) -> dict[str, Any]:
+    """Assemble the supported read-only player console from one validated state."""
+    player_id = _require_player(state)
+    relevant_event_ids = {
+        action.event_id for action in state.combat_actions
+        if player_id in {action.actor_id, action.target_id}
+    }
+    relevant_events = [
+        event for event in state.events
+        if player_id in event.related_entities
+        or player_id in event.witnesses
+        or event.event_id in relevant_event_ids
+    ]
+    return {
+        "dashboard": get_player_dashboard(state),
+        "inventory": get_player_inventory(state),
+        "quest_journal": get_player_quest_journal(state),
+        "relationships": get_player_relationships(state),
+        "known_information": get_player_known_information(state),
+        "combat_history": get_player_combat_history(state),
+        "chronicle": [_json(event) for event in relevant_events],
+    }
+
+
+__all__ = [
+    "get_player_dashboard",
+    "get_player_inventory",
+    "get_player_quest_journal",
+    "get_player_relationships",
+    "get_player_known_information",
+    "get_player_combat_history",
+    "get_player_read_model",
+]
