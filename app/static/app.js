@@ -65,7 +65,7 @@
     3: ["character_sheet.martial_arts", "보유 무공과 초식"],
     5: ["inventory", "인벤토리와 물품 보유 상태"],
     11: ["combat_history", "플레이어가 참여한 전투 기록"],
-    13: ["quest_journal", "플레이어가 참여한 퀘스트"],
+    13: ["quest_board", "공개 의뢰와 플레이어의 참여 기록"],
     16: ["save_records", "계정별 저장본과 검증 상태"],
     17: ["character_sheet", "경지·체질·경맥·단전·능력치·무공 성장 정보"],
     18: ["economy", "개인 화폐 및 거래 기록"],
@@ -175,14 +175,18 @@
     } else {
       const [path, description] = entry;
       const value = path.split(".").reduce((current, key) => current && current[key], playerReadModel);
-      const displayedValue = index === 27
-        ? { chronicle: value, family_history: playerReadModel.family_history || [] }
-        : index === 17
-          ? { cultivation: playerReadModel.character_sheet.cultivation, growth: playerReadModel.character_sheet.growth, martial_arts: playerReadModel.character_sheet.martial_arts }
-          : value;
-      playerDataDescription.textContent = index === 27
-        ? "플레이어 관련 사건 및 가족·가문 기록"
-        : description;
+      const displayedValue = index === 13
+        ? { available_quests: value, participation_journal: playerReadModel.quest_journal || [] }
+        : index === 27
+          ? { chronicle: value, family_history: playerReadModel.family_history || [] }
+          : index === 17
+            ? { cultivation: playerReadModel.character_sheet.cultivation, growth: playerReadModel.character_sheet.growth, martial_arts: playerReadModel.character_sheet.martial_arts }
+            : value;
+      playerDataDescription.textContent = index === 13
+        ? "공개 의뢰 게시판과 플레이어의 참여·보상 기록. 보상 템플릿과 NPC의 비공개 단서는 표시하지 않습니다."
+        : index === 27
+          ? "플레이어 관련 사건 및 가족·가문 기록"
+          : description;
       playerDataContent.textContent = JSON.stringify(displayedValue ?? null, null, 2);
     }
     playerDataPanel.hidden = false;
