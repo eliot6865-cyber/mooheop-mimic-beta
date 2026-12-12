@@ -39,6 +39,55 @@
   const number = document.getElementById("panel-number");
   const breadcrumb = document.getElementById("breadcrumb-current");
   const connection = document.querySelector(".connection-state");
+  const accountStatus = document.getElementById("account-status");
+  const loginButton = document.getElementById("kakao-login");
+  const logoutButton = document.getElementById("kakao-logout");
+  loginButton.addEventListener("click", () => {
+    window.location.assign("/api/v1/auth/kakao/login");
+  });
+  logoutButton.addEventListener("click", async () => {
+    logoutButton.disabled = true;
+    try {
+      const response = await fetch("/api/v1/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("로그아웃 요청 실패");
+      window.location.reload();
+    } catch (error) {
+      accountStatus.textContent = error.message;
+      logoutButton.disabled = false;
+    }
+  });
+
+  async function connectAccount() {
+    try {
+      const response = await fetch("/api/v1/auth/me", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin"
+      });
+      if (response.status === 401) {
+        accountStatus.textContent = "로그인되지 않음";
+        loginButton.hidden = false;
+        logoutButton.hidden = true;
+        return;
+      }
+      if (!response.ok) throw new Error("계정 확인 실패");
+      const account = await response.json();
+      accountStatus.textContent = "카카오 계정 연결됨 · 캐릭터 생성 대기";
+      loginButton.hidden = true;
+      logoutButton.hidden = false;
+      const playerResponse = await fetch("/api/v1/player/view", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin"
+      });
+      if (playerResponse.ok) {
+        accountStatus.textContent = "카카오 계정 · 플레이어 데이터 연결됨";
+      } else if (playerResponse.status !== 409) {
+        accountStatus.textContent = "카카오 계정 연결됨 · 플레이어 조회 대기";
+      }
+    } catch (_error) {
+      accountStatus.textContent = "계정 연결 상태 확인 실패";
+    }
+  }
+
   const pendingTitle = document.querySelector(".data-pending h3");
   const pendingText = document.querySelector(".data-pending p");
   const pendingFootnote = document.querySelector(".pending-footnote");
@@ -302,4 +351,5 @@
   });
 
   connectApi();
+  connectAccount();
 })();
