@@ -218,18 +218,25 @@ class InjuryRecord(CanonicalModel):
     description: str | None = None
     effects: dict[str, Any] = Field(default_factory=dict)
     treatment_conditions: list[str] = Field(default_factory=list)
+    satisfied_treatment_conditions: list[str] = Field(default_factory=list)
     status: Literal["진행중", "치료중", "회복", "영구"] = "진행중"
     incapacitated: StrictBool = False
     cause_event_id: str | None = Field(default=None, min_length=1)
     occurred_at_shijin: StrictInt | None = Field(default=None, ge=0)
     treatment_event_ids: list[str] = Field(default_factory=list)
 
-    @field_validator("treatment_conditions", "treatment_event_ids")
+    @field_validator("treatment_conditions", "satisfied_treatment_conditions", "treatment_event_ids")
     @classmethod
     def validate_injury_lists(cls, value: list[str]) -> list[str]:
         if any(not item.strip() for item in value) or len(value) != len(set(value)):
             raise ValueError("injury evidence lists must contain unique non-empty values")
         return value
+
+    @model_validator(mode="after")
+    def validate_satisfied_treatment_conditions(self) -> "InjuryRecord":
+        if not set(self.satisfied_treatment_conditions).issubset(set(self.treatment_conditions)):
+            raise ValueError("satisfied injury treatment conditions must be declared prerequisites")
+        return self
 
 
 class StatusConditionRecord(CanonicalModel):

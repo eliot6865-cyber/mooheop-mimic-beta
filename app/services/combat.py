@@ -46,7 +46,8 @@ def _characters(state: GameState):
 def _has_incapacitating_injury(character) -> bool:
     for injury in character.injuries:
         value = injury.get("incapacitated") if isinstance(injury, dict) else getattr(injury, "incapacitated", False)
-        if value is True:
+        status = injury.get("status") if isinstance(injury, dict) else getattr(injury, "status", None)
+        if value is True and status != "회복":
             return True
     return False
 

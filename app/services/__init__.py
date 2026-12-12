@@ -17,6 +17,7 @@ from app.services.character_progression import (
     apply_martial_art_mastery_xp,
 )
 from app.services.inventory import record_item_acquisition
+from app.services.injuries import begin_injury_treatment, complete_injury_treatment
 from app.services.persistence import (
     SQLiteSaveStore,
     create_unverified_save_record,
@@ -92,6 +93,8 @@ __all__ = [
     "resolve_character_realm_breakthrough",
     "apply_martial_art_mastery_xp",
     "record_item_acquisition",
+    "begin_injury_treatment",
+    "complete_injury_treatment",
     "SQLiteSaveStore",
     "create_unverified_save_record",
     "restore_verified_game_state",
