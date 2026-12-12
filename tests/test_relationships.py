@@ -101,3 +101,119 @@ def test_relationship_change_rejects_duplicate_directed_pair_records():
             changes={"affection": 20}, event=relationship_event("relationship-2"),
             current_shijin=4,
         )
+
+
+
+def npc_pair_state():
+    return GameState(
+        npcs=[
+            CharacterRecord(character_id="npc-a", name="NPC A"),
+            CharacterRecord(character_id="npc-b", name="NPC B"),
+        ],
+        world_tick_shijin=4,
+    )
+
+
+def npc_consent_event(event_id, subject_id, partner_id, status):
+    return EventRecord(
+        event_id=event_id,
+        occurred_at="서기 900년 1월 2일 진시",
+        related_entities=[subject_id, partner_id],
+        event_type="관계 변화",
+        cause="NPC가 혼인 의사를 직접 표현함",
+        result=status,
+    )
+
+
+def test_npc_marriage_consent_records_each_direction_and_withdrawal():
+    from app.services.relationships import record_npc_marriage_consent
+
+    state = npc_pair_state()
+    first = record_npc_marriage_consent(
+        state,
+        subject_id="npc-a",
+        partner_id="npc-b",
+        status="동의",
+        event=npc_consent_event("consent-a-1", "npc-a", "npc-b", "동의"),
+        current_shijin=4,
+    )
+    second = record_npc_marriage_consent(
+        first,
+        subject_id="npc-b",
+        partner_id="npc-a",
+        status="동의",
+        event=npc_consent_event("consent-b-1", "npc-b", "npc-a", "동의"),
+        current_shijin=4,
+    )
+    withdrawn = record_npc_marriage_consent(
+        second,
+        subject_id="npc-a",
+        partner_id="npc-b",
+        status="철회",
+        event=npc_consent_event("consent-a-2", "npc-a", "npc-b", "철회"),
+        current_shijin=4,
+    )
+
+    by_pair = {
+        (item.subject_id, item.target_id): item
+        for item in withdrawn.relationships
+    }
+    assert by_pair[("npc-a", "npc-b")].promises[-1]["status"] == "철회"
+    assert by_pair[("npc-b", "npc-a")].promises[-1]["status"] == "동의"
+    assert len(withdrawn.events) == 3
+    assert state.relationships == []
+
+
+def test_npc_marriage_consent_rejects_player_unknown_partner_and_mismatched_event():
+    from app.services.relationships import record_npc_marriage_consent
+
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공"),
+        npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+        world_tick_shijin=4,
+    )
+    with pytest.raises(ValueError, match="two known NPCs"):
+        record_npc_marriage_consent(
+            state,
+            subject_id="player",
+            partner_id="npc-a",
+            status="동의",
+            event=EventRecord(
+                event_id="player-consent",
+                occurred_at="시각",
+                related_entities=["player", "npc-a"],
+                event_type="관계 변화",
+                result="동의",
+            ),
+            current_shijin=4,
+        )
+    with pytest.raises(ValueError, match="two known NPCs"):
+        record_npc_marriage_consent(
+            state,
+            subject_id="npc-a",
+            partner_id="missing",
+            status="동의",
+            event=EventRecord(
+                event_id="unknown-consent",
+                occurred_at="시각",
+                related_entities=["npc-a", "missing"],
+                event_type="관계 변화",
+                result="동의",
+            ),
+            current_shijin=4,
+        )
+    with pytest.raises(ValueError, match="matching relationship event"):
+        record_npc_marriage_consent(
+            state,
+            subject_id="npc-a",
+            partner_id="npc-a",
+            status="동의",
+            event=EventRecord(
+                event_id="wrong-consent",
+                occurred_at="시각",
+                related_entities=["npc-a"],
+                event_type="관계 변화",
+                result="철회",
+            ),
+            current_shijin=4,
+        )
