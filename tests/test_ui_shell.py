@@ -122,3 +122,12 @@ def test_player_console_has_manual_refresh_and_canonical_time_actions():
     assert 'fetch("/api/v1/player/view"' in script.text
     assert 'fetch("/api/v1/player/actions/advance-time"' in script.text
     assert "플레이 상태를 새로 불러왔습니다." in script.text
+
+
+def test_player_panel_data_uses_only_matching_canonical_panels():
+    script = client.get("/static/app.js").text
+    assert '25: ["opportunity_journal"' in script
+    assert '27: ["chronicle"' in script
+    assert "informationShareControls.hidden = index !== 26" in script
+    assert "familyCreateControls.hidden = index !== 27" in script
+    assert '14: ["chronicle"' not in script
