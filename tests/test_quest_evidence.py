@@ -1,6 +1,6 @@
 import pytest
 
-from app.domain.models import EventRecord, GameState, QuestRecord
+from app.domain.models import CharacterRecord, EventRecord, GameState, QuestRecord
 from app.services.quest_evidence import evaluate_quest_objective
 
 
@@ -195,6 +195,7 @@ def test_explicit_quest_context_links_only_action_events_for_active_actor():
     )
     state = GameState.model_validate({
         **state.model_dump(),
+        "player": CharacterRecord(character_id="player-1", name="Player").model_dump(),
         "quest_participations": [QuestParticipationRecord(
             quest_id="quest-1",
             character_id="player-1",
@@ -223,6 +224,7 @@ def test_explicit_quest_context_rejects_nonparticipants_and_unrelated_actor():
     state = _state(events=[_event(related_entities=["other-actor", "opportunity-1"])])
     state = GameState.model_validate({
         **state.model_dump(),
+        "player": CharacterRecord(character_id="player-1", name="Player").model_dump(),
         "quest_participations": [QuestParticipationRecord(
             quest_id="quest-1",
             character_id="player-1",
@@ -237,6 +239,7 @@ def test_explicit_quest_context_rejects_nonparticipants_and_unrelated_actor():
 
     active = GameState.model_validate({
         **state.model_dump(),
+        "player": CharacterRecord(character_id="player-1", name="Player").model_dump(),
         "quest_participations": [QuestParticipationRecord(
             quest_id="quest-1",
             character_id="player-1",
