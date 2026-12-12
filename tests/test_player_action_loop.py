@@ -10,6 +10,7 @@ from app.domain.models import (
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_inventory_actions import PlayerInventoryActions
 from app.services.player_quest_actions import PlayerQuestActions
+from app.services.player_progression_actions import PlayerProgressionActions
 from app.services.player_relationship_actions import PlayerRelationshipActions
 from app.services.player_trade_actions import PlayerTradeActions
 from app.services.session import GameSession
@@ -70,6 +71,9 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     ))
 
     PlayerQuestActions(session).accept("quest-1", expected_world_tick=0)
+    PlayerProgressionActions(session).apply_core_stat_xp(
+        "STR", 100, expected_world_tick=0,
+    )
     PlayerRelationshipActions(session).record_change(
         "npc",
         changes={"affection": 15},
@@ -140,6 +144,7 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     assert [item["item_id"] for item in view["inventory"]["held"]] == ["item-2"]
     assert view["inventory"]["owned_elsewhere"] == []
     assert view["economy"]["balance_wen"] == 600
+    assert session.snapshot().player.core_stats["STR"] == 11
     assert [trade["trade_id"] for trade in view["economy"]["completed_trades"]] == ["trade-1"]
     assert [
         (tx["from_character_id"], tx["to_character_id"], tx["amount_wen"])
