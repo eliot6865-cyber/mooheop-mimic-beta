@@ -123,7 +123,7 @@ def apply_character_reroll(
     *,
     field: str,
     new_roll: int,
-    rerolled_fields: tuple[str, ...] | list[str] | set[str] = (),
+    rerolled_fields: tuple[str, ...] | list[str] | set[str] | frozenset[str] = (),
 ) -> tuple[dict[str, int], frozenset[str]]:
     """Replace one eligible character roll under the approved two-reroll limit.
 
@@ -132,13 +132,15 @@ def apply_character_reroll(
     """
     if not isinstance(current_rolls, dict):
         raise ValueError("current_rolls must be a dictionary")
-    if field not in CHARACTER_ROLL_FIELD_DICE:
+    if not isinstance(field, str) or field not in CHARACTER_ROLL_FIELD_DICE:
         raise ValueError("field is not an eligible character roll")
     if field not in current_rolls:
         raise ValueError("the original roll for this field is missing")
     if not isinstance(rerolled_fields, (tuple, list, set, frozenset)):
         raise ValueError("rerolled_fields must be a collection of field names")
     used = tuple(rerolled_fields)
+    if any(not isinstance(item, str) for item in used):
+        raise ValueError("rerolled_fields must contain field-name strings")
     if len(used) != len(set(used)) or any(item not in CHARACTER_ROLL_FIELD_DICE for item in used):
         raise ValueError("rerolled_fields must contain unique eligible field names")
     if len(used) > 2:
