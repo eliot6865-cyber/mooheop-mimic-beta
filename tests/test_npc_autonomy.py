@@ -2535,7 +2535,7 @@ def test_canonical_clock_processes_message_delivery_information_sharing_and_oppo
         destination_location_id="place-b",
         information_ids=["info-clock-loop"],
         sent_at_shijin=0,
-        arrival_at_shijin=1,
+        arrival_at_shijin=2,
         sent=True,
     )
     opportunity = OpportunityRecord(
@@ -2579,11 +2579,7 @@ def test_canonical_clock_processes_message_delivery_information_sharing_and_oppo
     first_tick = advance_world_time_on_canonical_calendar(
         state, elapsed_shijin=1, world_preconditions_by_tick={},
     )
-    assert first_tick.npc_messages[0].delivered_at_shijin == 1
-    assert "player" in next(
-        item for item in first_tick.information
-        if item.information_id == "info-clock-loop"
-    ).known_by
+    assert first_tick.npc_messages[0].delivered_at_shijin is None
     assert first_tick.information_transmission_plans[0].status == "전달"
     assert "npc-b" in next(
         item for item in first_tick.information
@@ -2594,6 +2590,11 @@ def test_canonical_clock_processes_message_delivery_information_sharing_and_oppo
     second_tick = advance_world_time_on_canonical_calendar(
         first_tick, elapsed_shijin=1, world_preconditions_by_tick={},
     )
+    assert second_tick.npc_messages[0].delivered_at_shijin == 2
+    assert "player" in next(
+        item for item in second_tick.information
+        if item.information_id == "info-clock-loop"
+    ).known_by
     assert second_tick.opportunities[0].discoveries[0].character_id == "npc-a"
     assert second_tick.opportunities[0].discoveries[0].discovered_at_shijin == 2
 
