@@ -103,3 +103,16 @@ def test_player_family_actions_bind_succession_to_player():
     )
     assert updated.families[0].head_id == "spouse"
     assert updated.families[0].succession_history[0].successor_id == "spouse"
+
+
+def test_player_family_actions_reject_stale_world_tick_without_mutation():
+    game = session()
+    actions = PlayerFamilyActions(game)
+    before = game.snapshot()
+    with pytest.raises(ValueError, match="world clock changed"):
+        actions.create_family(
+            family_id="stale-family", name="이씨 가문",
+            event=event("stale-family-created", "가문 창설", ["player"], "가문 창설"),
+            expected_world_tick=1,
+        )
+    assert game.snapshot() == before
