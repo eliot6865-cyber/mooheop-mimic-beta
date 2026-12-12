@@ -2804,3 +2804,40 @@ def test_create_npc_goal_is_available_from_service_package():
     from app.services import create_npc_goal
 
     assert callable(create_npc_goal)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("npc_id", "npc-other"),
+        ("action_type", "travel"),
+        ("target_id", "different-target"),
+        ("precondition_key", "different-condition"),
+    ],
+)
+def test_game_state_rejects_npc_schedule_that_diverges_from_its_goal(field, value):
+    state = npc_state()
+    goal = NpcGoalRecord(
+        goal_id="goal-schedule-contract",
+        npc_id="npc-a",
+        goal_type="기연 조사",
+        description="기연을 조사한다",
+        priority=70,
+        urgency=30,
+        created_at_shijin=0,
+        action_type="discover",
+        target_id="opportunity-a",
+        precondition_key="opportunity_open",
+        source_event_id="source-event",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npc_goals": [goal.model_dump()],
+    })
+    planned = plan_npc_goal_schedules(state, current_shijin=0)
+    schedule = planned.npc_schedules[0].model_copy(update={field: value})
+    with pytest.raises(ValueError, match="invalid goal reference"):
+        GameState.model_validate({
+            **planned.model_dump(),
+            "npc_schedules": [schedule.model_dump()],
+        })
