@@ -1,7 +1,10 @@
 import pytest
 
 from app.domain.models import CharacterRecord, InjuryRecord
-from app.services.injury_adjudication import (\n    adjudicate_combat_injury, calculate_injury_stat_penalties,\n    calculate_status_effects, calculate_active_combat_stat_penalties, apply_status_mp_cost,\n)
+from app.services.injury_adjudication import (
+    adjudicate_combat_injury, calculate_injury_stat_penalties,
+    calculate_status_effects, calculate_active_combat_stat_penalties, apply_status_mp_cost,
+)
 
 
 def character(injuries=None):
