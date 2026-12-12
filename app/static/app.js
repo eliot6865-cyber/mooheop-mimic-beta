@@ -104,7 +104,7 @@
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     informationShareControls.hidden = index !== 6;
     currencyGiftControls.hidden = index !== 18;
-    familyCreateControls.hidden = index !== 21;
+    familyCreateControls.hidden = index !== 28;
     if (index === 6) populateInformationShareOptions();
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
@@ -112,8 +112,13 @@
     } else {
       const [path, description] = entry;
       const value = path.split(".").reduce((current, key) => current && current[key], playerReadModel);
-      playerDataDescription.textContent = description;
-      playerDataContent.textContent = JSON.stringify(value ?? null, null, 2);
+      const displayedValue = index === 28
+        ? { chronicle: value, family_history: playerReadModel.family_history || [] }
+        : value;
+      playerDataDescription.textContent = index === 28
+        ? "플레이어 관련 사건 및 가족·가문 기록"
+        : description;
+      playerDataContent.textContent = JSON.stringify(displayedValue ?? null, null, 2);
     }
     playerDataPanel.hidden = false;
   }
