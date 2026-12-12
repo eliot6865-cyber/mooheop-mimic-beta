@@ -1,0 +1,94 @@
+import pytest
+
+from app.domain.models import CharacterRecord, GameState, MartialArtRecord, TechniqueRecord
+from app.services.player_training_actions import PlayerTrainingActions
+from app.services.session import GameSession
+
+
+def training_session(*, talent="수재"):
+    player = CharacterRecord(
+        character_id="player",
+        name="주인공",
+        talent=talent,
+        realm="삼류",
+        realm_stage="초입",
+        hp=100,
+        max_hp=100,
+        mp=90,
+        max_mp=90,
+        core_stats={"STR": 40, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+        location="yard",
+        martial_arts=[MartialArtRecord(
+            martial_art_id="sword-art",
+            name="기초검법",
+            category="검법",
+            martial_realm_stars=1,
+            overall_mastery_stars=1,
+            overall_mastery_xp=0,
+            techniques=[TechniqueRecord(
+                technique_id="slash",
+                name="횡베기",
+                kind="공격",
+                ap_cost=1,
+                mp_cost=5,
+                base_damage=10,
+                mastery_stars=1,
+                mastery_xp=0,
+            )],
+        )],
+    )
+    return GameSession(GameState(player=player, world_tick_shijin=0))
+
+
+def test_core_stat_training_generates_server_xp_from_talent_and_quality_rolls(monkeypatch):
+    import app.services.player_training_actions as training_module
+
+    rolls = iter([94, 99])
+    monkeypatch.setattr(training_module.secrets, "randbelow", lambda upper: next(rolls))
+    session = training_session(talent="수재")
+    result = PlayerTrainingActions(session).train(
+        "core_stat", "STR", elapsed_shijin=2, expected_world_tick=0,
+    )
+    assert result.world_tick_shijin == 2
+    assert result.player.core_stats["STR"] == 40
+    assert result.player.xp["STR"] == 24
+    training_event = next(event for event in result.events if event.event_type == "수련")
+    assert training_event.conditions[0]["quality_rolls"] == [95, 100]
+    assert training_event.conditions[0]["xp_by_shijin"] == [10, 14]
+    assert "24 XP" in training_event.result
+
+
+def test_technique_training_advances_only_the_selected_technique(monkeypatch):
+    import app.services.player_training_actions as training_module
+
+    monkeypatch.setattr(training_module.secrets, "randbelow", lambda upper: 99)
+    session = training_session(talent="범부")
+    result = PlayerTrainingActions(session).train(
+        "technique", "sword-art", technique_id="slash",
+        elapsed_shijin=1, expected_world_tick=0,
+    )
+    art = result.player.martial_arts[0]
+    assert art.overall_mastery_xp == 0
+    assert art.techniques[0].mastery_xp == 12
+    assert result.world_tick_shijin == 1
+
+
+def test_training_rejects_client_xp_and_stale_or_invalid_actions_atomically():
+    session = training_session()
+    actions = PlayerTrainingActions(session)
+    before = session.snapshot()
+    with pytest.raises(TypeError):
+        actions.train("core_stat", "STR", elapsed_shijin=1, gained_xp=999)
+    with pytest.raises(ValueError, match="world clock changed"):
+        actions.train("core_stat", "STR", elapsed_shijin=1, expected_world_tick=1)
+    with pytest.raises(ValueError, match="unsupported training type"):
+        actions.train("invented", "STR", elapsed_shijin=1, expected_world_tick=0)
+    assert session.snapshot() == before
+
+
+def test_training_requires_known_talent_and_cannot_run_during_combat():
+    session = training_session(talent=None)
+    actions = PlayerTrainingActions(session)
+    with pytest.raises(ValueError, match="known talent"):
+        actions.train("core_stat", "STR", elapsed_shijin=1, expected_world_tick=0)
+    assert session.snapshot().world_tick_shijin == 0
