@@ -395,3 +395,81 @@ def test_npc_divorced_pair_must_record_fresh_consent_before_remarriage():
         goal for goal in eligible.npc_goals
         if goal.action_type == "marry" and goal.status in {"활성", "계획됨"}
     ]) == 1
+
+
+
+def test_npc_marriage_rejects_first_cousins_with_shared_grandparents():
+    from app.domain.life_models import FamilyRecord, ParentChildRecord
+    from app.domain.models import EventRecord
+
+    initial = couple_state(affection_ab=100, affection_ba=100)
+    additional = [
+        CharacterRecord(character_id="parent-a", name="부모 A", age=40),
+        CharacterRecord(character_id="parent-b", name="부모 B", age=40),
+        CharacterRecord(character_id="grandparent-a", name="조부모 A", age=65),
+        CharacterRecord(character_id="grandparent-b", name="조부모 B", age=65),
+    ]
+    members = ["npc-a", "npc-b", "parent-a", "parent-b", "grandparent-a", "grandparent-b"]
+    relations = [
+        ParentChildRecord(
+            relation_id="lineage-parent-a",
+            parent_ids=["grandparent-a", "grandparent-b"],
+            child_id="parent-a",
+            born_at_shijin=0,
+            event_id="lineage-event-parent-a",
+        ),
+        ParentChildRecord(
+            relation_id="lineage-parent-b",
+            parent_ids=["grandparent-a", "grandparent-b"],
+            child_id="parent-b",
+            born_at_shijin=0,
+            event_id="lineage-event-parent-b",
+        ),
+        ParentChildRecord(
+            relation_id="lineage-cousin-a",
+            parent_ids=["parent-a"],
+            child_id="npc-a",
+            born_at_shijin=0,
+            event_id="lineage-event-cousin-a",
+        ),
+        ParentChildRecord(
+            relation_id="lineage-cousin-b",
+            parent_ids=["parent-b"],
+            child_id="npc-b",
+            born_at_shijin=0,
+            event_id="lineage-event-cousin-b",
+        ),
+    ]
+    events = [
+        EventRecord(
+            event_id=relation.event_id,
+            occurred_at="tick-0",
+            related_entities=[*relation.parent_ids, relation.child_id],
+            event_type="출생",
+            cause="혈통 관계 fixture",
+            result="출생",
+        )
+        for relation in relations
+    ]
+    family = FamilyRecord(
+        family_id="cousin-family",
+        name="혈통 가문",
+        member_ids=members,
+        founder_id="grandparent-a",
+        head_id="grandparent-a",
+        established_at_shijin=0,
+        parent_child=relations,
+    )
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "npcs": [*initial.npcs, *[item.model_dump() for item in additional]],
+        "families": [family.model_dump()],
+        "events": [event.model_dump() for event in events],
+    })
+
+    goals = generate_npc_marriage_goals(
+        state,
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+    assert goals.npc_goals == []
