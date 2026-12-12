@@ -1,6 +1,8 @@
 import pytest
 
 from app.rules.character import (
+    ConstitutionRarity,
+    classify_constitution_rarity_roll,
     TalentGrade,
     classify_talent_roll,
     simultaneous_meditation_method_limit,
@@ -146,3 +148,28 @@ def test_failed_breakthrough_still_rejects_invalid_core_stats():
             breakthrough_basis_confirmed=True,
             succeeded=False,
         )
+
+
+@pytest.mark.parametrize(
+    ("roll", "expected"),
+    [
+        (1, ConstitutionRarity.COMMON),
+        (700, ConstitutionRarity.COMMON),
+        (701, ConstitutionRarity.RARE),
+        (900, ConstitutionRarity.RARE),
+        (901, ConstitutionRarity.SPECIAL),
+        (980, ConstitutionRarity.SPECIAL),
+        (981, ConstitutionRarity.EXTREMELY_RARE),
+        (998, ConstitutionRarity.EXTREMELY_RARE),
+        (999, ConstitutionRarity.LEGENDARY),
+        (1000, ConstitutionRarity.LEGENDARY),
+    ],
+)
+def test_constitution_d1000_classifies_approved_rarity_weights(roll, expected):
+    assert classify_constitution_rarity_roll(roll) is expected
+
+
+@pytest.mark.parametrize("roll", [0, 1001, True, 1.5, "700"])
+def test_constitution_rarity_rejects_invalid_d1000_rolls(roll):
+    with pytest.raises(ValueError):
+        classify_constitution_rarity_roll(roll)
