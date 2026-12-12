@@ -17,9 +17,16 @@
         <p>통합 강호 기록 · 플레이 콘솔</p>
       </div>
     </div>
-    <div class="connection-state" role="status">
-      <span class="status-dot" aria-hidden="true"></span>
-      API 연결 확인 중
+    <div class="header-actions">
+      <div class="connection-state" role="status">
+        <span class="status-dot" aria-hidden="true"></span>
+        API 연결 확인 중
+      </div>
+      <div class="account-controls">
+        <span id="account-status" role="status">카카오 로그인 확인 중</span>
+        <button type="button" id="kakao-login" class="account-button">카카오 로그인</button>
+        <button type="button" id="kakao-logout" class="account-button" hidden>로그아웃</button>
+      </div>
     </div>
   </header>
 
