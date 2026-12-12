@@ -53,6 +53,9 @@
   const currencyGiftControls = document.getElementById("currency-gift-controls");
   const currencyGiftForm = document.getElementById("currency-gift-form");
   const currencyGiftResult = document.getElementById("currency-gift-result");
+  const familyCreateControls = document.getElementById("family-create-controls");
+  const familyCreateForm = document.getElementById("family-create-form");
+  const familyCreateResult = document.getElementById("family-create-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
@@ -101,6 +104,7 @@
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     informationShareControls.hidden = index !== 6;
     currencyGiftControls.hidden = index !== 18;
+    familyCreateControls.hidden = index !== 21;
     if (index === 6) populateInformationShareOptions();
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
@@ -264,6 +268,36 @@
       campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
     } finally {
       campaignCreateSubmit.disabled = false;
+    }
+  });
+
+  familyCreateForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!familyCreateForm.reportValidity() || !playerReadModel) return;
+    const familyName = document.getElementById("family-create-name").value.trim();
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    familyCreateResult.textContent = "가문 창설 처리 중...";
+    const submit = familyCreateForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/create-family", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ name: familyName, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      familyCreateResult.textContent = `${result.name} 가문 창설 완료 · 창설자 겸 초대 가주`;
+      familyCreateForm.reset();
+    } catch (error) {
+      familyCreateResult.textContent = `가문 창설 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
     }
   });
 
