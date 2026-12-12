@@ -1393,9 +1393,12 @@ class GameState(CanonicalModel):
                     or not {relation.child_id, *relation.parent_ids}.issubset(set(birth_event.related_entities))
                 ):
                     raise ValueError(f"family {family.family_id} has an invalid birth event")
+            expected_head_id = family.founder_id
             for succession in family.succession_history:
                 if succession.predecessor_id not in members or succession.successor_id not in members:
                     raise ValueError(f"family {family.family_id} succession references a non-member")
+                if succession.predecessor_id != expected_head_id:
+                    raise ValueError(f"family {family.family_id} succession history does not follow the prior head")
                 if succession.occurred_at_shijin > self.world_tick_shijin:
                     raise ValueError(f"family {family.family_id} succession is ahead of the world clock")
                 succession_event = events_by_id.get(succession.event_id)
@@ -1405,6 +1408,9 @@ class GameState(CanonicalModel):
                     or not {succession.predecessor_id, succession.successor_id}.issubset(set(succession_event.related_entities))
                 ):
                     raise ValueError(f"family {family.family_id} has an invalid succession event")
+                expected_head_id = succession.successor_id
+            if family.succession_history and family.head_id != expected_head_id:
+                raise ValueError(f"family {family.family_id} head does not match its succession history")
 
         for relationship in self.relationships:
             if relationship.subject_id not in character_by_id or relationship.target_id not in character_by_id:
