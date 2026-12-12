@@ -1364,5 +1364,6 @@ __all__ = [
     "advance_world_time",
     "create_npc_goal",
     "generate_npc_opportunity_goals",
+    "generate_npc_information_goals",
     "plan_npc_goal_schedules",
 ]
