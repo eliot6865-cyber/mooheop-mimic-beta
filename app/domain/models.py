@@ -1433,9 +1433,17 @@ class GameState(CanonicalModel):
                          if item.schedule_id == schedule.schedule_id),
                         None,
                     )
+                    transmission = next(
+                        (item for item in self.information_transmissions
+                         if item.transmission_id == plan.transmission_id),
+                        None,
+                    )
                     execution_event = events_by_id.get(schedule.event_id)
                     if (
                         execution is None
+                        or transmission is None
+                        or execution.result != "정보 전달"
+                        or execution.executed_at_shijin != transmission.occurred_at_shijin
                         or execution_event is None
                         or execution_event.event_type != "NPC 정보 전달 실행"
                         or execution_event.result != plan.mode
