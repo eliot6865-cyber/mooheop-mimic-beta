@@ -120,8 +120,13 @@ def get_player_quest_journal(state: GameState) -> list[dict[str, Any]]:
         quest = quests.get(participation.quest_id)
         if quest is None:
             continue
+        quest_view = _json(quest)
+        # Reward visibility can include personalized or undiscovered unique rewards.
+        # The opaque canonical reward payload has no safe per-entry visibility contract,
+        # so it is not exposed through the general player journal.
+        quest_view.pop("rewards", None)
         result.append({
-            "quest": _json(quest),
+            "quest": quest_view,
             "participation": _json(participation),
             "currency_reward_claim": (
                 _json(currency_claims[quest.quest_id])
