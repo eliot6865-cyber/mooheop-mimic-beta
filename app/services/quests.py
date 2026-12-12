@@ -6,11 +6,13 @@ after it expires. Abandonment/failure by the reservation owner releases it
 immediately. This module does not fabricate reward contents or issue items.
 """
 from typing import Any, Literal
+from decimal import Decimal, InvalidOperation
 
 from app.domain.models import GameState, QuestParticipationRecord, QuestRecord
 from app.services.rewards import distribute_integer_reward
 from app.domain.models import EventRecord
 from app.services.currency import transfer_currency
+from app.services.quest_evidence import _event_tick
 
 _REOPEN_DELAY_SHIJIN = {
     "F": 1,
@@ -210,6 +212,165 @@ def record_quest_contribution(
     })
 
 
+def _contribution_unit(value: Any, field: str) -> Decimal:
+    if isinstance(value, bool):
+        raise ValueError(f"{field} contribution units must be finite and non-negative")
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError(f"{field} contribution units must be finite and non-negative") from exc
+    if not amount.is_finite() or amount < 0:
+        raise ValueError(f"{field} contribution units must be finite and non-negative")
+    return amount
+
+
+def refresh_quest_contributions_from_evidence(state: GameState, *, quest_id: str) -> GameState:
+    """Derive completed participants' normalized contribution ratings from quest-linked evidence.
+
+    Combat damage comes from actual CombatActionRecord rows. Kills come from
+    quest-linked death events with an explicit actor. Other categories use the
+    trusted event impact contract: impact.quest_contribution_units. Ratings
+    are normalized within each component across completed participants.
+    """
+    quest = next((item for item in state.quests if item.quest_id == quest_id), None)
+    if quest is None:
+        raise ValueError("unknown quest")
+    completed_ids = {
+        item.character_id for item in state.quest_participations
+        if item.quest_id == quest_id and item.status == "완료"
+    }
+    if not completed_ids:
+        return state
+
+    units: dict[str, dict[str, Any]] = {
+        character_id: {
+            "combat": {
+                "damage": Decimal(0), "kills": Decimal(0),
+                "ally_protection": Decimal(0), "suppression": Decimal(0),
+                "dangerous_engagement": Decimal(0), "outcome_impact": Decimal(0),
+            },
+            "intelligence": Decimal(0),
+            "investigation": Decimal(0),
+            "negotiation": Decimal(0),
+            "material_support": Decimal(0),
+        }
+        for character_id in completed_ids
+    }
+    events_by_id = {event.event_id: event for event in state.events}
+
+    def eligible_event(event, actor_id: str) -> bool:
+        if (
+            event.quest_id != quest_id
+            or event.actor_id != actor_id
+            or actor_id not in event.related_entities
+            or event.information_visibility == "비공개"
+            or event.information_confidence in {"소문", "추정", "미검증"}
+            or event.information_confidence not in (None, "확인")
+        ):
+            return False
+        tick = _event_tick(event.occurred_at)
+        return tick is not None and tick <= state.world_tick_shijin
+
+    for action in state.combat_actions:
+        if action.actor_id not in completed_ids:
+            continue
+        event = events_by_id.get(action.event_id)
+        if event is not None and eligible_event(event, action.actor_id):
+            units[action.actor_id]["combat"]["damage"] += Decimal(action.damage)
+
+    for event in state.events:
+        actor_id = event.actor_id
+        if actor_id not in completed_ids or not eligible_event(event, actor_id):
+            continue
+        if event.event_type == "사망":
+            units[actor_id]["combat"]["kills"] += Decimal(1)
+        if not isinstance(event.impact, dict):
+            continue
+        evidence = event.impact.get("quest_contribution_units")
+        if evidence is None:
+            continue
+        if not isinstance(evidence, dict):
+            raise ValueError("quest_contribution_units must be an object")
+        allowed_top = {"combat", "intelligence", "investigation", "negotiation", "material_support"}
+        if set(evidence) - allowed_top:
+            raise ValueError("unknown quest contribution evidence category")
+        for category in ("intelligence", "investigation", "negotiation", "material_support"):
+            if category in evidence:
+                units[actor_id][category] += _contribution_unit(evidence[category], category)
+        if "combat" in evidence:
+            combat_units = evidence["combat"]
+            if not isinstance(combat_units, dict):
+                raise ValueError("combat quest contribution evidence must be an object")
+            allowed_combat = {"ally_protection", "suppression", "dangerous_engagement", "outcome_impact"}
+            if set(combat_units) - allowed_combat:
+                raise ValueError("unknown combat quest contribution evidence component")
+            for component, value in combat_units.items():
+                units[actor_id]["combat"][component] += _contribution_unit(
+                    value, f"combat.{component}"
+                )
+
+    ratings: dict[str, dict[str, Any]] = {
+        character_id: {} for character_id in completed_ids
+    }
+    metrics = [
+        ("combat", component)
+        for component in (
+            "damage", "kills", "ally_protection", "suppression",
+            "dangerous_engagement", "outcome_impact",
+        )
+    ] + [
+        (category, None)
+        for category in ("intelligence", "investigation", "negotiation", "material_support")
+    ]
+    for category, component in metrics:
+        values = {
+            character_id: (
+                units[character_id][category][component]
+                if component is not None else units[character_id][category]
+            )
+            for character_id in completed_ids
+        }
+        total = sum(values.values(), Decimal(0))
+        if total <= 0:
+            continue
+        for character_id, amount in values.items():
+            rating = float((amount * Decimal(100) / total).quantize(Decimal("0.01")))
+            if component is None:
+                ratings[character_id][category] = rating
+            else:
+                ratings[character_id].setdefault("combat", {})[component] = rating
+
+    updated_participations = []
+    for participation in state.quest_participations:
+        if participation.quest_id != quest_id or participation.character_id not in completed_ids:
+            updated_participations.append(participation.model_dump())
+            continue
+        contribution = dict(participation.contribution)
+        auto = ratings[participation.character_id]
+        for category in ("intelligence", "investigation", "negotiation", "material_support"):
+            if category in auto:
+                contribution[category] = max(
+                    _contribution_unit(contribution.get(category, 0), category),
+                    Decimal(str(auto[category])),
+                )
+                contribution[category] = float(contribution[category])
+        if "combat" in auto:
+            combat = dict(contribution.get("combat", {}))
+            for component, rating in auto["combat"].items():
+                combat[component] = float(max(
+                    _contribution_unit(combat.get(component, 0), f"combat.{component}"),
+                    Decimal(str(rating)),
+                ))
+            contribution["combat"] = combat
+        updated_participations.append(
+            participation.model_copy(update={"contribution": contribution}).model_dump()
+        )
+    return GameState.model_validate({
+        **state.model_dump(),
+        "quest_participations": updated_participations,
+    })
+
+
 def allocate_quest_shared_reward(
     state: GameState,
     *,
@@ -219,6 +380,7 @@ def allocate_quest_shared_reward(
     """Allocate a divisible shared reward among contributors, excluding unique rewards."""
     if not any(q.quest_id == quest_id for q in state.quests):
         raise ValueError("unknown quest")
+    state = refresh_quest_contributions_from_evidence(state, quest_id=quest_id)
     contributions = {
         p.character_id: p.contribution
         for p in state.quest_participations
@@ -267,6 +429,7 @@ def claim_quest_currency_reward(
         raise ValueError("only a completed quest participant can claim a reward")
     if any(p.quest_id == quest_id and p.status in _ACTIVE for p in state.quest_participations):
         raise ValueError("all quest participants must reach a terminal status before reward claims")
+    state = refresh_quest_contributions_from_evidence(state, quest_id=quest_id)
     completed = {
         p.character_id: p.contribution
         for p in state.quest_participations
@@ -351,6 +514,7 @@ def claim_quest_item_reward(
     actual_location = recipient.location.get("location_id") if isinstance(recipient.location, dict) else recipient.location
     if actual_location != location_id:
         raise ValueError("item reward recipient must be at the reward location")
+    state = refresh_quest_contributions_from_evidence(state, quest_id=quest_id)
     completed = {p.character_id: p.contribution for p in state.quest_participations if p.quest_id == quest_id and p.status == "완료"}
     quantity = distribute_integer_reward(total_quantity, completed).get(character_id, 0)
     if quantity > 0:
@@ -420,6 +584,8 @@ def finalize_quest(
         raise ValueError("quest finalization event ID already exists")
     if not event.occurred_at.strip():
         raise ValueError("quest finalization event requires an occurrence timestamp")
+    if outcome == "완료":
+        state = refresh_quest_contributions_from_evidence(state, quest_id=quest_id)
     changed = quest.model_copy(update={"status": outcome, "result": event.result})
     quests = [changed if item.quest_id == quest_id else item for item in state.quests]
     return GameState.model_validate({
@@ -433,6 +599,7 @@ __all__ = [
     "accept_quest",
     "update_quest_participation",
     "record_quest_contribution",
+    "refresh_quest_contributions_from_evidence",
     "allocate_quest_shared_reward",
     "claim_quest_currency_reward",
     "claim_quest_item_reward",

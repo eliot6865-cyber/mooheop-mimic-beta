@@ -6,6 +6,7 @@ from app.services.quests import (
     claim_quest_currency_reward,
     allocate_quest_shared_reward,
     record_quest_contribution,
+    refresh_quest_contributions_from_evidence,
     update_quest_participation,
 )
 
@@ -687,3 +688,75 @@ def test_game_state_rejects_quest_item_reward_event_with_tampered_quantity():
     ]
     with pytest.raises(ValueError, match="invalid event"):
         GameState.model_validate({**claimed.model_dump(), "events": tampered_events})
+
+def test_quest_completion_derives_weighted_contributions_from_explicit_evidence():
+    from app.domain.models import EventRecord
+    from app.services.quests import finalize_quest
+
+    state = quest_state(mode="협력")
+    state = accept_quest(state, quest_id="quest-1", character_id="player", current_shijin=0)
+    state = accept_quest(state, quest_id="quest-1", character_id="npc-a", current_shijin=0)
+    state = update_quest_participation(
+        state, quest_id="quest-1", character_id="player", status="완료", current_shijin=0,
+    )
+    state = update_quest_participation(
+        state, quest_id="quest-1", character_id="npc-a", status="완료", current_shijin=0,
+    )
+    events = [
+        EventRecord(
+            event_id="player-intel", occurred_at="서기 900년 1월 1일 자시",
+            related_entities=["quest-1", "player"], event_type="정보 수집",
+            quest_id="quest-1", actor_id="player",
+            impact={"quest_contribution_units": {"intelligence": 80, "investigation": 10}},
+        ),
+        EventRecord(
+            event_id="npc-intel", occurred_at="서기 900년 1월 1일 자시",
+            related_entities=["quest-1", "npc-a"], event_type="정보 수집",
+            quest_id="quest-1", actor_id="npc-a",
+            impact={"quest_contribution_units": {"intelligence": 20, "investigation": 90}},
+        ),
+        EventRecord(
+            event_id="private-intel", occurred_at="서기 900년 1월 1일 자시",
+            related_entities=["quest-1", "player"], event_type="정보 수집",
+            quest_id="quest-1", actor_id="player", information_visibility="비공개",
+            impact={"quest_contribution_units": {"intelligence": 1000}},
+        ),
+    ]
+    state = GameState.model_validate({**state.model_dump(), "events": [e.model_dump() for e in events]})
+    result = finalize_quest(
+        state, quest_id="quest-1", outcome="완료",
+        event=EventRecord(
+            event_id="quest-result", occurred_at="서기 900년 1월 1일 자시",
+            related_entities=["quest-1", "player"], event_type="퀘스트 결과",
+            result="완료",
+        ),
+        current_shijin=0,
+    )
+    contributions = {p.character_id: p.contribution for p in result.quest_participations}
+    assert contributions["player"]["intelligence"] == 80.0
+    assert contributions["npc-a"]["intelligence"] == 20.0
+    assert contributions["player"]["investigation"] == 10.0
+    assert contributions["npc-a"]["investigation"] == 90.0
+    assert "combat" not in contributions["player"]
+
+
+def test_quest_contribution_evidence_rejects_invalid_numeric_units():
+    from app.domain.models import EventRecord
+    from app.services.quests import refresh_quest_contributions_from_evidence
+
+    state = quest_state(mode="협력")
+    state = accept_quest(state, quest_id="quest-1", character_id="player", current_shijin=0)
+    state = update_quest_participation(
+        state, quest_id="quest-1", character_id="player", status="완료", current_shijin=0,
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "events": [EventRecord(
+            event_id="bad-contribution", occurred_at="서기 900년 1월 1일 자시",
+            related_entities=["quest-1", "player"], event_type="조사",
+            quest_id="quest-1", actor_id="player",
+            impact={"quest_contribution_units": {"investigation": -5}},
+        ).model_dump()],
+    })
+    with pytest.raises(ValueError, match="finite and non-negative"):
+        refresh_quest_contributions_from_evidence(state, quest_id="quest-1")
