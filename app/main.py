@@ -644,6 +644,34 @@ def abandon_player_quest(payload: AcceptQuestRequest, request: Request) -> dict:
     }
 
 
+@app.post("/api/v1/player/actions/complete-quest", tags=["player-actions"])
+def complete_player_quest(payload: AcceptQuestRequest, request: Request) -> dict:
+    """Complete the authenticated player's quest participation from actor-scoped evidence."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        state = PlayerQuestActions(session).complete_from_evidence(
+            payload.quest_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    quest = next(item for item in state.quests if item.quest_id == payload.quest_id)
+    participant = next(
+        item for item in state.quest_participations
+        if item.quest_id == payload.quest_id and item.character_id == state.player.character_id
+    )
+    return {
+        "completed": True,
+        "participant_status": participant.status,
+        "quest_status": quest.status,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
 @app.post("/api/v1/player/actions/claim-quest-item-reward", tags=["player-actions"])
 def claim_player_quest_item_reward(payload: ClaimQuestItemRewardRequest, request: Request) -> dict:
     """Claim the server-defined item pool for a completed quest as the authenticated player."""
