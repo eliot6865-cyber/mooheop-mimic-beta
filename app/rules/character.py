@@ -105,6 +105,60 @@ def classify_talent_roll(roll: int) -> TalentGrade:
     return TalentGrade.MARTIAL_PRODIGY
 
 
+CHARACTER_ROLL_FIELD_DICE = {
+    "talent_roll": 100,
+    "STR": 100,
+    "AGI": 100,
+    "STA": 100,
+    "DUR": 100,
+    "SENSE": 100,
+    "weapon_affinity_roll": 100,
+    "constitution_roll": 1000,
+    "yin_yang_roll": 100,
+}
+
+
+def apply_character_reroll(
+    current_rolls: dict[str, int],
+    *,
+    field: str,
+    new_roll: int,
+    rerolled_fields: tuple[str, ...] | list[str] | set[str] = (),
+) -> tuple[dict[str, int], frozenset[str]]:
+    """Replace one eligible character roll under the approved two-reroll limit.
+
+    Each field can be rerolled once, and no more than two distinct fields may
+    be rerolled for one character. The caller owns draft persistence.
+    """
+    if not isinstance(current_rolls, dict):
+        raise ValueError("current_rolls must be a dictionary")
+    if field not in CHARACTER_ROLL_FIELD_DICE:
+        raise ValueError("field is not an eligible character roll")
+    if field not in current_rolls:
+        raise ValueError("the original roll for this field is missing")
+    if not isinstance(rerolled_fields, (tuple, list, set, frozenset)):
+        raise ValueError("rerolled_fields must be a collection of field names")
+    used = tuple(rerolled_fields)
+    if len(used) != len(set(used)) or any(item not in CHARACTER_ROLL_FIELD_DICE for item in used):
+        raise ValueError("rerolled_fields must contain unique eligible field names")
+    if len(used) > 2:
+        raise ValueError("no more than two character rerolls are allowed")
+    if field in used:
+        raise ValueError("each character field may be rerolled only once")
+    if len(used) >= 2:
+        raise ValueError("the character reroll allowance has been exhausted")
+    die_size = CHARACTER_ROLL_FIELD_DICE[field]
+    if (
+        isinstance(new_roll, bool)
+        or not isinstance(new_roll, int)
+        or not 1 <= new_roll <= die_size
+    ):
+        raise ValueError(f"{field} reroll must be an integer from 1 to {die_size}")
+    updated = dict(current_rolls)
+    updated[field] = new_roll
+    return updated, frozenset((*used, field))
+
+
 def simultaneous_meditation_method_limit(talent: TalentGrade | str) -> int:
     """Return the canonical concurrent cultivation-method limit for talent."""
     try:
