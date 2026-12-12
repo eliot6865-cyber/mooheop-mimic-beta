@@ -3739,3 +3739,67 @@ def test_npc_travel_goal_matches_only_exact_unambiguous_structured_quest_target(
         related_entity_ids={"opportunity-1", "route-place-a-place-b"},
         action_type="travel",
     ) is None
+
+def test_npc_marriage_goal_matches_only_exact_actor_scoped_quest_evidence():
+    from app.services.npc_autonomy import _matching_npc_opportunity_quest_id
+
+    state = npc_state()
+    quest = QuestRecord(
+        quest_id="quest-marriage-proof",
+        objective={
+            "evidence_requirements": [{
+                "event_type": "혼인",
+                "related_entity_id": "npc-b",
+                "minimum_count": 1,
+                "result_equals": "혼인 성립",
+                "actor_id": "npc-a",
+            }]
+        },
+        status="진행중",
+        acceptance_mode="협력",
+    )
+    participation = QuestParticipationRecord(
+        quest_id=quest.quest_id,
+        character_id="npc-a",
+        accepted_at_shijin=0,
+        status="수락",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [quest],
+        "quest_participations": [participation],
+    })
+
+    assert _matching_npc_opportunity_quest_id(
+        state, npc_id="npc-a", related_entity_ids={"npc-b"}, action_type="marry"
+    ) == quest.quest_id
+    assert _matching_npc_opportunity_quest_id(
+        state, npc_id="npc-a", related_entity_ids={"npc-c"}, action_type="marry"
+    ) is None
+
+    wrong_result = quest.model_copy(update={
+        "objective": {
+            "evidence_requirements": [{
+                "event_type": "혼인",
+                "related_entity_id": "npc-b",
+                "minimum_count": 1,
+                "result_equals": "이혼",
+                "actor_id": "npc-a",
+            }]
+        }
+    })
+    mismatched = GameState.model_validate({**state.model_dump(), "quests": [wrong_result]})
+    assert _matching_npc_opportunity_quest_id(
+        mismatched, npc_id="npc-a", related_entity_ids={"npc-b"}, action_type="marry"
+    ) is None
+
+    second_quest = quest.model_copy(update={"quest_id": "quest-marriage-proof-2"})
+    second_participation = participation.model_copy(update={"quest_id": second_quest.quest_id})
+    ambiguous = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [quest, second_quest],
+        "quest_participations": [participation, second_participation],
+    })
+    assert _matching_npc_opportunity_quest_id(
+        ambiguous, npc_id="npc-a", related_entity_ids={"npc-b"}, action_type="marry"
+    ) is None
