@@ -50,6 +50,9 @@
   const informationShareControls = document.getElementById("information-share-controls");
   const informationShareForm = document.getElementById("information-share-form");
   const informationShareResult = document.getElementById("information-share-result");
+  const currencyGiftControls = document.getElementById("currency-gift-controls");
+  const currencyGiftForm = document.getElementById("currency-gift-form");
+  const currencyGiftResult = document.getElementById("currency-gift-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
@@ -97,6 +100,7 @@
     questAcceptControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     informationShareControls.hidden = index !== 6;
+    currencyGiftControls.hidden = index !== 18;
     if (index === 6) populateInformationShareOptions();
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
@@ -260,6 +264,41 @@
       campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
     } finally {
       campaignCreateSubmit.disabled = false;
+    }
+  });
+
+  currencyGiftForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!currencyGiftForm.reportValidity() || !playerReadModel) return;
+    const recipientId = document.getElementById("currency-gift-recipient").value.trim();
+    const amountWen = Number(document.getElementById("currency-gift-amount").value);
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    currencyGiftResult.textContent = "증여 처리 중...";
+    const submit = currencyGiftForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/gift-currency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          recipient_id: recipientId,
+          amount_wen: amountWen,
+          expected_world_tick: expectedWorldTick
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      currencyGiftResult.textContent = `${amountWen.toLocaleString("ko-KR")}문 증여 완료 · 현재 잔액 ${playerReadModel.economy.balance_wen.toLocaleString("ko-KR")}문`;
+      currencyGiftForm.reset();
+    } catch (error) {
+      currencyGiftResult.textContent = `증여 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
     }
   });
 
