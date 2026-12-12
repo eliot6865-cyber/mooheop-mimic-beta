@@ -176,3 +176,9 @@ def test_quest_panel_composes_public_board_and_player_participation_journal():
     assert "available_quests: value" in script
     assert "participation_journal: playerReadModel.quest_journal || []" in script
     assert "보상 템플릿과 NPC의 비공개 단서는 표시하지 않습니다." in script
+
+def test_world_status_panel_uses_public_rumors_only():
+    script = client.get("/static/app.js").text
+    assert '14: ["public_rumors", "세계에 공개된 소문과 정보"]' in script
+    assert "? { public_rumors: value }" in script
+    assert "비공개 정보는 주인공이 알고 있어도 이 패널에 노출하지 않습니다." in script
