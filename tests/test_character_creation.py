@@ -1,4 +1,5 @@
 import pytest
+from uuid import UUID
 
 from app.services.character_creation import (
     STARTING_BACKGROUNDS,
@@ -10,13 +11,6 @@ from app.services.character_creation import (
 def _create(background_id="wudang_outer_disciple"):
     return create_initial_campaign(
         background_id=background_id,
-        ids={
-            "character_id": "player-1",
-            "martial_art_id": "martial-1",
-            "starting_event_id": "event-1",
-            "weapon_item_id": "item-weapon-1",
-            "clothing_item_id": "item-clothing-1",
-        },
         name="테스트 인물",
         age=20,
         gender="남성",
@@ -58,6 +52,19 @@ def test_campaign_creation_uses_canonical_start_time_and_resolved_rules():
     assert player.meridians_dantian["dantian_capacity"] == 10
 
 
+
+def test_campaign_creation_generates_distinct_server_side_uuid4_ids():
+    state = _create()
+    identifiers = [
+        state.player.character_id,
+        state.player.martial_arts[0].martial_art_id,
+        state.events[0].event_id,
+        *(item.item_id for item in state.items),
+    ]
+    assert len(identifiers) == 5
+    assert len(set(identifiers)) == 5
+    assert all(UUID(identifier).version == 4 for identifier in identifiers)
+
 def test_starting_items_have_owner_holder_and_one_acquisition_event():
     state = _create()
     player_id = state.player.character_id
@@ -89,9 +96,6 @@ def test_each_background_creates_a_valid_basic_starting_package(background_id):
         {"name": "   "},
         {"age": True},
         {"gender": ""},
-        {"ids": {"character_id": "same", "martial_art_id": "same",
-                 "starting_event_id": "event-1", "weapon_item_id": "item-1",
-                 "clothing_item_id": "item-2"}},
         {"constitution_roll": 1001},
         {"yin_yang_roll": 101},
         {"weapon_affinity_roll": 101},
@@ -100,13 +104,6 @@ def test_each_background_creates_a_valid_basic_starting_package(background_id):
 def test_campaign_creation_rejects_invalid_inputs(overrides):
     arguments = {
         "background_id": "wudang_outer_disciple",
-        "ids": {
-            "character_id": "player-1",
-            "martial_art_id": "martial-1",
-            "starting_event_id": "event-1",
-            "weapon_item_id": "item-weapon-1",
-            "clothing_item_id": "item-clothing-1",
-        },
         "name": "테스트 인물",
         "age": 20,
         "gender": "남성",
