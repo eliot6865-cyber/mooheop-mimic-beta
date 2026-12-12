@@ -310,3 +310,10 @@
 - CombatEncounterRecord: 라운드별 AP 한도는 양수, 남은 AP는 0 이상이며 라운드 한도 이하여야 한다.
 - GameState: 공격 행동과 회피에 사용된 AP가 해당 참가자의 라운드 AP 한도를 초과하는 저장 상태를 거부한다.
 - CI 실행 48913938377: 453 passed, 0 failed, 1 warning.
+
+
+## 2026-12-12 전투 AP 한도 무결성 보강
+
+- CombatEncounterRecord: 라운드별 AP 한도는 양수, 남은 AP는 0 이상이며 라운드 한도 이하여야 한다.
+- GameState: 공격 행동과 회피에 사용된 AP가 해당 참가자의 라운드 AP 한도를 초과하는 저장 상태를 거부한다.
+- CI 실행 48913938377: 453 passed, 0 failed, 1 warning.
