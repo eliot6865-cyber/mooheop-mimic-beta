@@ -1,6 +1,6 @@
 import pytest
 
-from app.domain.models import CharacterRecord, InjuryRecord
+from app.domain.models import CharacterRecord, InjuryRecord, CombatActionRecord
 from app.services.injury_adjudication import (
     adjudicate_combat_injury, calculate_injury_stat_penalties,
     calculate_status_effects, calculate_active_combat_stat_penalties, apply_status_mp_cost,
@@ -231,3 +231,32 @@ def test_status_effect_model_rejects_invalid_ap_and_mp_costs():
                 "effects": {"mp_cost_percent": 201},
             }],
         )
+
+
+
+def test_combat_action_ledger_allows_status_adjusted_evasion_ap_cost():
+    action = CombatActionRecord(
+        action_id="action",
+        encounter_id="encounter",
+        actor_id="attacker",
+        target_id="defender",
+        martial_art_id="art",
+        technique_id="technique",
+        round_number=1,
+        occurred_at_shijin=1,
+        ap_spent=1,
+        mp_spent=0,
+        defender_ap_spent=3,
+        hit_roll=10,
+        critical_roll=None,
+        evasion_selected=True,
+        evasion_roll=99,
+        evasion_attempted=True,
+        evasion_succeeded=True,
+        hit=True,
+        critical=False,
+        damage=0,
+        result="회피 성공",
+        event_id="event",
+    )
+    assert action.defender_ap_spent == 3
