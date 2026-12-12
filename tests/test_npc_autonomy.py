@@ -2774,3 +2774,11 @@ def test_game_state_rejects_information_transmission_with_tampered_event_link():
             **delivered.model_dump(),
             "events": tampered_events,
         })
+
+
+
+def test_information_goal_planner_is_part_of_public_npc_autonomy_api():
+    from app.services.npc_autonomy import __all__, generate_npc_information_goals
+
+    assert callable(generate_npc_information_goals)
+    assert "generate_npc_information_goals" in __all__
