@@ -65,3 +65,12 @@
 - A failed transition or SQLite append leaves the active state unchanged. Snapshots created by this path remain `미검증` until an actual external validator is connected.
 - This is an internal trusted-server mode. It does not authenticate the account ID, create a login/session endpoint, or expose player mutations over HTTP.
 - Tests cover automatic action and world-clock persistence, partial/invalid configuration rejection, persistence failure atomicity, and a player progression adapter committing through the configured session.
+
+
+## Authenticated HTTP player runtime and canonical time action (2026-12-12)
+
+- Kakao-signed session cookies select isolated in-process `GameSession` instances through `AccountSessionRegistry`; callers cannot submit an account ID or player character ID to select a session.
+- The first-campaign endpoint initializes the selected account session once. The player read route exposes only the existing player-scoped projection.
+- `POST /api/v1/player/actions/advance-time` binds to the same authenticated session, requires the current expected world tick, and delegates to canonical `GameSession.advance_time` so NPC/world schedules run through the existing clock pipeline.
+- This HTTP runtime still uses process memory. These routes do not enable SQLite automatic persistence, verified restore, or rollback activation.
+- Regression coverage is in `tests/test_kakao_auth.py` and `tests/test_campaign_api.py`; CI run `48964281116`: 787 passed, 0 failed.
