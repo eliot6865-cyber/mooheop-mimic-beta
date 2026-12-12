@@ -633,6 +633,11 @@ def test_player_combat_history_excludes_encounters_without_player_participation(
         "npcs": [
             state.npcs[0].model_copy(update={"hp": 100}).model_dump(),
             state.npcs[1].model_copy(update={"hp": 100}).model_dump(),
+            CharacterRecord(
+                character_id="npc3", name="세 번째 NPC", hp=100,
+                location="낙양",
+                core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+            ).model_dump(),
         ],
     })
     encounters = [
@@ -648,11 +653,11 @@ def test_player_combat_history_excludes_encounters_without_player_participation(
         ),
         CombatEncounterRecord(
             encounter_id="npc-encounter",
-            participant_ids=["npc", "npc2"],
-            turn_order=["npc", "npc2"],
-            ap_per_round={"npc": 2, "npc2": 2},
-            ap_remaining={"npc": 2, "npc2": 2},
-            current_actor_id="npc",
+            participant_ids=["npc2", "npc3"],
+            turn_order=["npc2", "npc3"],
+            ap_per_round={"npc2": 2, "npc3": 2},
+            ap_remaining={"npc2": 2, "npc3": 2},
+            current_actor_id="npc2",
             location_id="낙양",
             started_at_shijin=0,
         ),
