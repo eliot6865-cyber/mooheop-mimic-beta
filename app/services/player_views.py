@@ -175,10 +175,15 @@ def get_player_family_history(state: GameState) -> list[dict[str, Any]]:
 def get_player_known_information(state: GameState) -> list[dict[str, Any]]:
     """Return public information and private information explicitly known by the player."""
     player_id = _require_player(state)
-    return [
-        _json(item) for item in state.information
-        if item.visibility == "공개" or player_id in item.known_by
-    ]
+    result = []
+    for item in state.information:
+        if item.visibility != "공개" and player_id not in item.known_by:
+            continue
+        projected = _json(item)
+        # Knowing a fact does not reveal every other character who holds it.
+        projected.pop("known_by", None)
+        result.append(projected)
+    return result
 
 
 def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]]]:
