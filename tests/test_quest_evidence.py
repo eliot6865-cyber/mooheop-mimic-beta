@@ -124,3 +124,54 @@ def test_duplicate_requirements_and_unknown_quest_are_rejected_safely():
     assert result["status"] == "미확정"
     with pytest.raises(ValueError, match="unknown quest"):
         evaluate_quest_objective(_state(), "missing")
+
+
+def test_actor_scoped_evidence_requires_explicit_actor_identity_and_link():
+    objective = {
+        "evidence_requirements": [{
+            "event_type": "기연 발견",
+            "related_entity_id": "opportunity-1",
+            "minimum_count": 1,
+            "actor_id": "player-1",
+        }]
+    }
+    valid = _event(
+        related_entities=["quest-1", "opportunity-1", "player-1"],
+        conditions={"actor_id": "player-1", "quest_id": "quest-1"},
+    )
+    assert evaluate_quest_objective(
+        _state(objective=objective, events=[valid]), "quest-1"
+    )["status"] == "충족"
+
+    wrong_actor = valid.model_copy(update={
+        "conditions": {"actor_id": "npc-1", "quest_id": "quest-1"},
+        "related_entities": ["quest-1", "opportunity-1", "npc-1"],
+    })
+    assert evaluate_quest_objective(
+        _state(objective=objective, events=[wrong_actor]), "quest-1"
+    )["status"] == "불충족"
+
+    unlinked_actor = valid.model_copy(update={
+        "related_entities": ["quest-1", "opportunity-1"],
+    })
+    assert evaluate_quest_objective(
+        _state(objective=objective, events=[unlinked_actor]), "quest-1"
+    )["status"] == "불충족"
+
+
+def test_actor_scoped_evidence_rejects_non_object_conditions():
+    objective = {
+        "evidence_requirements": [{
+            "event_type": "기연 발견",
+            "related_entity_id": "opportunity-1",
+            "minimum_count": 1,
+            "actor_id": "player-1",
+        }]
+    }
+    event = _event(
+        related_entities=["quest-1", "opportunity-1", "player-1"],
+        conditions=[{"actor_id": "player-1", "quest_id": "quest-1"}],
+    )
+    assert evaluate_quest_objective(
+        _state(objective=objective, events=[event]), "quest-1"
+    )["status"] == "불충족"
