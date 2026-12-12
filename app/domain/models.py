@@ -1024,6 +1024,8 @@ class GameState(CanonicalModel):
                 raise ValueError(f"information transmission {transmission.transmission_id} sender does not know the source")
             if transmission.recipient_id not in result_info.known_by:
                 raise ValueError(f"information transmission {transmission.transmission_id} recipient does not know the result")
+            if transmission.sender_id not in result_info.known_by:
+                raise ValueError(f"information transmission {transmission.transmission_id} sender does not know the result")
             if transmission.occurred_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"information transmission {transmission.transmission_id} is ahead of the world clock")
             event = events_by_id.get(transmission.event_id)

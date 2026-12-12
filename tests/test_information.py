@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from app.domain.models import CharacterRecord, EventRecord, GameState
 from app.domain.npc_models import InformationRecord, NpcGoalRecord
@@ -388,3 +389,27 @@ def test_game_state_rejects_pending_information_plan_reserving_existing_informat
             "information_transmission_plans": [plan.model_dump()],
             "events": [*state.events, event.model_dump()],
         })
+
+
+def test_game_state_rejects_transmission_result_unknown_to_its_sender():
+    updated = transmit(
+        information_state(),
+        mode="왜곡",
+        resulting_information_id="info-distorted-unknown-to-sender",
+        transmitted_summary="원본과 다른 주장",
+    )
+    distorted = next(
+        info for info in updated.information
+        if info.information_id == "info-distorted-unknown-to-sender"
+    )
+    corrupted = distorted.model_copy(update={"known_by": ["npc-b"]})
+    invalid_state = {
+        **updated.model_dump(),
+        "information": [
+            corrupted.model_dump() if info.information_id == corrupted.information_id
+            else info.model_dump()
+            for info in updated.information
+        ],
+    }
+    with pytest.raises(ValidationError, match="sender does not know the result"):
+        GameState.model_validate(invalid_state)
