@@ -82,7 +82,10 @@
     2: ["character_sheet.condition", "확인된 부상과 상태"],
     3: ["character_sheet.martial_arts", "보유 무공과 초식"],
     5: ["inventory", "인벤토리와 물품 보유 상태"],
+    6: ["character_codex", "정본 공개 인물 프로필"],
+    10: ["relationships", "플레이어가 형성한 관계·은원 기록"],
     11: ["combat_history", "플레이어가 참여한 전투 기록"],
+    12: ["faction_codex", "정본 공개 세력 목록"],
     13: ["quest_board", "공개 의뢰와 플레이어의 참여 기록"],
     14: ["public_rumors", "세계에 공개된 소문과 정보"],
     16: ["save_records", "계정별 저장본과 검증 상태"],
@@ -275,7 +278,13 @@
           : index === 17
             ? { cultivation: playerReadModel.character_sheet.cultivation, growth: playerReadModel.character_sheet.growth, martial_arts: playerReadModel.character_sheet.martial_arts }
             : value;
-      playerDataDescription.textContent = index === 13
+      playerDataDescription.textContent = index === 6
+        ? "정본 공개 명부의 이름·별호·소문상 경지·공개 소개만 표시합니다. 숨겨진 능력치·관계·일정은 표시하지 않습니다."
+        : index === 10
+          ? "플레이어 본인이 가진 방향성 관계 기록만 표시합니다. NPC가 주인공에 대해 숨긴 감정은 노출하지 않습니다."
+          : index === 12
+            ? "정본 공개 세력의 이름·유형·근거지·역할만 표시합니다. 비공개 전력·자산·내부 정보는 표시하지 않습니다."
+            : index === 13
         ? "공개 의뢰 게시판과 플레이어의 참여·보상 기록. 보상 템플릿과 NPC의 비공개 단서는 표시하지 않습니다."
         : index === 14
           ? "세계에 공개된 소문만 표시합니다. 비공개 정보는 주인공이 알고 있어도 이 패널에 노출하지 않습니다."
