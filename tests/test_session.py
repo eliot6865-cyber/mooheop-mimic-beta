@@ -472,3 +472,67 @@ def test_apply_and_save_cannot_claim_external_validation_without_validator(tmp_p
 
     assert session.snapshot().world_state == {"stable": True}
     assert store.list_saves("account-a") == []
+
+
+def test_restore_latest_verified_save_activates_the_latest_appended_snapshot(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "restore-latest.sqlite3")
+    older = GameState(world_tick_shijin=1, world_state={"version": "older"})
+    latest = GameState(world_tick_shijin=5, world_state={"version": "latest"})
+    store.save("account-a", _verified_session_save("verified-older", older))
+    store.save("account-a", _verified_session_save("verified-latest", latest))
+    session = GameSession(GameState(world_tick_shijin=0))
+
+    restored = session.restore_latest_verified_save(
+        store,
+        "account-a",
+        expected_rule_version="1.1",
+        expected_world_version="2.0",
+        expected_rules_hash="sha256:rules",
+        expected_validator_version="validator-1",
+        expected_world_tick=0,
+    )
+
+    assert restored.world_tick_shijin == 5
+    assert restored.world_state == {"version": "latest"}
+    assert session.snapshot() == latest
+
+
+def test_restore_latest_verified_save_does_not_fall_back_past_unverified_latest(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "restore-latest-unverified.sqlite3")
+    verified = GameState(world_tick_shijin=1, world_state={"version": "verified"})
+    unverified = GameState(world_tick_shijin=2, world_state={"version": "newer-unverified"})
+    store.save("account-a", _verified_session_save("verified-old", verified))
+    store.save("account-a", _pending_save_record("newer-unverified", unverified))
+    session = GameSession(GameState(world_tick_shijin=0, world_state={"active": True}))
+
+    with pytest.raises(ValueError, match="only externally verified"):
+        session.restore_latest_verified_save(
+            store,
+            "account-a",
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:rules",
+            expected_validator_version="validator-1",
+            expected_world_tick=0,
+        )
+
+    assert session.snapshot().world_tick_shijin == 0
+    assert session.snapshot().world_state == {"active": True}
+
+
+def test_restore_latest_verified_save_rejects_empty_account_without_mutation(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "restore-latest-empty.sqlite3")
+    session = GameSession(GameState(world_tick_shijin=2, world_state={"active": True}))
+
+    with pytest.raises(KeyError, match="no save exists"):
+        session.restore_latest_verified_save(
+            store,
+            "account-empty",
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:rules",
+            expected_world_tick=2,
+        )
+
+    assert session.snapshot().world_tick_shijin == 2
+    assert session.snapshot().world_state == {"active": True}
