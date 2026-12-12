@@ -156,3 +156,147 @@ def test_player_quest_reward_claims_reject_stale_tick_without_mutating_session()
             expected_world_tick=1,
         )
     assert session.snapshot() == before
+
+
+
+def test_player_and_npc_claim_the_same_completed_quest_reward_pools_consistently():
+    from app.domain.models import EventRecord, RewardDefinitionRecord
+    from app.services.quests import (
+        accept_quest,
+        claim_quest_currency_reward,
+        claim_quest_item_reward,
+        finalize_quest,
+        record_quest_contribution,
+        update_quest_participation,
+    )
+
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player", name="주인공", currency_wen=0,
+            location="reward-hall",
+        ),
+        npcs=[
+            CharacterRecord(character_id="npc", name="NPC", currency_wen=0),
+            CharacterRecord(character_id="payer", name="의뢰인", currency_wen=1000),
+        ],
+        quests=[QuestRecord(
+            quest_id="shared-reward-quest",
+            acceptance_mode="협력",
+            status="모집중",
+        )],
+        reward_definitions=[RewardDefinitionRecord(
+            reward_definition_id="shared-herb",
+            category="영약",
+            name="설령초",
+            quantity=1,
+            weight="0.1",
+            status="미감정",
+        )],
+    )
+    session = GameSession(state)
+    player_actions = PlayerQuestActions(session)
+
+    player_actions.accept("shared-reward-quest", expected_world_tick=0)
+    state = accept_quest(
+        session.snapshot(),
+        quest_id="shared-reward-quest",
+        character_id="npc",
+        current_shijin=0,
+    )
+    session.apply(lambda _: state, expected_world_tick=0)
+
+    player_actions.record_contribution(
+        "shared-reward-quest", "investigation", 100, expected_world_tick=0,
+    )
+    state = record_quest_contribution(
+        session.snapshot(),
+        quest_id="shared-reward-quest",
+        character_id="npc",
+        category="combat.damage",
+        rating=100,
+    )
+    session.apply(lambda _: state, expected_world_tick=0)
+
+    player_actions.update_participation(
+        "shared-reward-quest", "완료", expected_world_tick=0,
+    )
+    state = update_quest_participation(
+        session.snapshot(),
+        quest_id="shared-reward-quest",
+        character_id="npc",
+        status="완료",
+        current_shijin=0,
+    )
+    session.apply(lambda _: state, expected_world_tick=0)
+
+    completion_event = EventRecord(
+        event_id="shared-quest-completion",
+        occurred_at="서기 900년 1월 1일 자시",
+        related_entities=["shared-reward-quest", "player", "npc"],
+        event_type="퀘스트 결과",
+        result="공동 임무 완료",
+    )
+    state = finalize_quest(
+        session.snapshot(),
+        quest_id="shared-reward-quest",
+        outcome="완료",
+        event=completion_event,
+        current_shijin=0,
+    )
+    session.apply(lambda _: state, expected_world_tick=0)
+
+    player_claimed = player_actions.claim_currency_reward(
+        "shared-reward-quest",
+        total_amount_wen=101,
+        payer_id="payer",
+        claim_id="player-currency",
+        transaction_id="player-currency-tx",
+        event_id="player-currency-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        expected_world_tick=0,
+    )
+    npc_claimed = claim_quest_currency_reward(
+        player_claimed,
+        quest_id="shared-reward-quest",
+        character_id="npc",
+        total_amount_wen=101,
+        payer_id="payer",
+        claim_id="npc-currency",
+        transaction_id="npc-currency-tx",
+        event_id="npc-currency-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
+    assert sum(claim.amount_wen for claim in npc_claimed.quest_reward_claims) == 101
+    assert npc_claimed.player.currency_wen + npc_claimed.npcs[0].currency_wen == 101
+    assert npc_claimed.npcs[1].currency_wen == 899
+
+    player_item_claimed = player_actions.claim_item_reward(
+        "shared-reward-quest",
+        "shared-herb",
+        total_quantity=5,
+        claim_id="player-item",
+        item_id="player-herb",
+        event_id="player-herb-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        location_id="reward-hall",
+        expected_world_tick=0,
+    )
+    npc_item_claimed = claim_quest_item_reward(
+        player_item_claimed,
+        quest_id="shared-reward-quest",
+        character_id="npc",
+        reward_definition_id="shared-herb",
+        total_quantity=5,
+        claim_id="npc-item",
+        item_id="npc-herb",
+        event_id="npc-herb-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        location_id="reward-hall",
+        current_shijin=0,
+    )
+
+    assert sum(claim.quantity for claim in npc_item_claimed.quest_item_reward_claims) == 5
+    assert {item.owner_id for item in npc_item_claimed.items} == {"player", "npc"}
+    assert {item.holder_id for item in npc_item_claimed.items} == {"player", "npc"}
+    assert session.snapshot().quest_reward_claims[0].character_id == "player"
