@@ -311,3 +311,67 @@ def test_game_state_rejects_multiple_pending_trade_offers_for_same_item():
             "trade_offers": [*first.trade_offers, second.model_dump()],
             "events": [*first.events, second_event.model_dump()],
         })
+
+
+
+def test_game_state_rejects_trade_event_result_and_location_tampering():
+    state = settle(trade_state())
+    events = [
+        event.model_copy(update={"result": "1문 지급"})
+        if event.event_id == "event-money"
+        else event.model_copy(update={"location": "other-market"})
+        if event.event_id == "event-item"
+        else event
+        for event in state.events
+    ]
+    with pytest.raises(ValueError, match="invalid payment event"):
+        GameState.model_validate({**state.model_dump(), "events": [
+            event.model_copy(update={"result": "1문 지급"}).model_dump()
+            if event.event_id == "event-money" else event.model_dump()
+            for event in state.events
+        ]})
+    with pytest.raises(ValueError, match="invalid item transfer event"):
+        GameState.model_validate({**state.model_dump(), "events": [
+            event.model_copy(update={"location": "other-market"}).model_dump()
+            if event.event_id == "event-item" else event.model_dump()
+            for event in state.events
+        ]})
+
+
+def test_game_state_rejects_trade_offer_and_npc_execution_event_tampering():
+    from app.domain.models import NpcScheduleRecord
+    from app.services.trading import create_trade_offer
+    from app.services.world_clock import advance_world_time_on_canonical_calendar
+
+    state = trade_state()
+    offered = create_trade_offer(
+        state, offer_id="offer-ledger", buyer_id="buyer", seller_id="seller",
+        item_id="item-trade", amount_wen=500, location_id="market",
+        buyer_agreed=True, seller_agreed=True, offer_event_id="event-offer-ledger",
+        currency_transaction_id="tx-ledger", currency_event_id="event-money-ledger",
+        item_event_id="event-item-ledger", occurred_at="시각", current_shijin=2,
+    )
+    with pytest.raises(ValueError, match="invalid proposal event"):
+        GameState.model_validate({**offered.model_dump(), "events": [
+            event.model_copy(update={"result": "다른 금액"})
+            .model_dump() if event.event_id == "event-offer-ledger" else event.model_dump()
+            for event in offered.events
+        ]})
+
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-ledger", npc_id="seller", due_at_shijin=3,
+        action_type="trade", target_id="offer-ledger", precondition_key="trade_ready",
+        execution_id="execution-ledger", event_id="event-schedule-ledger",
+    )
+    scheduled = GameState.model_validate({
+        **offered.model_dump(), "npc_schedules": [schedule.model_dump()],
+    })
+    completed = advance_world_time_on_canonical_calendar(
+        scheduled, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    with pytest.raises(ValueError, match="invalid execution event"):
+        GameState.model_validate({**completed.model_dump(), "events": [
+            event.model_copy(update={"location": "other-market"}).model_dump()
+            if event.event_id == "event-schedule-ledger" else event.model_dump()
+            for event in completed.events
+        ]})

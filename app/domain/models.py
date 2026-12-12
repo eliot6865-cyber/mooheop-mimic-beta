@@ -1212,13 +1212,20 @@ class GameState(CanonicalModel):
                 raise ValueError(f"trade {trade.trade_id} does not match its payment transaction")
             payment_event = events_by_id.get(trade.currency_event_id)
             item_event = events_by_id.get(trade.item_event_id)
-            if payment_event is None or payment_event.event_type != "화폐 이동" or not {
-                trade.trade_id, trade.buyer_id, trade.seller_id
-            }.issubset(set(payment_event.related_entities)):
+            if (
+                payment_event is None
+                or payment_event.event_type != "화폐 이동"
+                or payment_event.result != f"{trade.amount_wen}문 지급"
+                or not {trade.trade_id, trade.buyer_id, trade.seller_id}.issubset(set(payment_event.related_entities))
+            ):
                 raise ValueError(f"trade {trade.trade_id} has an invalid payment event")
-            if item_event is None or item_event.event_type != "물품 소유·보유 상태 변경" or not {
-                trade.trade_id, trade.item_id, trade.buyer_id, trade.seller_id
-            }.issubset(set(item_event.related_entities)):
+            if (
+                item_event is None
+                or item_event.event_type != "물품 소유·보유 상태 변경"
+                or item_event.location != trade.location_id
+                or item_event.result != "거래로 소유권 및 보유권 이전"
+                or not {trade.trade_id, trade.item_id, trade.buyer_id, trade.seller_id}.issubset(set(item_event.related_entities))
+            ):
                 raise ValueError(f"trade {trade.trade_id} has an invalid item transfer event")
 
         trades_by_id = {trade.trade_id: trade for trade in self.trades}
@@ -1230,9 +1237,13 @@ class GameState(CanonicalModel):
             if offer.created_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"trade offer {offer.offer_id} is ahead of the world clock")
             offer_event = events_by_id.get(offer.offer_event_id)
-            if offer_event is None or offer_event.event_type != "거래 제안" or not {
-                offer.offer_id, offer.item_id, offer.buyer_id, offer.seller_id
-            }.issubset(set(offer_event.related_entities)):
+            if (
+                offer_event is None
+                or offer_event.event_type != "거래 제안"
+                or offer_event.location != offer.location_id
+                or offer_event.result != f"{offer.amount_wen}문 합의"
+                or not {offer.offer_id, offer.item_id, offer.buyer_id, offer.seller_id}.issubset(set(offer_event.related_entities))
+            ):
                 raise ValueError(f"trade offer {offer.offer_id} has an invalid proposal event")
             trade = trades_by_id.get(offer.offer_id)
             if offer.status == "체결":
@@ -1392,6 +1403,16 @@ class GameState(CanonicalModel):
                     raise ValueError(f"trade schedule {schedule.schedule_id} actor is not a trade participant")
                 if schedule.status == "executed" and (offer.status != "체결" or trade is None):
                     raise ValueError(f"trade schedule {schedule.schedule_id} requires a completed trade result")
+                if schedule.status == "executed":
+                    execution_event = events_by_id.get(schedule.event_id)
+                    if (
+                        execution_event is None
+                        or execution_event.event_type != "NPC 거래 실행"
+                        or execution_event.location != offer.location_id
+                        or execution_event.result != "거래 체결"
+                        or not {schedule.npc_id, offer.offer_id}.issubset(set(execution_event.related_entities))
+                    ):
+                        raise ValueError(f"trade schedule {schedule.schedule_id} has an invalid execution event")
                 if schedule.status != "executed" and trade is not None:
                     raise ValueError(f"trade schedule {schedule.schedule_id} cannot remain unexecuted after settlement")
             if schedule.action_type == "accept_quest":
