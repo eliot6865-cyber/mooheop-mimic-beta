@@ -5,12 +5,13 @@ from app.domain.models import CharacterRecord, EventRecord, GameState
 from app.services.currency import transfer_currency
 
 
-def _event(event_id="money-event", *participants):
+def _event(event_id="money-event", *participants, amount_wen=None):
     return EventRecord(
         event_id=event_id,
         occurred_at="서기 900년 1월 1일 자시",
         event_type="화폐 이동",
         related_entities=list(participants),
+        result=f"{amount_wen}문 지급" if amount_wen is not None else None,
     )
 
 
@@ -34,7 +35,7 @@ def test_currency_transfer_updates_both_wallets_and_records_event_atomically():
         to_character_id="merchant",
         amount_wen=1200,
         transaction_type="거래",
-        event=_event("event-1", "player", "merchant"),
+        event=_event("event-1", "player", "merchant", amount_wen=1200),
         current_shijin=4,
     )
     assert state.player.currency_wen == 1300
@@ -84,3 +85,23 @@ def test_currency_wallet_rejects_negative_and_boolean_balances():
         CharacterRecord(character_id="bad", name="오류", currency_wen=-1)
     with pytest.raises(ValidationError):
         CharacterRecord(character_id="bad", name="오류", currency_wen=True)
+
+
+def test_game_state_rejects_currency_event_with_tampered_amount():
+    state = transfer_currency(
+        _state(),
+        transaction_id="tx-amount",
+        from_character_id="player",
+        to_character_id="merchant",
+        amount_wen=1200,
+        transaction_type="거래",
+        event=_event("event-amount", "player", "merchant", amount_wen=1200),
+        current_shijin=4,
+    )
+    tampered_events = [
+        event.model_copy(update={"result": "1199문 지급"}).model_dump()
+        if event.event_id == "event-amount" else event.model_dump()
+        for event in state.events
+    ]
+    with pytest.raises(ValueError, match="invalid event reference"):
+        GameState.model_validate({**state.model_dump(), "events": tampered_events})

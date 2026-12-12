@@ -1274,9 +1274,13 @@ class GameState(CanonicalModel):
             if transaction.occurred_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"currency transaction {transaction.transaction_id} is ahead of the world clock")
             transaction_event = next(event for event in self.events if event.event_id == transaction.event_id)
-            if transaction_event.event_type != "화폐 이동" or not {
-                transaction.from_character_id, transaction.to_character_id
-            }.issubset(set(transaction_event.related_entities)):
+            if (
+                transaction_event.event_type != "화폐 이동"
+                or transaction_event.result != f"{transaction.amount_wen}문 지급"
+                or not {
+                    transaction.from_character_id, transaction.to_character_id
+                }.issubset(set(transaction_event.related_entities))
+            ):
                 raise ValueError(f"currency transaction {transaction.transaction_id} has an invalid event reference")
 
         for item in self.items:

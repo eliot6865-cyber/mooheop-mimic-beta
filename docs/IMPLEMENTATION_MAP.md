@@ -396,3 +396,9 @@
 
 - 거래 제안·정산·NPC 일정 실행 사건의 금액/장소/결과/참조를 저장 단계에서 교차 검증한다.
 - CI `48921855738`: 493 passed, 0 failed, 1 warning.
+
+
+## 2026-12-12 화폐 원장 사건 금액 일치 검증
+
+- CurrencyTransactionRecord.amount_wen ↔ 연결된 EventRecord.result(`{금액}문 지급`) 일치 여부를 GameState 저장/복원 단계에서 확인한다.
+- 당사자 및 사건 유형 검사에 금액 검증을 추가해 사건 텍스트만 변조된 저장본을 차단한다.
