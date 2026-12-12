@@ -45,6 +45,31 @@ def test_core_stat_xp_increases_stat_and_carries_remainder_atomically():
     assert original.xp["STR"] == 75
 
 
+def test_sta_xp_updates_recorded_max_hp_and_current_hp_by_the_canonical_delta():
+    original = CharacterRecord(
+        character_id="sta-growth",
+        name="체력 성장",
+        hp=60,
+        max_hp=120,
+        core_stats={
+            "STR": 50,
+            "AGI": 50,
+            "STA": 50,
+            "DUR": 50,
+            "SENSE": 50,
+        },
+        xp={"STA": 75},
+    )
+    updated = apply_core_stat_xp(
+        original, stat_name="STA", gained_xp=25,
+    )
+    assert updated.core_stats["STA"] == 51
+    assert updated.max_hp == 122
+    assert updated.hp == 62
+    assert original.max_hp == 120
+    assert original.hp == 60
+
+
 def test_core_stat_xp_blocks_over_100_without_verified_permanent_enhancement():
     with pytest.raises(ValueError, match="permanent enhancement"):
         apply_core_stat_xp(
