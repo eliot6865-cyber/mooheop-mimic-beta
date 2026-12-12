@@ -92,3 +92,15 @@
 - `EventRecord.quest_id` 및 `EventRecord.actor_id`는 기존 전체 GameState 스냅샷과 함께 직렬화된다.
 - 검증 통과 메타데이터가 있는 SQLite 저장본에서 퀘스트 사건 provenance를 저장한 뒤 `restore_verified_game_state`를 거쳐 복원해도 두 필드와 전체 상태가 동일함을 회귀 테스트로 확인했다.
 - CI run `48987307046`: 962 passed, 0 failed.
+
+## 2026-12-12 검증 저장본 활성화 및 롤백 연결
+
+- `AccountSessionRegistry.get_or_create`는 최신 저장본이 `검증 통과` 또는 `롤백 완료`이고, 서버의 활성 규칙 버전·월드 버전·규칙 해시·선택적 검증기 버전과 일치할 때만 자동 복원한다. 최신 저장본이 미검증이거나 규칙 해시가 설정되지 않았으면 과거 저장본으로 조용히 후퇴하지 않고 활성화를 차단한다.
+- 명시적 저장본 활성화는 인증된 계정의 정확한 `save_id`를 읽어 `restore_verified_save_record` 검증을 통과한 상태만 세션에 적용한다.
+- 롤백은 대상 저장본의 검증을 다시 확인하고, 대상의 검증 메타데이터와 동일한 상태를 담은 새 `롤백 완료` SaveRecord를 추가한다. 새 기록은 직전 최신 저장본을 parent로, 선택한 검증 저장본을 `rollback_save_id`로 참조한다.
+- 롤백 기록을 SQLite에 append한 다음에만 메모리 세션을 교체한다. 저장 실패 시 기존 세션 상태는 유지된다. 롤백 기록은 이후 재시작 시에도 검증된 복원 대상으로 사용할 수 있다.
+- 인증 API: `POST /api/v1/player/saves/{save_id}/restore`, `POST /api/v1/player/saves/{save_id}/rollback`. 클라이언트는 계정 ID, 규칙 해시, 검증기 버전, 검증 결과를 지정할 수 없다.
+- 저장 UI는 `검증 통과` 또는 `롤백 완료` 상태의 저장본에만 활성화/롤백 동작을 표시하고, 롤백 전 확인을 요구한다.
+- 서버 설정: `WUXIA_RULE_VERSION`(기본 `1.1`), `WUXIA_WORLD_VERSION`(기본 `2.0`), `WUXIA_RULES_HASH`(필수), `WUXIA_VALIDATOR_VERSION`(선택). `WUXIA_RULES_HASH`가 없으면 검증 저장본 활성화 및 롤백을 차단한다.
+- 외부 검증기의 실제 실행·서명/결과 제출 연결은 아직 미완료다. 현재 구현은 외부 검증기가 append-only 저장소에 기록한 검증 결과를 안전하게 활성화·롤백하는 런타임 경로다. 외부 검증기를 연결하기 전까지 미검증 저장본은 계속 비활성 상태다.
+- CI run `48989704329` / commit `b485e46cdf6a6683aaa8429710d7fb5c6ea75a67`: **972 passed / 0 failed**, 브라우저 JavaScript 문법 검사 통과.
