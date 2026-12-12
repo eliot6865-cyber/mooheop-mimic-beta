@@ -603,6 +603,55 @@ def _npc_goal_score(goal: NpcGoalRecord, current_shijin: int) -> int:
 
 
 
+def _matching_npc_opportunity_quest_id(
+    state: GameState,
+    *,
+    npc_id: str,
+    opportunity_id: str,
+    action_type: str,
+) -> str | None:
+    """Return one unambiguous active quest whose structured evidence matches this action."""
+    actionable_events = {
+        "travel": {"기연 발견", "기연 획득"},
+        "discover": {"기연 발견", "기연 획득"},
+        "acquire": {"기연 획득"},
+    }.get(action_type, set())
+    if not actionable_events:
+        return None
+
+    quests_by_id = {quest.quest_id: quest for quest in state.quests}
+    candidates: set[str] = set()
+    for participation in state.quest_participations:
+        if (
+            participation.character_id != npc_id
+            or participation.status not in {"수락", "진행중"}
+        ):
+            continue
+        quest = quests_by_id.get(participation.quest_id)
+        objective = quest.objective if quest is not None else None
+        requirements = objective.get("evidence_requirements") if isinstance(objective, dict) else None
+        if not isinstance(requirements, list):
+            continue
+        for requirement in requirements:
+            if not isinstance(requirement, dict):
+                continue
+            event_type = requirement.get("event_type")
+            if event_type not in actionable_events:
+                continue
+            if requirement.get("related_entity_id") != opportunity_id:
+                continue
+            if requirement.get("actor_id") not in (None, npc_id):
+                continue
+            minimum_count = requirement.get("minimum_count", 1)
+            if isinstance(minimum_count, bool) or minimum_count != 1:
+                continue
+            expected_result = "획득" if event_type == "기연 획득" else "발견"
+            if requirement.get("result_equals") not in (None, expected_result):
+                continue
+            candidates.add(quest.quest_id)
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
 def generate_npc_opportunity_goals(
     state: GameState, *, current_shijin: int, occurred_at: str | None = None,
 ) -> GameState:
@@ -637,7 +686,9 @@ def generate_npc_opportunity_goals(
     for options in routes_by_origin.values():
         options.sort(key=lambda item: item.route_id)
     new_goals = list(state.npc_goals)
+    new_schedules = list(state.npc_schedules)
     new_events = []
+    changed = False
     for npc in sorted(state.npcs, key=lambda item: item.character_id):
         if _npc_is_unable_to_act(state, npc):
             continue
@@ -742,16 +793,44 @@ def generate_npc_opportunity_goals(
                     npc.character_id, opportunity.opportunity_id, goal_id,
                 ]
 
-            if any(
-                goal.npc_id == npc.character_id
+            quest_id = _matching_npc_opportunity_quest_id(
+                state,
+                npc_id=npc.character_id,
+                opportunity_id=opportunity.opportunity_id,
+                action_type=action_type,
+            )
+            existing_goal = next((
+                goal for goal in new_goals
+                if goal.npc_id == npc.character_id
                 and goal.action_type == action_type
                 and goal.target_id == target_id
                 and goal.status in (
                     {"활성", "계획됨"} if action_type == "travel"
                     else {"활성", "계획됨", "완료"}
                 )
-                for goal in new_goals
-            ):
+            ), None)
+            if existing_goal is not None:
+                if (
+                    quest_id is not None
+                    and existing_goal.quest_id is None
+                    and existing_goal.status in {"활성", "계획됨"}
+                ):
+                    linked_schedules = [
+                        schedule for schedule in new_schedules
+                        if schedule.goal_id == existing_goal.goal_id
+                    ]
+                    if all(schedule.status == "pending" for schedule in linked_schedules):
+                        new_goals = [
+                            goal.model_copy(update={"quest_id": quest_id})
+                            if goal.goal_id == existing_goal.goal_id else goal
+                            for goal in new_goals
+                        ]
+                        new_schedules = [
+                            schedule.model_copy(update={"quest_id": quest_id})
+                            if schedule.goal_id == existing_goal.goal_id else schedule
+                            for schedule in new_schedules
+                        ]
+                        changed = True
                 continue
             event_id = f"{goal_id}:source"
             if goal_id in existing_goal_ids or event_id in existing_event_ids:
@@ -769,6 +848,7 @@ def generate_npc_opportunity_goals(
                 deadline_shijin=opportunity.expires_at_shijin,
                 action_type=action_type,
                 target_id=target_id,
+                quest_id=quest_id,
                 precondition_key=precondition_key,
                 source_event_id=event_id,
                 status="활성",
@@ -787,12 +867,14 @@ def generate_npc_opportunity_goals(
             )
             existing_goal_ids.add(goal_id)
             existing_event_ids.add(event_id)
+            changed = True
 
-    if not new_events:
+    if not changed:
         return state
     return _replace_state(
         state,
         npc_goals=new_goals,
+        npc_schedules=new_schedules,
         events=[*state.events, *new_events],
     )
 
