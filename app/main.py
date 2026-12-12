@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
+from app.rules.economy import calculate_market_price_wen
 from app.rules.character import (
     classify_talent_roll,
     simultaneous_meditation_method_limit,
@@ -24,6 +25,17 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+class MarketQuoteRequest(BaseModel):
+    """A non-binding market quote from caller-supplied reference indices."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_price_wen: Annotated[StrictInt, Field(gt=0)]
+    supply_index: Annotated[StrictInt, Field(ge=0, le=100)]
+    demand_index: Annotated[StrictInt, Field(ge=0, le=100)]
+    regional_price_index_percent: Annotated[StrictInt, Field(ge=50, le=150)] = 100
 
 
 class CharacterRollPreviewRequest(BaseModel):
@@ -87,6 +99,25 @@ def runtime_readiness() -> dict:
         "gameplay_session": "not_ready",
         "playable_beta": False,
         "blockers": blockers,
+    }
+
+
+@app.post("/api/v1/economy/market-quote", tags=["economy"])
+def market_quote(payload: MarketQuoteRequest) -> dict:
+    """Return a reference-only quote; never create or settle a trade."""
+    quote = calculate_market_price_wen(
+        base_price_wen=payload.base_price_wen,
+        supply_index=payload.supply_index,
+        demand_index=payload.demand_index,
+        regional_price_index_percent=payload.regional_price_index_percent,
+    )
+    return {
+        "quote_wen": quote,
+        "base_price_wen": payload.base_price_wen,
+        "supply_index": payload.supply_index,
+        "demand_index": payload.demand_index,
+        "regional_price_index_percent": payload.regional_price_index_percent,
+        "reference_only": True,
     }
 
 

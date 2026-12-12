@@ -122,3 +122,40 @@ def test_character_roll_preview_requires_weapon_type_and_affinity_roll_together(
         },
     )
     assert response.status_code == 422
+
+
+def test_market_quote_api_returns_reference_without_settling_trade():
+    response = client.post(
+        "/api/v1/economy/market-quote",
+        json={
+            "base_price_wen": 10_000,
+            "supply_index": 20,
+            "demand_index": 80,
+            "regional_price_index_percent": 100,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "quote_wen": 16_000,
+        "base_price_wen": 10_000,
+        "supply_index": 20,
+        "demand_index": 80,
+        "regional_price_index_percent": 100,
+        "reference_only": True,
+    }
+
+
+def test_market_quote_api_rejects_invalid_or_extra_fields():
+    response = client.post(
+        "/api/v1/economy/market-quote",
+        json={"base_price_wen": True, "supply_index": 50, "demand_index": 50},
+    )
+    assert response.status_code == 422
+    extra = client.post(
+        "/api/v1/economy/market-quote",
+        json={
+            "base_price_wen": 100, "supply_index": 50, "demand_index": 50,
+            "force_trade": True,
+        },
+    )
+    assert extra.status_code == 422
