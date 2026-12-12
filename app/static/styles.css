@@ -51,6 +51,12 @@ body {
   white-space: nowrap;
 }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #b58a50; }
+.header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.account-controls { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+.account-button { padding: 8px 11px; border: 1px solid #695638; border-radius: 7px; background: var(--accent-soft); color: #f0d6a8; font: inherit; cursor: pointer; }
+.account-button:hover { background: rgba(197, 163, 107, .22); }
+.account-button:disabled { opacity: .55; cursor: wait; }
+.account-button[hidden] { display: none; }
 .workspace { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 83px); }
 .sidebar {
   display: flex; flex-direction: column;
@@ -112,7 +118,9 @@ body {
 @media (max-width: 760px) {
   .topbar { padding: 13px 16px; align-items: flex-start; }
   .brand-mark { width: 36px; height: 36px; }
+  .header-actions { align-items: flex-end; flex-direction: column; gap: 7px; }
   .connection-state { font-size: 10px; padding: 7px 9px; }
+  .account-controls { font-size: 10px; }
   .workspace { grid-template-columns: 1fr; }
   .sidebar { min-height: 0; border-right: 0; border-bottom: 1px solid var(--border); padding: 12px; }
   .panel-navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
