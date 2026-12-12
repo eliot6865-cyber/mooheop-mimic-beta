@@ -66,6 +66,8 @@ def record_item_transfer(
         raise ValueError("transfer event must reference the transferred item")
     if event.event_type != "물품 소유·보유 상태 변경":
         raise ValueError("transfer event must use the canonical transfer event type")
+    if event.location != new_location:
+        raise ValueError("transfer event location must match the new item location")
 
     changed = ItemRecord.model_validate({
         **item.model_dump(),

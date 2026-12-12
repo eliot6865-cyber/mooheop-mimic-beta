@@ -1299,6 +1299,7 @@ class GameState(CanonicalModel):
                 if (
                     transfer_event.event_type != "물품 소유·보유 상태 변경"
                     or item.item_id not in transfer_event.related_entities
+                    or transfer_event.location != item.current_location
                 ):
                     raise ValueError(f"item {item.item_id} has an invalid transfer event reference")
 

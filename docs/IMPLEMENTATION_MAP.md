@@ -402,3 +402,9 @@
 
 - CurrencyTransactionRecord.amount_wen ↔ 연결된 EventRecord.result(`{금액}문 지급`) 일치 여부를 GameState 저장/복원 단계에서 확인한다.
 - 당사자 및 사건 유형 검사에 금액 검증을 추가해 사건 텍스트만 변조된 저장본을 차단한다.
+
+
+## 2026-12-12 물품 이전 위치 일치 검증
+
+- ItemRecord.current_location ↔ 최신 물품 이전 EventRecord.location 일치 검증.
+- 서비스 호출과 저장/복원 양쪽에 검사하고 사건 위치 변조 회귀 테스트를 추가한다.

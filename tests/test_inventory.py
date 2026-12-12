@@ -94,10 +94,11 @@ def test_game_state_rejects_duplicate_item_ids_even_outside_acquisition_service(
         })
 
 
-def transfer_event(event_id="event-transfer-1"):
+def transfer_event(event_id="event-transfer-1", location="객잔"):
     return EventRecord(
         event_id=event_id,
         occurred_at="서기 900년 1월 2일 자시",
+        location=location,
         cause="물품 소유·보유 상태 변경",
         related_entities=["item-sword-1", "player-1", "player-2"],
         event_type="물품 소유·보유 상태 변경",
@@ -133,7 +134,7 @@ def test_item_transfer_can_change_holder_without_changing_owner():
     updated = record_item_transfer(
         acquired,
         item_id=item.item_id,
-        event=transfer_event(),
+        event=transfer_event(location="표국"),
         transfer_kind="위탁",
         new_owner_id=None,
         new_holder_id="player-2",
@@ -176,7 +177,7 @@ def test_game_state_rejects_item_with_missing_transfer_event_reference():
     transferred = record_item_transfer(
         acquired,
         item_id=item.item_id,
-        event=transfer_event(),
+        event=transfer_event(location="뒷골목"),
         transfer_kind="도난",
         new_owner_id="player-2",
         new_holder_id="player-2",
@@ -197,3 +198,31 @@ def test_item_transfer_rejects_unknown_transfer_kind():
             transfer_kind="분실" , new_owner_id="player-2",
             new_holder_id="player-2", new_location="객잔",
         )
+
+
+def test_item_transfer_requires_event_location_to_match_new_item_location():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    with pytest.raises(ValueError, match="location must match"):
+        record_item_transfer(
+            acquired, item_id=item.item_id, event=transfer_event(location="객잔"),
+            transfer_kind="증여", new_owner_id="player-2",
+            new_holder_id="player-2", new_location="표국",
+        )
+
+
+def test_game_state_rejects_item_transfer_event_with_tampered_location():
+    state, item, event = acquisition_fixture()
+    acquired = record_item_acquisition(state, item=item, event=event)
+    transferred = record_item_transfer(
+        acquired, item_id=item.item_id, event=transfer_event(location="객잔"),
+        transfer_kind="증여", new_owner_id="player-2",
+        new_holder_id="player-2", new_location="객잔",
+    )
+    tampered_events = [
+        entry.model_copy(update={"location": "표국"}).model_dump()
+        if entry.event_id == "event-transfer-1" else entry.model_dump()
+        for entry in transferred.events
+    ]
+    with pytest.raises(ValueError, match="invalid transfer event reference"):
+        GameState.model_validate({**transferred.model_dump(), "events": tampered_events})
