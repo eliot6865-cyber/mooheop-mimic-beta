@@ -379,3 +379,80 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/character/roll-preview/random", "POST"),
         ("/api/v1/auth/logout", "POST"),
     }
+
+
+def _configure_authenticated_campaign_client(monkeypatch, account_id="kakao:9001"):
+    import app.main as main_module
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    monkeypatch.setattr(main_module, "_account_sessions", AccountSessionRegistry())
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie(account_id, kakao_auth.load_config()),
+        path="/",
+    )
+    return client, main_module
+
+
+def test_authenticated_campaign_creation_builds_player_and_starting_package_once(monkeypatch):
+    import uuid
+
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch)
+    response = client.post(
+        "/api/v1/campaign/initialize",
+        json={"background_id": "wudang_outer_disciple", "name": "검객", "age": 22, "gender": "남"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["created"] is True
+    assert payload["persistence"] == "process_memory_only"
+    assert payload["player"]["dashboard"]["character"]["name"] == "검객"
+
+    session = main_module._account_sessions.get_or_create("kakao:9001")
+    state = session.snapshot()
+    ids = [
+        state.player.character_id,
+        state.player.martial_arts[0].martial_art_id,
+        state.events[0].event_id,
+        *(item.item_id for item in state.items),
+    ]
+    assert len(ids) == 5
+    assert len(set(ids)) == 5
+    assert all(uuid.UUID(value).version == 4 for value in ids)
+    assert state.player.realm == "삼류"
+    assert state.player.realm_stage == "초입"
+    assert state.player.mp == 90
+    assert len(state.items) == 2
+
+    repeated = client.post(
+        "/api/v1/campaign/initialize",
+        json={"background_id": "wudang_outer_disciple", "name": "다른 이름", "age": 22, "gender": "남"},
+    )
+    assert repeated.status_code == 409
+    assert session.snapshot().player.name == "검객"
+
+
+def test_campaign_creation_requires_authentication_and_approved_background(monkeypatch):
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    client = TestClient(app)
+    payload = {"background_id": "wudang_outer_disciple", "name": "검객", "age": 22, "gender": "남"}
+    assert client.post("/api/v1/campaign/initialize", json=payload).status_code == 401
+
+    authenticated, main_module = _configure_authenticated_campaign_client(monkeypatch, "kakao:9002")
+    invalid = authenticated.post(
+        "/api/v1/campaign/initialize",
+        json={**payload, "background_id": "unapproved-faction"},
+    )
+    assert invalid.status_code == 422
+    assert main_module._account_sessions.get_or_create("kakao:9002").snapshot().player is None
