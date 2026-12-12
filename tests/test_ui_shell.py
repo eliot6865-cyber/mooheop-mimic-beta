@@ -152,8 +152,9 @@ def test_save_panel_lists_metadata_and_offers_only_verified_restore_or_rollback(
     assert page.status_code == 200
     assert '16: ["save_records", "계정별 저장본과 검증 상태"]' in script
     assert 'fetch("/api/v1/player/saves"' in script
-    assert '"/restore"' in script
-    assert '"/rollback"' in script
+    assert '["restore", "검증본 활성화"]' in script
+    assert '["rollback", "이 저장본으로 롤백"]' in script
+    assert '/api/v1/player/saves/' in script
     assert '["검증 통과", "롤백 완료"].includes(save.validation_result)' in script
     assert "검증본 활성화" in script
     assert "이 저장본으로 롤백" in script
