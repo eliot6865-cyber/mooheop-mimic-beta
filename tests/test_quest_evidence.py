@@ -175,3 +175,94 @@ def test_actor_scoped_evidence_rejects_non_object_conditions():
     assert evaluate_quest_objective(
         _state(objective=objective, events=[event]), "quest-1"
     )["status"] == "불충족"
+
+
+def test_explicit_quest_context_links_only_action_events_for_active_actor():
+    from app.domain.models import QuestParticipationRecord
+    from app.services.quest_evidence import attach_quest_evidence_context
+
+    objective = {
+        "evidence_requirements": [{
+            "event_type": "기연 발견",
+            "related_entity_id": "opportunity-1",
+            "minimum_count": 1,
+            "actor_id": "player-1",
+        }]
+    }
+    state = _state(
+        objective=objective,
+        events=[_event(related_entities=["player-1", "opportunity-1"])],
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quest_participations": [QuestParticipationRecord(
+            quest_id="quest-1",
+            character_id="player-1",
+            accepted_at_shijin=0,
+            status="수락",
+        ).model_dump()],
+    })
+    linked = attach_quest_evidence_context(
+        state,
+        event_ids=["event-1"],
+        quest_id="quest-1",
+        actor_id="player-1",
+    )
+    event = linked.events[0]
+    assert event.quest_id == "quest-1"
+    assert event.actor_id == "player-1"
+    assert "quest-1" in event.related_entities
+    assert evaluate_quest_objective(linked, "quest-1")["status"] == "충족"
+    assert state.events[0].quest_id is None
+
+
+def test_explicit_quest_context_rejects_nonparticipants_and_unrelated_actor():
+    from app.domain.models import QuestParticipationRecord
+    from app.services.quest_evidence import attach_quest_evidence_context
+
+    state = _state(events=[_event(related_entities=["other-actor", "opportunity-1"])])
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quest_participations": [QuestParticipationRecord(
+            quest_id="quest-1",
+            character_id="player-1",
+            accepted_at_shijin=0,
+            status="포기",
+        ).model_dump()],
+    })
+    with pytest.raises(ValueError, match="active participant"):
+        attach_quest_evidence_context(
+            state, event_ids=["event-1"], quest_id="quest-1", actor_id="player-1"
+        )
+
+    active = GameState.model_validate({
+        **state.model_dump(),
+        "quest_participations": [QuestParticipationRecord(
+            quest_id="quest-1",
+            character_id="player-1",
+            accepted_at_shijin=0,
+            status="진행중",
+        ).model_dump()],
+    })
+    with pytest.raises(ValueError, match="does not identify"):
+        attach_quest_evidence_context(
+            active, event_ids=["event-1"], quest_id="quest-1", actor_id="player-1"
+        )
+
+
+def test_event_provenance_fields_are_first_class_and_actor_scoped():
+    event = _event(
+        related_entities=["quest-1", "player-1", "opportunity-1"],
+        quest_id="quest-1",
+        actor_id="player-1",
+    )
+    state = _state(
+        objective={"evidence_requirements": [{
+            "event_type": "기연 발견",
+            "related_entity_id": "opportunity-1",
+            "minimum_count": 1,
+            "actor_id": "player-1",
+        }]},
+        events=[event],
+    )
+    assert evaluate_quest_objective(state, "quest-1")["status"] == "충족"
