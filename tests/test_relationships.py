@@ -220,3 +220,37 @@ def test_npc_marriage_consent_rejects_player_unknown_partner_and_mismatched_even
             ),
             current_shijin=4,
         )
+
+
+
+def test_npc_marriage_consent_can_only_be_consumed_once_while_active():
+    from app.services.relationships import record_npc_marriage_consent
+
+    state = npc_pair_state()
+    consented = record_npc_marriage_consent(
+        state,
+        subject_id="npc-a",
+        partner_id="npc-b",
+        status="동의",
+        event=npc_consent_event("consent-active", "npc-a", "npc-b", "동의"),
+        current_shijin=4,
+    )
+    consumed = record_npc_marriage_consent(
+        consented,
+        subject_id="npc-a",
+        partner_id="npc-b",
+        status="사용됨",
+        event=npc_consent_event("consent-used", "npc-a", "npc-b", "사용됨"),
+        current_shijin=4,
+    )
+    assert consumed.relationships[0].promises[-1]["status"] == "사용됨"
+
+    with pytest.raises(ValueError, match="only active marriage consent"):
+        record_npc_marriage_consent(
+            consumed,
+            subject_id="npc-a",
+            partner_id="npc-b",
+            status="사용됨",
+            event=npc_consent_event("consent-used-again", "npc-a", "npc-b", "사용됨"),
+            current_shijin=4,
+        )
