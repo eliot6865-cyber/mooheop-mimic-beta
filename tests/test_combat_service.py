@@ -411,5 +411,5 @@ def test_combat_cannot_start_while_a_participant_npc_is_traveling():
             status="이동중",
         ).model_dump()],
     })
-    with pytest.raises(ValueError, match="cannot enter combat while traveling"):
+    with pytest.raises(ValueError, match="traveling NPC cannot enter combat"):
         start(state)
