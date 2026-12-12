@@ -693,7 +693,6 @@ def share_player_information(payload: ShareInformationRequest, request: Request)
             mode="정확전달",
             event_id=event_id,
             occurred_at=format_world_datetime(state.world_tick_shijin),
-            quest_id=payload.quest_id,
             expected_world_tick=payload.expected_world_tick,
         )
     except ValueError as exc:
