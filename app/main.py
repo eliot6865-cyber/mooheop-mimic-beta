@@ -14,6 +14,8 @@ from app.services.character_creation import available_starting_backgrounds, crea
 from app.services.initial_world import initialize_canonical_world
 from app.services.player_quest_actions import PlayerQuestActions
 from app.services.player_information_actions import PlayerInformationActions
+from app.services.player_currency_actions import PlayerCurrencyActions
+from app.domain.models import EventRecord
 from app.domain.calendar import format_world_datetime
 from app.services.kakao_auth import (
     KakaoAuthError,
@@ -135,6 +137,22 @@ class CampaignCreationRequest(BaseModel):
             raise ValueError("name cannot be blank")
         if not self.gender.strip():
             raise ValueError("gender cannot be blank")
+        return self
+
+
+class GiftCurrencyRequest(BaseModel):
+    """Send a voluntary gift from the authenticated player's own balance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_id: str = Field(min_length=1, max_length=128)
+    amount_wen: Annotated[StrictInt, Field(gt=0)]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def validate_recipient_id(self):
+        if not self.recipient_id.strip():
+            raise ValueError("recipient_id cannot be blank")
         return self
 
 
@@ -384,6 +402,46 @@ def share_player_information(payload: ShareInformationRequest, request: Request)
         "transmission_id": transmission_id,
         "mode": "정확전달",
         "recipient_belief": "보류",
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
+@app.post("/api/v1/player/actions/gift-currency", tags=["player-actions"])
+def gift_player_currency(payload: GiftCurrencyRequest, request: Request) -> dict:
+    """Transfer the player's own funds as a gift; the ledger and event are server-authored."""
+    session = get_authenticated_game_session(request)
+    state = session.snapshot()
+    if state.player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    transaction_token = str(uuid4())
+    transaction_id = f"player-gift:{transaction_token}"
+    event = EventRecord(
+        event_id=f"player-gift-event:{transaction_token}",
+        occurred_at=format_world_datetime(state.world_tick_shijin),
+        location=state.player.location,
+        cause="플레이어의 자발적 증여",
+        related_entities=[state.player.character_id, payload.recipient_id],
+        event_type="화폐 이동",
+        result=f"{payload.amount_wen}문 증여",
+    )
+    try:
+        PlayerCurrencyActions(session).transfer(
+            payload.recipient_id,
+            transaction_id=transaction_id,
+            amount_wen=payload.amount_wen,
+            transaction_type="증여",
+            event=event,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "transferred": True,
+        "transaction_id": transaction_id,
+        "amount_wen": payload.amount_wen,
+        "transaction_type": "증여",
         "persistence": "sqlite_autosave_unverified_restore_gated",
         "player": session.read_player_view(),
     }
@@ -690,3 +748,254 @@ def read_root() -> dict[str, str]:
 @app.get("/health", tags=["service"])
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+    """Share one already-known fact accurately with a co-located character."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_id: str = Field(min_length=1, max_length=128)
+    source_information_id: str = Field(min_length=1, max_length=128)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def validate_ids(self):
+        if not self.recipient_id.strip() or not self.source_information_id.strip():
+            raise ValueError("recipient_id and source_information_id cannot be blank")
+        return self
+
+
+class AcceptQuestRequest(BaseModel):
+    """Accept an existing quest as the authenticated session player."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quest_id: str = Field(min_length=1, max_length=128)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def validate_quest_id(self):
+        if not self.quest_id.strip():
+            raise ValueError("quest_id cannot be blank")
+        return self
+
+
+class AdvanceTimeRequest(BaseModel):
+    """Advance the canonical world clock from the authenticated player session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    elapsed_shijin: Annotated[StrictInt, Field(gt=0)]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
+class CharacterRollPreviewRequest(BaseModel):
+    """Accepts explicit raw roll results; it never rolls for clients."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    talent_roll: Annotated[StrictInt, Field(ge=1, le=100)]
+    core_stat_rolls: dict[str, StrictInt]
+    weapon_type: str | None = None
+    weapon_affinity_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
+    constitution_roll: Annotated[StrictInt, Field(ge=1, le=1000)] | None = None
+    yin_yang_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
+
+    @model_validator(mode="after")
+    def validate_weapon_affinity_input(self):
+        if (self.weapon_type is None) != (self.weapon_affinity_roll is None):
+            raise ValueError("weapon_type and weapon_affinity_roll must be supplied together")
+        if self.weapon_type is not None and not self.weapon_type.strip():
+            raise ValueError("weapon_type cannot be blank")
+        return self
+
+
+@app.get("/ui", tags=["ui"])
+def read_game_ui() -> FileResponse:
+    """Serve the canonical 29-panel navigation shell."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/v1/campaign/blueprint", tags=["campaign"])
+def campaign_blueprint() -> dict:
+    """Expose only fixed campaign-start facts from the canonical save template."""
+    return {
+        "rule_version": "1.1",
+        "world_version": "2.0",
+        "start": {
+            "gregorian": "0900-01-01T23:00:00",
+            "shijin": "자시",
+            "dynasty": "당",
+            "emperor": "당 소종 이엽",
+            "reign": "광화 3년",
+            "capital": "장안",
+            "secondary_capital": "낙양",
+        },
+        "player_character": "not_created",
+        "starting_backgrounds": available_starting_backgrounds(),
+        "starting_location": "selected_by_character_background",
+        "initial_world_state": "seeded_on_first_campaign_creation",
+        "external_validator": "not_connected",
+    }
+
+
+@app.post("/api/v1/campaign/initialize", tags=["campaign"])
+def initialize_campaign(payload: CampaignCreationRequest, request: Request) -> dict:
+    """Create the authenticated account's first player character exactly once.
+
+    Dice are generated by the server. The authenticated account session
+    persists each committed state transition to SQLite.
+    """
+    session = get_authenticated_game_session(request)
+    background_ids = {item["background_id"] for item in available_starting_backgrounds()}
+    if payload.background_id not in background_ids:
+        raise HTTPException(status_code=422, detail="Unknown approved starting background")
+
+    try:
+        created_state = create_initial_campaign(
+            background_id=payload.background_id,
+            name=payload.name,
+            age=payload.age,
+            gender=payload.gender,
+            talent_roll=secrets.randbelow(100) + 1,
+            core_stat_rolls={
+                stat: secrets.randbelow(100) + 1
+                for stat in ("STR", "AGI", "STA", "DUR", "SENSE")
+            },
+            weapon_affinity_roll=secrets.randbelow(100) + 1,
+            constitution_roll=secrets.randbelow(1000) + 1,
+            yin_yang_roll=secrets.randbelow(100) + 1,
+        )
+        created_state = initialize_canonical_world(created_state)
+
+        def transition(current_state):
+            if current_state.player is not None:
+                raise ValueError("campaign already initialized for this account")
+            if current_state.npcs or current_state.items or current_state.events:
+                raise ValueError("account session is not empty")
+            return created_state
+
+        session.apply(transition, expected_world_tick=0)
+    except ValueError as exc:
+        message = str(exc)
+        status_code = 409 if "already initialized" in message or "not empty" in message else 422
+        raise HTTPException(status_code=status_code, detail=message) from exc
+
+    seeded_state = session.snapshot()
+    return {
+        "created": True,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "world_seed": seeded_state.world_state.get("initial_world_seed", {}),
+        "player": session.read_player_view(),
+    }
+
+
+@app.get("/api/v1/player/view", tags=["player"])
+def authenticated_player_view(request: Request) -> dict:
+    """Expose only the authenticated account's player projection."""
+    session = get_authenticated_game_session(request)
+    try:
+        return session.read_player_view()
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="Player character has not been created") from exc
+
+
+@app.post("/api/v1/player/actions/advance-time", tags=["player-actions"])
+def advance_player_time(payload: AdvanceTimeRequest, request: Request) -> dict:
+    """Advance canonical world time and run existing NPC/world schedules."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        session.advance_time(
+            payload.elapsed_shijin,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "advanced": True,
+        "elapsed_shijin": payload.elapsed_shijin,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
+@app.post("/api/v1/player/actions/accept-quest", tags=["player-actions"])
+def accept_player_quest(payload: AcceptQuestRequest, request: Request) -> dict:
+    """Accept an existing quest as the authenticated player, using server session identity."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        PlayerQuestActions(session).accept(
+            payload.quest_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "accepted": True,
+        "quest_id": payload.quest_id,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
+@app.post("/api/v1/player/actions/abandon-quest", tags=["player-actions"])
+def abandon_player_quest(payload: AcceptQuestRequest, request: Request) -> dict:
+    """Record the authenticated player's voluntary quest abandonment."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        PlayerQuestActions(session).update_participation(
+            payload.quest_id,
+            "포기",
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "abandoned": True,
+        "quest_id": payload.quest_id,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
+@app.post("/api/v1/player/actions/share-information", tags=["player-actions"])
+def share_player_information(payload: ShareInformationRequest, request: Request) -> dict:
+    """Share an already-known fact accurately; recipient belief remains unresolved."""
+    session = get_authenticated_game_session(request)
+    state = session.snapshot()
+    if state.player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    transmission_token = str(uuid4())
+    transmission_id = f"player-transmission:{transmission_token}"
+    event_id = f"player-transmission-event:{transmission_token}"
+    try:
+        PlayerInformationActions(session).transmit(
+            payload.recipient_id,
+            transmission_id=transmission_id,
+            source_information_id=payload.source_information_id,
+            mode="정확전달",
+            event_id=event_id,
+            occurred_at=format_world_datetime(state.world_tick_shijin),
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "transmitted": True,
+        "transmission_id": transmission_id,
+        "mode": "정확전달",
+        "recipient_belief": "보류",
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
+@app.get("/api/v1/runtime/readiness", tags=["runtime"])
