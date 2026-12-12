@@ -84,7 +84,7 @@ def validate_and_attest_latest_save(
         },
         state=validated_state,
     )
-    store.save(account_id, record)
+    store.save_if_latest(account_id, source.save_id, record)
     return record
 
 
