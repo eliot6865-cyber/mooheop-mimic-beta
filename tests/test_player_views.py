@@ -376,7 +376,7 @@ def test_player_family_history_limits_lineage_to_records_involving_player():
             ("other-marriage-event", ["npc", "npc2"], "혼인"),
             ("birth-player", ["npc", "player"], "출생"),
             ("birth-other", ["npc", "npc2"], "출생"),
-            ("succession-player-event", ["npc", "player"], "가주 승계"),
+            ("succession-player-event", ["npc2", "player"], "가주 승계"),
             ("succession-other-event", ["npc", "npc2"], "가주 승계"),
         ]
     ]
