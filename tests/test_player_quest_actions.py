@@ -270,6 +270,7 @@ def test_player_and_npc_claim_the_same_completed_quest_reward_pools_consistently
     assert sum(claim.amount_wen for claim in npc_claimed.quest_reward_claims) == 101
     assert npc_claimed.player.currency_wen + npc_claimed.npcs[0].currency_wen == 101
     assert npc_claimed.npcs[1].currency_wen == 899
+    session.apply(lambda _: npc_claimed, expected_world_tick=0)
 
     player_item_claimed = player_actions.claim_item_reward(
         "shared-reward-quest",
@@ -299,4 +300,6 @@ def test_player_and_npc_claim_the_same_completed_quest_reward_pools_consistently
     assert sum(claim.quantity for claim in npc_item_claimed.quest_item_reward_claims) == 5
     assert {item.owner_id for item in npc_item_claimed.items} == {"player", "npc"}
     assert {item.holder_id for item in npc_item_claimed.items} == {"player", "npc"}
-    assert session.snapshot().quest_reward_claims[0].character_id == "player"
+    session.apply(lambda _: npc_item_claimed, expected_world_tick=0)
+    assert len(session.snapshot().quest_reward_claims) == 2
+    assert len(session.snapshot().quest_item_reward_claims) == 2
