@@ -573,3 +573,61 @@ def test_quest_currency_and_item_claim_ids_share_one_unique_namespace():
             claim_id="shared-claim-id", item_id="item-shared", event_id="event-item-shared",
             occurred_at="시각", location_id="reward-hall", current_shijin=3,
         )
+
+
+
+def test_game_state_rejects_currency_claim_amount_not_matching_contribution_share():
+    state = reward_claim_state()
+    claimed = claim_quest_currency_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        total_amount_wen=1000, payer_id="player",
+        claim_id="claim-a", transaction_id="tx-a", event_id="event-a",
+        occurred_at="시각", current_shijin=3,
+    )
+    claim = claimed.quest_reward_claims[0].model_copy(update={"amount_wen": 456})
+    transaction = claimed.currency_transactions[0].model_copy(update={"amount_wen": 456})
+    event = claimed.events[-1].model_copy(update={"result": "456문 지급"})
+    player = claimed.player.model_copy(update={"currency_wen": 544})
+    npc = claimed.npcs[0].model_copy(update={"currency_wen": 456})
+    with pytest.raises(ValueError, match="does not match its contribution allocation"):
+        GameState.model_validate({
+            **claimed.model_dump(),
+            "player": player.model_dump(),
+            "npcs": [npc.model_dump(), claimed.npcs[1].model_dump()],
+            "quest_reward_claims": [claim.model_dump()],
+            "currency_transactions": [transaction.model_dump()],
+            "events": [
+                event.model_dump() if item.event_id == "event-a" else item.model_dump()
+                for item in claimed.events
+            ],
+        })
+
+
+def test_game_state_rejects_item_claim_quantity_not_matching_contribution_share():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(
+            reward_definition_id="reward-herb", category="영약",
+            name="설령초", quantity=5, weight="0.2",
+        ).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    claimed = claim_quest_item_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        reward_definition_id="reward-herb", total_quantity=5,
+        claim_id="item-claim-a", item_id="item-a", event_id="item-event-a",
+        occurred_at="시각", location_id="reward-hall", current_shijin=3,
+    )
+    claim = claimed.quest_item_reward_claims[0].model_copy(update={"quantity": 3})
+    item = claimed.items[0].model_copy(update={"quantity": 3})
+    with pytest.raises(ValueError, match="does not match its contribution allocation"):
+        GameState.model_validate({
+            **claimed.model_dump(),
+            "items": [item.model_dump()],
+            "quest_item_reward_claims": [claim.model_dump()],
+        })
