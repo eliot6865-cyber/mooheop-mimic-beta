@@ -745,6 +745,96 @@ def generate_npc_information_goals(state: GameState, *, current_shijin: int) -> 
     return _replace_state(state, npc_goals=goals)
 
 
+def generate_npc_quest_goals(state: GameState, *, current_shijin: int) -> GameState:
+    """Create quest-acceptance goals only for quests an NPC actually knows.
+
+    Knowledge is sourced from existing InformationRecord entries whose subject
+    is the quest ID. The planner does not invent quest postings, locations,
+    motives, or rewards; normal quest-open checks remain at execution time.
+    """
+    if (
+        isinstance(current_shijin, bool)
+        or not isinstance(current_shijin, int)
+        or current_shijin != state.world_tick_shijin
+    ):
+        raise ValueError("autonomous quest planning must use the current world clock")
+
+    events_by_id = {event.event_id: event for event in state.events}
+    known_quest_information: dict[tuple[str, str], list[InformationRecord]] = {}
+    for info in state.information:
+        if info.subject_id not in {quest.quest_id for quest in state.quests}:
+            continue
+        for npc_id in info.known_by:
+            known_quest_information.setdefault((npc_id, info.subject_id), []).append(info)
+
+    goals = list(state.npc_goals)
+    existing_goal_keys = {
+        (goal.npc_id, goal.target_id)
+        for goal in goals
+        if goal.action_type == "accept_quest" and goal.status in {"활성", "계획됨"}
+    }
+    changed = False
+    for npc in sorted(state.npcs, key=lambda item: item.character_id):
+        if _npc_is_unable_to_act(state, npc):
+            continue
+        if any(
+            travel.npc_id == npc.character_id and travel.status == "이동중"
+            for travel in state.npc_travels
+        ):
+            continue
+        for quest in sorted(state.quests, key=lambda item: item.quest_id):
+            if quest.status in ("완료", "실패", "취소"):
+                continue
+            if quest.acceptance_mode not in ("협력", "선점"):
+                continue
+            key = (npc.character_id, quest.quest_id)
+            if key in existing_goal_keys:
+                continue
+            participation = next(
+                (
+                    item for item in state.quest_participations
+                    if item.quest_id == quest.quest_id
+                    and item.character_id == npc.character_id
+                ),
+                None,
+            )
+            if participation is not None and participation.status in ("수락", "진행중", "완료"):
+                continue
+            known = known_quest_information.get(key, [])
+            source = next(
+                (info for info in sorted(known, key=lambda item: item.information_id)
+                 if info.source_event_id in events_by_id),
+                None,
+            )
+            if source is None:
+                continue
+            goal_id = f"npc-auto:quest:{npc.character_id}:{quest.quest_id}:{source.information_id}"
+            if any(goal.goal_id == goal_id for goal in goals):
+                continue
+            goals.append(
+                NpcGoalRecord(
+                    goal_id=goal_id,
+                    npc_id=npc.character_id,
+                    goal_type="퀘스트 수락",
+                    description=f"{source.summary}에 근거해 퀘스트를 검토하고 수락한다",
+                    priority=40,
+                    urgency=30,
+                    created_at_shijin=current_shijin,
+                    action_type="accept_quest",
+                    target_id=quest.quest_id,
+                    precondition_key="quest_open",
+                    source_event_id=source.source_event_id,
+                    status="활성",
+                )
+            )
+            existing_goal_keys.add(key)
+            changed = True
+
+    if not changed:
+        return state
+    return _replace_state(state, npc_goals=goals)
+
+
 
 def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameState:
     """Plan the highest-scoring active goal for each NPC without replacing pending actions."""
