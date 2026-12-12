@@ -748,6 +748,8 @@ def test_player_combat_history_excludes_encounters_without_player_participation(
         "status": "진행중",
         "outcome": "진행중",
         "winner_id": None,
+        "winner_side_id": None,
+        "combat_groups": [],
         "action_count": 0,
         "player_damage_dealt": 0,
         "player_damage_received": 0,
