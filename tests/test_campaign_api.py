@@ -477,6 +477,11 @@ def test_authenticated_player_can_advance_canonical_world_time_once_per_fresh_ti
 
 
 def test_world_time_action_requires_authentication_and_an_existing_player(monkeypatch):
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
     unauthenticated = TestClient(app)
     payload = {"elapsed_shijin": 1, "expected_world_tick": 0}
     assert unauthenticated.post("/api/v1/player/actions/advance-time", json=payload).status_code == 401
