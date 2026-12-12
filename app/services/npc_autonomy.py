@@ -85,23 +85,30 @@ def _npc_are_close_kin(state: GameState, first_id: str, second_id: str) -> bool:
         for relation in family.parent_child:
             parents_by_child.setdefault(relation.child_id, set()).update(relation.parent_ids)
 
-    def ancestors(character_id: str) -> set[str]:
-        result = set()
-        pending = list(parents_by_child.get(character_id, ()))
+    def ancestor_distances(character_id: str) -> dict[str, int]:
+        distances = {}
+        pending = [(parent_id, 1) for parent_id in parents_by_child.get(character_id, ())]
         while pending:
-            parent_id = pending.pop()
-            if parent_id in result:
+            ancestor_id, distance = pending.pop(0)
+            if ancestor_id in distances and distances[ancestor_id] <= distance:
                 continue
-            result.add(parent_id)
-            pending.extend(parents_by_child.get(parent_id, ()))
-        return result
+            distances[ancestor_id] = distance
+            pending.extend(
+                (parent_id, distance + 1)
+                for parent_id in parents_by_child.get(ancestor_id, ())
+            )
+        return distances
 
-    first_parents = parents_by_child.get(first_id, set())
-    second_parents = parents_by_child.get(second_id, set())
-    return bool(
-        first_id in ancestors(second_id)
-        or second_id in ancestors(first_id)
-        or first_parents.intersection(second_parents)
+    first_ancestors = ancestor_distances(first_id)
+    second_ancestors = ancestor_distances(second_id)
+    if first_id in second_ancestors or second_id in first_ancestors:
+        return True
+    # Exclude siblings, aunt/uncle relations, and first cousins: a shared
+    # ancestor within two generations on both sides is considered close kin.
+    return any(
+        first_ancestors[ancestor_id] <= 2
+        and second_ancestors[ancestor_id] <= 2
+        for ancestor_id in first_ancestors.keys() & second_ancestors.keys()
     )
 
 
