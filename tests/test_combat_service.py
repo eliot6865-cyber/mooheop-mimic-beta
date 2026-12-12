@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from app.domain.models import (
     CharacterRecord,
@@ -229,6 +230,24 @@ def test_combat_ends_when_target_hp_reaches_zero_without_marking_death():
     assert encounter.winner_id == "player"
     assert encounter.current_actor_id is None
     assert updated.npcs[0].life_status is None
+
+
+def test_combat_action_event_result_and_location_must_match_the_ledger():
+    state = attack(start(combat_state()))
+    event = state.events[-1]
+    assert event.event_type == "전투 행동"
+    assert event.result == state.combat_actions[-1].result
+    assert event.location == "yard"
+
+    corrupted = state.model_dump()
+    corrupted["events"][-1]["result"] = "변조된 전투 결과"
+    with pytest.raises(ValidationError, match="invalid event reference"):
+        GameState.model_validate(corrupted)
+
+    corrupted = state.model_dump()
+    corrupted["events"][-1]["location"] = "다른 장소"
+    with pytest.raises(ValidationError, match="invalid event reference"):
+        GameState.model_validate(corrupted)
 
 
 def test_combat_cannot_start_with_a_zero_hp_participant():

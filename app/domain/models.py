@@ -852,6 +852,8 @@ class GameState(CanonicalModel):
                 event is None
                 or event.event_type != "전투 행동"
                 or not {action.action_id, action.encounter_id, action.actor_id, action.target_id}.issubset(set(event.related_entities))
+                or event.result != action.result
+                or event.location != encounter.location_id
             ):
                 raise ValueError(f"combat action {action.action_id} has an invalid event reference")
         for goal in self.npc_goals:
