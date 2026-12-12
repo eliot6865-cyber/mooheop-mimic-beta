@@ -106,7 +106,7 @@ class NpcGoalRecord(NpcModel):
     created_at_shijin: StrictInt = Field(ge=0)
     due_at_shijin: StrictInt | None = Field(default=None, ge=0)
     deadline_shijin: StrictInt | None = Field(default=None, ge=0)
-    action_type: Literal["travel", "discover", "acquire", "accept_quest", "trade", "send_message", "share_information"]
+    action_type: Literal["travel", "discover", "acquire", "accept_quest", "trade", "send_message", "share_information", "marry"]
     target_id: str = Field(min_length=1)
     precondition_key: str = Field(min_length=1)
     source_event_id: str = Field(min_length=1)
@@ -135,7 +135,7 @@ class NpcScheduleRecord(NpcModel):
     schedule_id: str = Field(min_length=1)
     npc_id: str = Field(min_length=1)
     due_at_shijin: StrictInt = Field(ge=0)
-    action_type: Literal["travel", "discover", "acquire", "accept_quest", "trade", "send_message", "share_information"]
+    action_type: Literal["travel", "discover", "acquire", "accept_quest", "trade", "send_message", "share_information", "marry"]
     target_id: str = Field(min_length=1)
     precondition_key: str = Field(min_length=1)
     execution_id: str = Field(min_length=1)
