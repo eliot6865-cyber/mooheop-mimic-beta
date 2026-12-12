@@ -39,6 +39,8 @@
   const playerDataTitle = document.getElementById("player-data-title");
   const playerDataDescription = document.getElementById("player-data-description");
   const playerDataContent = document.getElementById("player-data-content");
+  const helpPanelControls = document.getElementById("help-panel-controls");
+  const helpPanelLinks = document.getElementById("help-panel-links");
   const refreshPlayerViewButton = document.getElementById("refresh-player-view");
   const advanceWorldTimeButton = document.getElementById("advance-world-time");
   const worldTimeActionResult = document.getElementById("world-time-action-result");
@@ -116,8 +118,33 @@
     }
   }
 
+  function renderHelpPanel() {
+    const shortcuts = [
+      ["전투 기록", 11],
+      ["전투 준비·전술", 22],
+      ["상세 능력치", 1],
+      ["수련·성장", 17],
+      ["무공", 3],
+      ["무공 도감", 7],
+      ["지역 도감", 9],
+      ["지도·이동", 19]
+    ];
+    helpPanelLinks.replaceChildren();
+    for (const [label, targetIndex] of shortcuts) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "preview-submit";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        const target = nav.querySelectorAll(".panel-link")[targetIndex];
+        if (target) target.click();
+      });
+      helpPanelLinks.append(button);
+    }
+  }
+
   function renderPlayerPanel(index) {
-    if (!playerReadModel && index !== 16) return;
+    if (!playerReadModel && index !== 16 && index !== 28) return;
     const entry = playerPanelData[index];
     playerDataTitle.textContent = panels[index][0];
     questAcceptControls.hidden = index !== 13;
@@ -125,7 +152,16 @@
     informationShareControls.hidden = index !== 26;
     currencyGiftControls.hidden = index !== 18;
     familyCreateControls.hidden = index !== 27;
+    helpPanelControls.hidden = index !== 28;
     if (index === 26) populateInformationShareOptions();
+    if (index === 28) {
+      playerDataTitle.textContent = panels[index][0];
+      playerDataDescription.textContent = "전투·성장·무공·지도 분야별 바로가기를 제공합니다. 실제 기록과 규칙은 각 패널에서 확인합니다.";
+      playerDataContent.textContent = "도움말은 화면 탐색만 수행하며 세계 시계, AP/MP, 화폐 및 아이템을 변경하지 않습니다.";
+      playerDataPanel.hidden = false;
+      renderHelpPanel();
+      return;
+    }
     if (index === 16) {
       playerDataTitle.textContent = panels[index][0];
       playerDataPanel.hidden = false;
@@ -544,7 +580,7 @@
       description.textContent = detail;
       breadcrumb.textContent = name;
       number.textContent = `PANEL ${String(index + 1).padStart(2, "0")} / ${panels.length}`;
-      if (playerReadModel || index === 16) renderPlayerPanel(index);
+      if (playerReadModel || index === 16 || index === 28) renderPlayerPanel(index);
     });
     nav.appendChild(button);
   });
