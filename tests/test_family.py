@@ -383,3 +383,23 @@ def test_game_state_rejects_cyclic_family_parentage():
             "families": [family.model_dump()],
             "events": [event.model_dump() for event in events],
         })
+
+
+
+def test_game_state_rejects_family_head_change_without_succession_record():
+    state = create_family(
+        _state(), family_id="f-no-succession", name="가문", founder_id="a",
+        event=_event("no-succession-family", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f-no-succession", marriage_id="no-succession-marriage",
+        partner_ids=["a", "b"],
+        event=_event("no-succession-marriage-event", "혼인", "a", "b"),
+        current_shijin=10,
+    )
+    tampered_family = state.families[0].model_copy(update={"head_id": "b"}).model_dump()
+    with pytest.raises(ValueError, match="head does not match its succession history"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "families": [tampered_family],
+        })
