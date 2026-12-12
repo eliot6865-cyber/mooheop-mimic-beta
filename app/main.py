@@ -65,11 +65,8 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _account_sessions = AccountSessionRegistry()
 
 
-def get_authenticated_game_session(request: Request):
-    """Resolve a GameSession only from the server-verified Kakao session cookie.
-
-    Resolve a durable account session only from a server-verified Kakao cookie.
-    """
+def get_authenticated_account_id(request: Request) -> str:
+    """Resolve the account identity only from the server-verified Kakao cookie."""
     try:
         config = load_config()
     except KakaoAuthError as exc:
@@ -77,6 +74,12 @@ def get_authenticated_game_session(request: Request):
     account_id = read_session_cookie(request.cookies.get(SESSION_COOKIE_NAME), config)
     if account_id is None:
         raise HTTPException(status_code=401, detail="Authentication required")
+    return account_id
+
+
+def get_authenticated_game_session(request: Request):
+    """Resolve a GameSession only from the server-verified Kakao session cookie."""
+    account_id = get_authenticated_account_id(request)
     try:
         return _account_sessions.get_or_create(account_id)
     except UnverifiedSaveOnRestart as exc:
@@ -322,6 +325,18 @@ def authenticated_player_view(request: Request) -> dict:
         return session.read_player_view()
     except ValueError as exc:
         raise HTTPException(status_code=409, detail="Player character has not been created") from exc
+
+
+@app.get("/api/v1/player/saves", tags=["player"])
+def authenticated_player_saves(request: Request) -> dict:
+    """List the authenticated account's save metadata without loading or activating it."""
+    account_id = get_authenticated_account_id(request)
+    return {
+        "saves": _account_sessions.list_save_summaries(account_id),
+        "activation_available": False,
+        "activation_status": "미연결",
+        "activation_blocker": "저장본 목록 조회만 지원합니다. 외부 검증 결과 확인과 검증된 상태의 런타임 활성화·롤백은 아직 연결되지 않았습니다.",
+    }
 
 
 @app.post("/api/v1/player/actions/advance-time", tags=["player-actions"])
