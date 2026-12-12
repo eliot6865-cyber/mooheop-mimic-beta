@@ -73,3 +73,14 @@ The current `AccountSessionRegistry` is process-local. The endpoint explicitly r
 - This route currently uses the same process-local session boundary; it does not claim durable action commits.
 - Regression coverage: authenticated action, missing-player rejection, stale-tick atomicity, and UI/API contract.
 - GitHub Actions run `48964281116`: **787 passed, 0 failed**.
+
+
+## Canonical initial NPC/faction world seed (2026-12-12)
+
+- First-character creation now passes the generated player state through `initialize_canonical_world`.
+- Seeds the ten public starting NPC profiles listed in `docs/canon/QUICK_GUIDE.md §5.1` and the fourteen martial/organizational factions plus seven historical regional powers described in `docs/canon/WORLD_SETTING.md §3, §6`.
+- Each NPC receives a server-generated UUIDv4 identity. Only confirmed public name, alias, occupation, broad activity region, and faction association are stored. Reported realm and public descriptions remain in the codex as reputation, not actual character stats; hidden attributes and schedules are not fabricated.
+- The campaign response reports 10 NPCs and 21 faction records.
+- Individual quest/opportunity records are intentionally not fabricated: the canon describes their general rules but does not provide named instances, exact locations, prerequisites, deadlines, or rewards.
+- Regression coverage: `tests/test_initial_world.py` and authenticated campaign creation assertions.
+- CI run `48965521485`: **789 passed, 0 failed**, including browser JavaScript syntax checks.
