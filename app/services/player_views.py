@@ -5,6 +5,7 @@ or make information public merely because it exists in the save.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 from app.domain.models import GameState
@@ -215,8 +216,8 @@ def get_player_character_sheet(state: GameState) -> dict[str, Any]:
             "faction": player.faction,
             "location": player.location,
             "life_status": player.life_status,
-            "personality": player.personality,
-            "goals": player.goals,
+            "personality": deepcopy(player.personality),
+            "goals": deepcopy(player.goals),
         },
         "cultivation": {
             "talent": player.talent,
@@ -227,7 +228,7 @@ def get_player_character_sheet(state: GameState) -> dict[str, Any]:
             "realm_stage": player.realm_stage,
             "hp": player.hp,
             "mp": player.mp,
-            "meridians_dantian": player.meridians_dantian,
+            "meridians_dantian": deepcopy(player.meridians_dantian),
         },
         "growth": {
             "core_stats": dict(player.core_stats),
@@ -236,8 +237,8 @@ def get_player_character_sheet(state: GameState) -> dict[str, Any]:
         },
         "martial_arts": [_json(item) for item in player.martial_arts],
         "condition": {
-            "injuries": player.injuries,
-            "status_conditions": player.status_conditions,
+            "injuries": deepcopy(player.injuries),
+            "status_conditions": deepcopy(player.status_conditions),
         },
     }
 
