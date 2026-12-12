@@ -243,6 +243,7 @@ def get_player_character_codex(state: GameState) -> list[dict[str, Any]]:
     if not isinstance(profiles, dict):
         return []
     known_npcs = {npc.character_id: npc for npc in state.npcs}
+    known_information = get_player_known_information(state)
     public_fields = ("alias", "reported_realm", "appearance_grade", "public_profile", "source")
     result = []
     for character_id, profile in profiles.items():
@@ -250,6 +251,16 @@ def get_player_character_codex(state: GameState) -> list[dict[str, Any]]:
             continue
         entry = {"character_id": character_id, "name": known_npcs[character_id].name}
         entry.update({key: profile[key] for key in public_fields if key in profile})
+        entry["known_information"] = [
+            {
+                "information_id": item["information_id"],
+                "summary": item["summary"],
+                "confidence": item["confidence"],
+                "visibility": item["visibility"],
+            }
+            for item in known_information
+            if item["subject_id"] == character_id
+        ]
         result.append(entry)
     return sorted(result, key=lambda item: (item["name"], item["character_id"]))
 
@@ -258,6 +269,7 @@ def get_player_faction_codex(state: GameState) -> list[dict[str, Any]]:
     """Return public faction directory fields only; exclude private strength/assets."""
     _require_player(state)
     public_fields = ("name", "type", "base", "role", "source")
+    known_information = get_player_known_information(state)
     result = []
     for faction_id, details in state.factions.items():
         if not isinstance(details, dict) or not isinstance(details.get("name"), str):
@@ -265,6 +277,16 @@ def get_player_faction_codex(state: GameState) -> list[dict[str, Any]]:
         result.append({
             "faction_id": faction_id,
             **{key: details[key] for key in public_fields if key in details},
+            "known_information": [
+                {
+                    "information_id": item["information_id"],
+                    "summary": item["summary"],
+                    "confidence": item["confidence"],
+                    "visibility": item["visibility"],
+                }
+                for item in known_information
+                if item["subject_id"] == faction_id
+            ],
         })
     return sorted(result, key=lambda item: (item["name"], item["faction_id"]))
 
