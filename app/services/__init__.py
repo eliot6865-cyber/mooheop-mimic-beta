@@ -129,6 +129,7 @@ __all__ = [
     "PlayerProgressionActions",
     "PlayerQuestActions",
     "evaluate_quest_objective",
+    "attach_quest_evidence_context",
     "PlayerRelationshipActions",
     "PlayerTradeActions",
     "get_player_character_sheet",
