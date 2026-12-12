@@ -581,6 +581,7 @@
       breadcrumb.textContent = name;
       number.textContent = `PANEL ${String(index + 1).padStart(2, "0")} / ${panels.length}`;
       if (playerReadModel || index === 16 || index === 28) renderPlayerPanel(index);
+      else playerDataPanel.hidden = true;
     });
     nav.appendChild(button);
   });
