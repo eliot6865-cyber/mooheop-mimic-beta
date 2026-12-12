@@ -24,7 +24,7 @@ from app.rules.combat import (
 )
 from app.services.session import GameSession
 from app.services.quest_evidence import attach_quest_evidence_context
-from app.services.injury_adjudication import calculate_injury_stat_penalties
+from app.services.injury_adjudication import calculate_active_combat_stat_penalties, calculate_status_effects, apply_status_mp_cost
 
 
 class PlayerCombatActions:
@@ -156,8 +156,9 @@ class PlayerCombatActions:
 
             player_load = calculate_encumbrance(player, state.items)
             target_load = calculate_encumbrance(target, state.items)
-            player_injury = calculate_injury_stat_penalties(player)
-            target_injury = calculate_injury_stat_penalties(target)
+            player_injury = calculate_active_combat_stat_penalties(player)
+            target_injury = calculate_active_combat_stat_penalties(target)
+            target_status_effects = calculate_status_effects(target)
             attacker_agi = max(1, player.core_stats["AGI"] - (player_load["agi_penalty"] or 0) - player_injury.get("AGI", 0))
             defender_agi = max(1, target.core_stats["AGI"] - (target_load["agi_penalty"] or 0) - target_injury.get("AGI", 0))
             attacker_sense = max(1, player.core_stats["SENSE"] - player_injury.get("SENSE", 0))
@@ -173,7 +174,7 @@ class PlayerCombatActions:
             hit_roll = secrets.randbelow(100) + 1
             hit = is_hit(hit_roll, hit_threshold)
             movement_stars, movement_mastered = _movement_mastery(target)
-            npc_evasion_selected = movement_stars > 0 and encounter.ap_remaining[target_id] > 0
+            npc_evasion_selected = movement_stars > 0 and encounter.ap_remaining[target_id] > target_status_effects["ap_cost_increase"]
             evasion_roll = None
             critical_roll = None
             if hit and npc_evasion_selected:
@@ -283,9 +284,13 @@ class PlayerCombatActions:
                         )):
                             continue
                         try:
-                            ap_cost = validate_technique_ap_cost(technique.ap_cost)
-                            mp_cost = calculate_technique_mp_cost(
-                                technique.mp_cost, art.overall_mastery_stars, art.overall_mastered
+                            status_effects = calculate_status_effects(npc)
+                            ap_cost = validate_technique_ap_cost(technique.ap_cost) + status_effects["ap_cost_increase"]
+                            mp_cost = apply_status_mp_cost(
+                                npc,
+                                calculate_technique_mp_cost(
+                                    technique.mp_cost, art.overall_mastery_stars, art.overall_mastered
+                                ),
                             )
                             spend_action_resources(
                                 current_ap=current_encounter.ap_remaining[current_actor_id],
@@ -298,7 +303,7 @@ class PlayerCombatActions:
                     raise ValueError("NPC has no affordable attack technique with complete combat data")
                 _, _, _, art, technique = max(candidates, key=lambda item: item[:3])
                 load = calculate_encumbrance(npc, working_state.items)
-                npc_injury = calculate_injury_stat_penalties(npc)
+                npc_injury = calculate_active_combat_stat_penalties(npc)
                 attacker_agi = max(1, npc.core_stats["AGI"] - (load["agi_penalty"] or 0) - npc_injury.get("AGI", 0))
                 attacker_sense = max(1, npc.core_stats["SENSE"] - npc_injury.get("SENSE", 0))
                 threshold = calculate_combat_hit_threshold(
@@ -366,10 +371,11 @@ class PlayerCombatActions:
                 stars, mastered = _movement_mastery(state.player)
                 if stars <= 0:
                     raise ValueError("evasion requires a known movement martial art")
-                if encounter.ap_remaining[state.player.character_id] <= 0:
-                    raise ValueError("insufficient AP to evade")
+                player_status_effects = calculate_status_effects(state.player)
+                if encounter.ap_remaining[state.player.character_id] <= player_status_effects["ap_cost_increase"]:
+                    raise ValueError("insufficient AP to evade after status effects")
                 load = calculate_encumbrance(state.player, state.items)
-                player_injury = calculate_injury_stat_penalties(state.player)
+                player_injury = calculate_active_combat_stat_penalties(state.player)
                 agi = max(1, state.player.core_stats["AGI"] - (load["agi_penalty"] or 0) - player_injury.get("AGI", 0))
                 sense = max(1, state.player.core_stats["SENSE"] - player_injury.get("SENSE", 0))
                 evasion_roll = secrets.randbelow(100) + 1
