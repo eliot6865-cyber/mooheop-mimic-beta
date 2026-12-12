@@ -41,7 +41,7 @@ def test_player_information_action_binds_sender_and_records_exact_transfer():
         transmission_id="player-transmission",
         source_information_id="source-info",
         mode="정확전달",
-        event=event(),
+        event_id="transmission-event",
         occurred_at="서기 900년 1월 1일 축시",
         expected_world_tick=3,
     )
@@ -59,7 +59,7 @@ def test_player_information_action_uses_existing_rumor_rules():
         transmission_id="player-rumor",
         source_information_id="source-info",
         mode="소문",
-        event=event(),
+        event_id="transmission-event",
         occurred_at="서기 900년 1월 1일 축시",
         resulting_information_id="player-rumor-info",
         transmitted_summary="주인공이 전한 소문",
@@ -77,7 +77,7 @@ def test_player_information_action_rejects_unknown_information_without_mutation(
         PlayerInformationActions(session).transmit(
             "npc", transmission_id="bad-transmission",
             source_information_id="source-info", mode="정확전달",
-            event=event(), occurred_at="시각",
+            event_id="transmission-event", occurred_at="시각",
         )
     assert session.snapshot() == before
 
@@ -89,7 +89,7 @@ def test_player_information_action_rejects_remote_recipient_without_mutation():
         PlayerInformationActions(session).transmit(
             "npc", transmission_id="remote-transmission",
             source_information_id="source-info", mode="정확전달",
-            event=event(), occurred_at="시각",
+            event_id="transmission-event", occurred_at="시각",
         )
     assert session.snapshot() == before
 
@@ -101,7 +101,7 @@ def test_player_information_action_rejects_stale_tick_and_missing_player():
         PlayerInformationActions(session).transmit(
             "npc", transmission_id="stale-transmission",
             source_information_id="source-info", mode="정확전달",
-            event=event(), occurred_at="시각", expected_world_tick=2,
+            event_id="transmission-event", occurred_at="시각", expected_world_tick=2,
         )
     assert session.snapshot() == before
 
@@ -110,5 +110,5 @@ def test_player_information_action_rejects_stale_tick_and_missing_player():
         PlayerInformationActions(empty).transmit(
             "npc", transmission_id="no-player",
             source_information_id="source-info", mode="정확전달",
-            event=event(), occurred_at="시각",
+            event_id="transmission-event", occurred_at="시각",
         )
