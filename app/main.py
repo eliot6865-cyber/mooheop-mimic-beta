@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from app.services.account_runtime import AccountSessionRegistry, UnverifiedSaveOnRestart
 from app.services.character_creation import available_starting_backgrounds, create_initial_campaign
 from app.services.initial_world import initialize_canonical_world
+from app.services.player_quest_actions import PlayerQuestActions
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -131,6 +132,21 @@ class CampaignCreationRequest(BaseModel):
             raise ValueError("name cannot be blank")
         if not self.gender.strip():
             raise ValueError("gender cannot be blank")
+        return self
+
+
+class AcceptQuestRequest(BaseModel):
+    """Accept an existing quest as the authenticated session player."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quest_id: str = Field(min_length=1, max_length=128)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def validate_quest_id(self):
+        if not self.quest_id.strip():
+            raise ValueError("quest_id cannot be blank")
         return self
 
 
@@ -276,6 +292,28 @@ def advance_player_time(payload: AdvanceTimeRequest, request: Request) -> dict:
     }
 
 
+@app.post("/api/v1/player/actions/accept-quest", tags=["player-actions"])
+def accept_player_quest(payload: AcceptQuestRequest, request: Request) -> dict:
+    """Accept an existing quest as the authenticated player, using server session identity."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        PlayerQuestActions(session).accept(
+            payload.quest_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "accepted": True,
+        "quest_id": payload.quest_id,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
 @app.get("/api/v1/runtime/readiness", tags=["runtime"])
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
@@ -284,7 +322,7 @@ def runtime_readiness() -> dict:
         "verified_save_activation_and_rollback": "검증된 저장본의 활성화와 롤백 완료 판정이 필요합니다.",
         "character_creation_rules_incomplete": "승인된 시작 배경과 캐릭터 생성 API는 연결됐으나, 체질 세부 유형·체질/음양 효과와 재굴림 초안 저장 규칙은 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "정본에 등록된 NPC 10명과 세력 21개를 초기화합니다. 개별 퀘스트·기연의 위치·조건·보상 원본 데이터는 아직 구체적으로 확정되지 않았습니다.",
-        "gameplay_action_api_and_ui_integration": "세계 시간 진행 외에 전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
+        "gameplay_action_api_and_ui_integration": "퀘스트 수락 API는 연결됐지만 전투·수련·퀘스트 진행/기여·보상·인벤토리 등 나머지 실제 행동을 UI와 세션에 연결해야 합니다.",
         "external_save_validator": "외부 저장 검증기가 아직 연결되지 않았습니다.",
     }
     blockers = list(blocker_messages)
