@@ -283,3 +283,142 @@ def test_quest_panel_exposes_authenticated_accept_and_voluntary_abandon_controls
     assert 'id="quest-abandon-form"' in html
     assert '"/api/v1/player/actions/abandon-quest"' in javascript
     assert 'document.getElementById("quest-abandon-controls").hidden = index !== 13' in javascript
+
+
+
+def test_player_can_share_only_already_known_information_accurately(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.domain.models import CharacterRecord, EventRecord, GameState, InformationRecord
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player-a", name="주인공", location="장안",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        npcs=[CharacterRecord(character_id="npc-a", name="동행인", location="장안")],
+        events=[EventRecord(
+            event_id="source-event",
+            occurred_at="서기 900년 1월 1일 자시",
+            location="장안",
+            related_entities=["player-a"],
+            event_type="정보 원천",
+            result="주인공이 사실을 알게 됨",
+        )],
+        information=[InformationRecord(
+            information_id="known-fact",
+            subject_id="secret-subject",
+            source_event_id="source-event",
+            confidence="확인",
+            visibility="비공개",
+            summary="주인공이 알고 있는 비밀",
+            known_by=["player-a"],
+        )],
+    )
+    session = registry.get_or_create("kakao:1001")
+    session._state = state
+    config = kakao_auth.load_config()
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    response = client.post(
+        "/api/v1/player/actions/share-information",
+        json={
+            "recipient_id": "npc-a",
+            "source_information_id": "known-fact",
+            "expected_world_tick": 0,
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["transmitted"] is True
+    assert payload["mode"] == "정확전달"
+    assert payload["recipient_belief"] == "보류"
+    assert session.snapshot().information[0].known_by == ["player-a", "npc-a"]
+    assert session.snapshot().information_transmissions[0].sender_id == "player-a"
+    assert session.snapshot().information_transmissions[0].recipient_id == "npc-a"
+
+
+def test_information_sharing_rejects_forged_mode_and_stale_clock(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.domain.models import CharacterRecord, EventRecord, GameState, InformationRecord
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    session = registry.get_or_create("kakao:1001")
+    session._state = GameState(
+        player=CharacterRecord(
+            character_id="player-a", name="주인공", location="장안",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        npcs=[CharacterRecord(character_id="npc-a", name="동행인", location="장안")],
+        events=[EventRecord(
+            event_id="source-event", occurred_at="서기 900년 1월 1일 자시",
+            location="장안", related_entities=["player-a"],
+            event_type="정보 원천", result="주인공이 사실을 알게 됨",
+        )],
+        information=[InformationRecord(
+            information_id="known-fact", subject_id="secret-subject",
+            source_event_id="source-event", confidence="확인", visibility="비공개",
+            summary="주인공이 알고 있는 비밀", known_by=["player-a"],
+        )],
+    )
+    config = kakao_auth.load_config()
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    forged = client.post(
+        "/api/v1/player/actions/share-information",
+        json={
+            "recipient_id": "npc-a", "source_information_id": "known-fact",
+            "expected_world_tick": 0, "mode": "왜곡",
+        },
+    )
+    assert forged.status_code == 422
+    stale = client.post(
+        "/api/v1/player/actions/share-information",
+        json={
+            "recipient_id": "npc-a", "source_information_id": "known-fact",
+            "expected_world_tick": 1,
+        },
+    )
+    assert stale.status_code == 409
+    assert session.snapshot().information[0].known_by == ["player-a"]
+
+
+def test_information_panel_has_authenticated_exact_sharing_controls():
+    from pathlib import Path
+
+    static_dir = Path(__file__).parents[1] / "app" / "static"
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    javascript = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="information-share-controls" class="preview-card" hidden' in html
+    assert 'id="information-share-form"' in html
+    assert '"/api/v1/player/actions/share-information"' in javascript
+    assert "playerReadModel.known_information" in javascript
