@@ -34,10 +34,13 @@
   ];
 
   let playerReadModel = null;
+  let currentPanelIndex = 0;
   const playerDataPanel = document.getElementById("player-data-panel");
   const playerDataTitle = document.getElementById("player-data-title");
   const playerDataDescription = document.getElementById("player-data-description");
   const playerDataContent = document.getElementById("player-data-content");
+  const advanceWorldTimeButton = document.getElementById("advance-world-time");
+  const worldTimeActionResult = document.getElementById("world-time-action-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
@@ -224,6 +227,33 @@
     }
   });
 
+  advanceWorldTimeButton.addEventListener("click", async () => {
+    if (!playerReadModel) return;
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    advanceWorldTimeButton.disabled = true;
+    worldTimeActionResult.textContent = "정본 세계 시계와 NPC 일정을 처리하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/player/actions/advance-time", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ elapsed_shijin: 1, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      worldTimeActionResult.textContent =
+        `세계 시계가 ${result.elapsed_shijin}시진 진행되었습니다. 현재: ${playerReadModel.dashboard.world_clock.datetime}`;
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      worldTimeActionResult.textContent = `시간 진행 실패: ${error.message}`;
+    } finally {
+      advanceWorldTimeButton.disabled = false;
+    }
+  });
+
   const pendingTitle = document.querySelector(".data-pending h3");
   const pendingText = document.querySelector(".data-pending p");
   const pendingFootnote = document.querySelector(".pending-footnote");
@@ -237,6 +267,7 @@
     button.addEventListener("click", () => {
       const marketTool = document.getElementById("market-quote-tool");
       marketTool.hidden = index !== 18;
+      currentPanelIndex = index;
       nav.querySelectorAll(".panel-link").forEach((item) => {
         item.setAttribute("aria-pressed", item === button ? "true" : "false");
       });
