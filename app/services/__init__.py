@@ -64,7 +64,7 @@ from app.services.player_information_actions import PlayerInformationActions
 from app.services.player_inventory_actions import PlayerInventoryActions
 from app.services.player_progression_actions import PlayerProgressionActions
 from app.services.player_quest_actions import PlayerQuestActions
-from app.services.quest_evidence import evaluate_quest_objective
+from app.services.quest_evidence import evaluate_quest_objective, attach_quest_evidence_context
 from app.services.player_relationship_actions import PlayerRelationshipActions
 from app.services.player_trade_actions import PlayerTradeActions
 from app.services.player_views import (
