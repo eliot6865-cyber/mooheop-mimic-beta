@@ -228,7 +228,8 @@
           <p>해당 기연의 실제 위치에 도착해 있고 공개 가능 시기 안일 때만 발견 사실이 기록됩니다. 보상·내용은 발견만으로 공개되거나 자동 획득되지 않습니다.</p>
           <form id="player-opportunity-form">
             <label>기연 ID <input id="player-opportunity-id" name="opportunity_id" type="text" minlength="1" maxlength="128" required></label>
-            <button type="submit" class="preview-submit">현장 조사 및 발견 기록</button>
+            <button type="submit" name="opportunity_action" value="discover" class="preview-submit">현장 발견</button>
+            <button type="submit" name="opportunity_action" value="acquire" class="preview-submit">발견한 기연 획득</button>
           </form>
           <p id="player-opportunity-result" class="pending-footnote" role="status">공개 소문이나 직접 확인한 단서에서 기연 ID를 확인하세요.</p>
         </div>

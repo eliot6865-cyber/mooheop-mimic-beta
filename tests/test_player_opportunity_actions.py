@@ -1,7 +1,7 @@
 """Player opportunity discovery tests."""
 import pytest
 
-from app.domain.models import CharacterRecord, GameState
+from app.domain.models import CharacterRecord, GameState, RewardDefinitionRecord
 from app.domain.npc_models import OpportunityRecord
 from app.services.player_opportunity_actions import PlayerOpportunityActions
 from app.services.session import GameSession
@@ -19,8 +19,16 @@ def opportunity_session(*, location="here", available=0, expiry=10, precondition
         opportunity_id="cache", location_id="here",
         available_from_shijin=available, expires_at_shijin=expiry,
         precondition_key=precondition,
+        reward_definition_ids=["reward"],
     )
-    return GameSession(GameState(player=player, opportunities=[opportunity], world_tick_shijin=tick))
+    reward = RewardDefinitionRecord(
+        reward_definition_id="reward", category="비급", name="기연 보상",
+        quantity=1, status="미감정", effect=None, information_confidence="미검증",
+    )
+    return GameSession(GameState(
+        player=player, opportunities=[opportunity], reward_definitions=[reward],
+        world_tick_shijin=tick,
+    ))
 
 
 def test_player_can_discover_only_while_present_and_within_availability_window():
@@ -54,3 +62,21 @@ def test_player_discovery_rejects_wrong_location_duplicate_expiry_and_stale_tick
     with pytest.raises(ValueError, match="world clock changed"):
         actions.discover("cache", expected_world_tick=1)
     assert session.snapshot() == before
+
+
+
+def test_player_acquires_only_personally_discovered_opportunity_and_receives_canonical_items():
+    session = opportunity_session()
+    actions = PlayerOpportunityActions(session)
+    with pytest.raises(ValueError, match="personally discover"):
+        actions.acquire("cache", expected_world_tick=0)
+    actions.discover("cache", expected_world_tick=0)
+    acquired = actions.acquire("cache", expected_world_tick=0)
+    assert acquired.opportunities[0].acquisition.character_id == "player"
+    assert acquired.items[0].owner_id == "player"
+    assert acquired.items[0].holder_id == "player"
+    assert acquired.items[0].source["opportunity_id"] == "cache"
+    assert any(event.event_type == "기연 획득" for event in acquired.events)
+    assert any(event.event_type == "물품 취득" for event in acquired.events)
+    with pytest.raises(ValueError, match="already been acquired"):
+        actions.acquire("cache", expected_world_tick=0)

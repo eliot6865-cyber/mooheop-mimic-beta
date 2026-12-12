@@ -707,11 +707,12 @@
   playerOpportunityForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!playerReadModel || !playerOpportunityForm.reportValidity()) return;
-    const submit = playerOpportunityForm.querySelector("button[type='submit']");
+    const submit = event.submitter || playerOpportunityForm.querySelector("button[type='submit']");
+    const action = submit.value === "acquire" ? "acquire" : "discover";
     submit.disabled = true;
-    playerOpportunityResult.textContent = "현재 위치와 기연의 공개 시기를 서버에서 확인합니다...";
+    playerOpportunityResult.textContent = action === "acquire" ? "현장 발견 여부와 보상 조건을 확인합니다..." : "현재 위치와 기연의 공개 시기를 서버에서 확인합니다...";
     try {
-      const response = await fetch("/api/v1/player/actions/opportunities/discover", {
+      const response = await fetch(`/api/v1/player/actions/opportunities/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         credentials: "same-origin",
@@ -723,7 +724,7 @@
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
       playerReadModel = result.player;
-      playerOpportunityResult.textContent = "현장 발견을 기록했습니다. 획득 여부와 보상은 별도 조건을 충족해야 합니다.";
+      playerOpportunityResult.textContent = action === "acquire" ? "기연을 획득하고 정본 보상을 인벤토리에 기록했습니다." : "현장 발견을 기록했습니다. 획득은 별도 행동입니다.";
       renderPlayerPanel(currentPanelIndex);
     } catch (error) {
       playerOpportunityResult.textContent = `발견 실패: ${error.message}`;

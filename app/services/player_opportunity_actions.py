@@ -3,7 +3,10 @@ from uuid import uuid4
 
 from app.domain.calendar import format_world_datetime
 from app.domain.models import GameState
-from app.services.npc_autonomy import record_opportunity_discovery
+from app.services.npc_autonomy import (
+    record_opportunity_acquisition,
+    record_opportunity_discovery,
+)
 from app.services.session import GameSession
 
 
@@ -62,6 +65,47 @@ class PlayerOpportunityActions:
             )
 
         return self._session.apply(transition, expected_world_tick=expected_world_tick)
+
+
+    def acquire(self, opportunity_id: str, *, expected_world_tick: int | None = None) -> GameState:
+        """Acquire a personally discovered opportunity and its canonical reward items."""
+        if not isinstance(opportunity_id, str) or not opportunity_id.strip():
+            raise ValueError("opportunity ID is required")
+
+        def transition(state: GameState) -> GameState:
+            if state.player is None:
+                raise ValueError("player character has not been created")
+            player = state.player
+            opportunity = next(
+                (item for item in state.opportunities if item.opportunity_id == opportunity_id),
+                None,
+            )
+            if opportunity is None:
+                raise ValueError("unknown opportunity")
+            if not any(item.character_id == player.character_id for item in opportunity.discoveries):
+                raise ValueError("player must personally discover the opportunity before acquisition")
+            location_id = _location_id(player.location)
+            if location_id is None:
+                raise ValueError("player current location is not resolved")
+            preconditions = (
+                {"opportunity_open": True}
+                if opportunity.precondition_key == "opportunity_open"
+                else {}
+            )
+            return record_opportunity_acquisition(
+                state,
+                opportunity_id=opportunity_id,
+                character_id=player.character_id,
+                location_id=location_id,
+                current_shijin=state.world_tick_shijin,
+                preconditions=preconditions,
+                acquisition_id=f"player-opportunity-acquisition:{uuid4()}",
+                event_id=f"player-opportunity-acquired:{uuid4()}",
+                occurred_at=format_world_datetime(state.world_tick_shijin),
+            )
+
+        return self._session.apply(transition, expected_world_tick=expected_world_tick)
+
 
 
 __all__ = ["PlayerOpportunityActions"]

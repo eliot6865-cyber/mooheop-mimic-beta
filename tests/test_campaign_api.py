@@ -396,6 +396,7 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/player/actions/combat/respond", "POST"),
         ("/api/v1/player/actions/train", "POST"),
         ("/api/v1/player/actions/opportunities/discover", "POST"),
+        ("/api/v1/player/actions/opportunities/acquire", "POST"),
         ("/api/v1/player/actions/travel/start", "POST"),
         ("/api/v1/player/actions/travel/stop", "POST"),
         ("/api/v1/player/actions/recover", "POST"),
@@ -613,6 +614,7 @@ def test_player_travel_panel_exposes_destination_and_stop_controls():
     assert 'id="player-travel-controls"' in page.text
     assert 'id="player-travel-form"' in page.text
     assert 'id="player-travel-stop"' in page.text
+    assert "/api/v1/player/actions/opportunities/acquire" in script.text
     assert "/api/v1/player/actions/travel/start" in script.text
     assert "/api/v1/player/actions/travel/stop" in script.text
     assert "expected_world_tick" in script.text
@@ -701,3 +703,9 @@ def test_player_opportunity_discovery_api_requires_server_side_location_and_reje
     assert response.status_code == 200
     assert response.json()["discovered"] is True
     assert response.json()["player"]["opportunity_journal"][0]["knowledge_status"] == "발견"
+    acquired = client.post("/api/v1/player/actions/opportunities/acquire", json={
+        "opportunity_id": "hidden-cache", "expected_world_tick": 0,
+    })
+    assert acquired.status_code == 200
+    assert acquired.json()["acquired"] is True
+    assert acquired.json()["player"]["opportunity_journal"][0]["knowledge_status"] == "획득"
