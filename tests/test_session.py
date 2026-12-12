@@ -604,3 +604,123 @@ def test_account_bound_session_keeps_live_state_when_automatic_save_fails(tmp_pa
         )
 
     assert session.snapshot() == initial
+
+
+def test_session_rollback_appends_verified_ledger_before_activating_target(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "verified-rollback.sqlite3")
+    target_state = GameState(
+        world_tick_shijin=4,
+        world_state={"checkpoint": "verified-target"},
+    )
+    target = _verified_session_save("verified-target", target_state)
+    latest_state = GameState(
+        world_tick_shijin=9,
+        world_state={"checkpoint": "newer-unverified"},
+    )
+    latest = _pending_save_record("latest-unverified", latest_state).model_copy(
+        update={"save_version": 2, "parent_save_id": target.save_id}
+    )
+    store.save("account-a", target)
+    store.save("account-a", latest)
+
+    active = GameState(world_tick_shijin=10, world_state={"active": "before-rollback"})
+    session = GameSession(active)
+    rollback = target.model_copy(update={
+        "save_id": "rollback-to-verified-target",
+        "save_version": 3,
+        "parent_save_id": latest.save_id,
+        "rollback_save_id": target.save_id,
+        "created_at": "2026-12-12T01:00:00Z",
+        "validation_result": "롤백 완료",
+    })
+
+    restored = session.rollback_to_verified_save(
+        store,
+        "account-a",
+        target,
+        rollback,
+        expected_rule_version="1.1",
+        expected_world_version="2.0",
+        expected_rules_hash="sha256:rules",
+        expected_validator_version="validator-1",
+        expected_world_tick=10,
+    )
+
+    assert restored == target_state
+    assert session.snapshot() == target_state
+    assert store.load("account-a", target.save_id) == target
+    assert store.load("account-a", latest.save_id) == latest
+    ledger = store.latest_save("account-a")
+    assert ledger is not None
+    assert ledger.save_id == rollback.save_id
+    assert ledger.validation_result == "롤백 완료"
+    assert ledger.parent_save_id == latest.save_id
+    assert ledger.rollback_save_id == target.save_id
+    assert ledger.state == target_state
+    assert ledger.rules_hash == target.rules_hash
+    assert ledger.validator_version == target.validator_version
+
+
+def test_session_rollback_rejects_unverified_target_without_mutation(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "reject-unverified-rollback.sqlite3")
+    unverified_state = GameState(world_tick_shijin=2, world_state={"unverified": True})
+    unverified = _pending_save_record("unverified-target", unverified_state)
+    store.save("account-a", unverified)
+    session = GameSession(GameState(world_tick_shijin=7, world_state={"active": True}))
+    before = session.snapshot()
+    rollback = unverified.model_copy(update={
+        "save_id": "invalid-rollback",
+        "save_version": 2,
+        "parent_save_id": unverified.save_id,
+        "rollback_save_id": unverified.save_id,
+        "validation_result": "롤백 완료",
+    })
+
+    with pytest.raises(ValueError, match="only externally verified"):
+        session.rollback_to_verified_save(
+            store,
+            "account-a",
+            unverified,
+            rollback,
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:rules",
+            expected_world_tick=7,
+        )
+
+    assert session.snapshot() == before
+    assert store.latest_save("account-a") == unverified
+
+
+def test_session_rollback_rejects_mismatched_ledger_state_without_mutation(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "reject-mismatched-rollback.sqlite3")
+    target_state = GameState(world_tick_shijin=3, world_state={"checkpoint": "target"})
+    target = _verified_session_save("verified-target", target_state)
+    store.save("account-a", target)
+    session = GameSession(GameState(world_tick_shijin=8, world_state={"active": True}))
+    before = session.snapshot()
+    wrong_state = GameState(world_tick_shijin=3, world_state={"checkpoint": "forged"})
+    rollback = target.model_copy(update={
+        "save_id": "mismatched-rollback",
+        "save_version": 2,
+        "parent_save_id": target.save_id,
+        "rollback_save_id": target.save_id,
+        "validation_result": "롤백 완료",
+        "state": wrong_state,
+    })
+
+    with pytest.raises(ValueError, match="exactly match the verified target"):
+        session.rollback_to_verified_save(
+            store,
+            "account-a",
+            target,
+            rollback,
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:rules",
+            expected_validator_version="validator-1",
+            expected_world_tick=8,
+        )
+
+    assert session.snapshot() == before
+    assert store.latest_save("account-a") == target
