@@ -218,7 +218,10 @@
       playerReadModel = result.player;
       campaignCreateCard.hidden = true;
       document.querySelector(".data-pending").hidden = true;
-      accountStatus.textContent = "캐릭터 생성 완료 · 현재 세션은 임시 메모리 저장";
+      const worldSeedSummary = result.world_seed
+        ? `초기 NPC ${result.world_seed.npc_count}명·세력 ${result.world_seed.faction_count}개 배치`
+        : "초기 세계 데이터 상태 확인 필요";
+      accountStatus.textContent = `캐릭터 생성 완료 · ${worldSeedSummary} · 세션은 임시 메모리 저장`;
       renderPlayerPanel(0);
     } catch (error) {
       campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
