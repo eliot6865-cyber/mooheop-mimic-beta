@@ -33,3 +33,11 @@
 - 브라우저 JavaScript 문법 검사 통과 및 Python 3.11 배포 Docker 이미지 빌드 통과.
 - 통합 테스트는 플레이어 퀘스트 증거 완료·공동 보상 청구와 플레이어 경로 이동·정본 세계 시계·SQLite 연속 저장을 포함한다.
 - 이 검증은 실제 무료 호스팅 배포, 외부 검증기, 브라우저 end-to-end 및 운영 지속성 검증을 대신하지 않는다.
+
+
+## 최신 CI (2026-12-12)
+
+- run `48990763790`, commit `811f335be929ac8fe148d2a6c407bc31fb9d9231`: **978 passed, 0 failed**.
+- Browser JavaScript syntax check passed.
+- Docker deployment image build passed.
+- Included NPC structured quest-goal matching and two core persisted playthrough integration scenarios.
