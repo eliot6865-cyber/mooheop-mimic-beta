@@ -273,7 +273,7 @@
         : index === 14
           ? {
               world_clock: playerReadModel.dashboard.world_clock,
-              player_location: playerReadModel.dashboard.location,
+              player_location: playerReadModel.character_sheet.identity.location,
               public_factions: playerReadModel.faction_codex || [],
               public_npc_profiles: playerReadModel.character_codex || [],
               public_rumors: value
