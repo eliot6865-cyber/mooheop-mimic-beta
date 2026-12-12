@@ -99,8 +99,14 @@ def apply_mp_recovery(
     max_mp: int,
     activity: str,
     duration_shijin: int = 1,
+    verified_method_recovery_per_shijin: int | None = None,
 ) -> CharacterRecord:
-    """Apply documented default MP recovery per shijin without combat regen."""
+    """Apply default or explicitly supplied method-specific MP recovery.
+
+    Method-specific values are accepted only as explicit verified inputs; this
+    function does not infer or persist a meditation method's recovery data.
+    Combat has no automatic recovery and cannot use this override.
+    """
     if character.mp is None:
         raise ValueError("current MP must be known before recovery")
     if isinstance(max_mp, bool) or not isinstance(max_mp, int) or max_mp < 0:
@@ -109,7 +115,18 @@ def apply_mp_recovery(
         raise ValueError("current MP cannot exceed maximum MP before recovery")
     if isinstance(duration_shijin, bool) or not isinstance(duration_shijin, int) or duration_shijin < 0:
         raise ValueError("duration_shijin must be a non-negative integer")
-    per_shijin = calculate_default_mp_recovery(max_mp, activity)
+    if verified_method_recovery_per_shijin is not None:
+        if (
+            isinstance(verified_method_recovery_per_shijin, bool)
+            or not isinstance(verified_method_recovery_per_shijin, int)
+            or verified_method_recovery_per_shijin < 0
+        ):
+            raise ValueError("verified method recovery must be a non-negative integer")
+        if activity == "combat":
+            raise ValueError("method-specific recovery cannot override no combat regeneration")
+        per_shijin = verified_method_recovery_per_shijin
+    else:
+        per_shijin = calculate_default_mp_recovery(max_mp, activity)
     recovered = per_shijin * duration_shijin
     payload = character.model_dump()
     payload["mp"] = min(max_mp, character.mp + recovered)

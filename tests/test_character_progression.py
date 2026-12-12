@@ -421,3 +421,34 @@ def test_independent_attribute_xp_rejects_invalid_values():
         calculate_independent_xp_progress(12, 100, 0)
     with pytest.raises(ValueError):
         calculate_independent_xp_progress(12, 0, True)
+
+
+def test_mp_recovery_uses_explicit_verified_method_rate_instead_of_default():
+    character = CharacterRecord(
+        character_id="mp-special-method", name="특수 심법 수련자", mp=20,
+    )
+    updated = apply_mp_recovery(
+        character, max_mp=100, activity="meditation", duration_shijin=3,
+        verified_method_recovery_per_shijin=7,
+    )
+    assert updated.mp == 41
+    assert character.mp == 20
+
+
+@pytest.mark.parametrize("rate", [True, -1, 1.5])
+def test_mp_recovery_rejects_invalid_method_specific_rate(rate):
+    with pytest.raises(ValueError, match="non-negative integer"):
+        apply_mp_recovery(
+            CharacterRecord(character_id="mp-invalid-method", name="잘못된 심법", mp=10),
+            max_mp=100, activity="meditation",
+            verified_method_recovery_per_shijin=rate,
+        )
+
+
+def test_mp_recovery_does_not_allow_method_override_during_combat():
+    with pytest.raises(ValueError, match="no combat regeneration"):
+        apply_mp_recovery(
+            CharacterRecord(character_id="mp-combat-override", name="전투 중", mp=10),
+            max_mp=100, activity="combat",
+            verified_method_recovery_per_shijin=10,
+        )
