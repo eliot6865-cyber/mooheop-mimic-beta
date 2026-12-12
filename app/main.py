@@ -7,6 +7,8 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
+from app.services.account_runtime import AccountSessionRegistry
+
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -43,6 +45,9 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# One isolated in-process GameSession per authenticated Kakao account.
+account_sessions = AccountSessionRegistry()
 
 
 class MarketQuoteRequest(BaseModel):
@@ -132,9 +137,7 @@ def campaign_blueprint() -> dict:
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
-        "authenticated_account_identity": "계정 인증과 계정별 세션 선택 정책이 필요합니다.",
-        "player_read_api_session_binding": "인증된 세션에 플레이어 읽기 모델을 연결해야 합니다.",
-        "durable_session_action_commits": "계정 바인딩 GameSession의 자동 저장 기반은 구현했으나, 인증된 계정 세션 생성과 실제 앱 런타임 연결이 남아 있습니다.",
+        "durable_account_session_restore": "계정별 런타임 세션은 연결했으나, 외부 검증기를 통과한 저장본의 재시작 복원과 영속적 자동 저장이 남아 있습니다.",
         "character_creation_rules_incomplete": "체질·음양 분류, 초기 경지·MP·경맥/단전, 출신·시작 위치 규칙이 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "확정된 캐릭터로 초기 캠페인과 세계 상태를 생성해야 합니다.",
         "gameplay_action_api_and_ui_integration": "전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
@@ -144,10 +147,12 @@ def runtime_readiness() -> dict:
     blockers = list(blocker_messages)
     return {
         "api": "ready",
-        "gameplay_session": "not_ready",
+        "gameplay_session": "account_bound_in_process",
         "playable_beta": False,
         "blockers": blockers,
         "blocker_messages": blocker_messages,
+        "account_session_registry": "ready",
+        "account_session_count_in_process": account_sessions.account_count(),
     }
 
 
@@ -384,6 +389,44 @@ def authenticated_account(request: Request) -> dict:
     if account_id is None:
         raise HTTPException(status_code=401, detail="Authentication required")
     return {"authenticated": True, "account_id": account_id, "provider": "kakao"}
+
+
+def _require_authenticated_account(request: Request) -> str:
+    """Resolve the local account identity from the signed HttpOnly cookie."""
+    try:
+        config = load_config()
+    except KakaoAuthError as exc:
+        raise HTTPException(status_code=503, detail="Authentication is not configured") from exc
+    account_id = read_session_cookie(request.cookies.get(SESSION_COOKIE_NAME), config)
+    if account_id is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return account_id
+
+
+@app.get("/api/v1/game/session", tags=["runtime"])
+def get_account_game_session(request: Request) -> dict:
+    """Select the caller's isolated runtime session; never accept account IDs from input."""
+    account_id = _require_authenticated_account(request)
+    session = account_sessions.get_or_create(account_id)
+    state = session.snapshot()
+    return {
+        "account_id": account_id,
+        "session_bound": True,
+        "player_created": state.player is not None,
+        "world_tick_shijin": state.world_tick_shijin,
+        "persistence": "process_memory_until_verified_save_activation_is_connected",
+    }
+
+
+@app.get("/api/v1/player/view", tags=["player"])
+def get_authenticated_player_view(request: Request) -> dict:
+    """Return the authenticated account's player projection, if character creation exists."""
+    account_id = _require_authenticated_account(request)
+    session = account_sessions.get_or_create(account_id)
+    try:
+        return session.read_player_view()
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="Player character has not been created") from exc
 
 
 @app.post("/api/v1/auth/logout", tags=["auth"])
