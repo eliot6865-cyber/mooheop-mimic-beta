@@ -387,8 +387,8 @@ class PendingCombatAttackRecord(CanonicalModel):
 
 class CombatEncounterRecord(CanonicalModel):
     encounter_id: str = Field(min_length=1)
-    participant_ids: list[str] = Field(min_length=2, max_length=2)
-    turn_order: list[str] = Field(min_length=2, max_length=2)
+    participant_ids: list[str] = Field(min_length=2)
+    turn_order: list[str] = Field(min_length=2)
     ap_per_round: dict[str, StrictInt]
     ap_remaining: dict[str, StrictInt]
     current_actor_id: str | None = None
