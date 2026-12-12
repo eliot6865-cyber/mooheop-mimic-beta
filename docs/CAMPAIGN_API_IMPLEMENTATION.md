@@ -25,3 +25,10 @@ The API does not create a global in-memory session, trust a caller-supplied
 account identifier, or claim an external validator ran. Authenticated account
 identity, full campaign initialization, external save validation, and verified
 save activation/rollback must exist before the beta can be described as playable.
+
+
+## 무기 적성 캐릭터 생성 미리보기 (2026-12-12)
+
+- 캐릭터 생성 미리보기 API는 사용자가 선택한 무기 종류와 직접 제공한 D100 결과가 함께 있을 때 승인된 7단계 무기 적성 구간을 계산한다.
+- 무기 종류나 주사위 결과 중 하나만 제공하면 입력을 거부한다. 서버가 주사위를 생성하거나 결과를 저장/확정하지 않는다.
+- 적성 판정이 제공되면 해당 항목은 미해결 생성 필드에서 제외한다. 체질·음양·초기 경지·HP/MP·경맥/단전·출신/시작 위치는 미확정으로 유지한다.

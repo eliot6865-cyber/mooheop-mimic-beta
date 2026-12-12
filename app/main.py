@@ -6,13 +6,14 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from app.rules.character import (
     classify_talent_roll,
     simultaneous_meditation_method_limit,
     resolve_initial_core_stats,
 )
+from app.rules.combat import classify_weapon_affinity_roll
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -32,6 +33,16 @@ class CharacterRollPreviewRequest(BaseModel):
 
     talent_roll: Annotated[StrictInt, Field(ge=1, le=100)]
     core_stat_rolls: dict[str, StrictInt]
+    weapon_type: str | None = None
+    weapon_affinity_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
+
+    @model_validator(mode="after")
+    def validate_weapon_affinity_input(self):
+        if (self.weapon_type is None) != (self.weapon_affinity_roll is None):
+            raise ValueError("weapon_type and weapon_affinity_roll must be supplied together")
+        if self.weapon_type is not None and not self.weapon_type.strip():
+            raise ValueError("weapon_type cannot be blank")
+        return self
 
 
 @app.get("/ui", tags=["ui"])
@@ -87,6 +98,19 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
         core_stats = resolve_initial_core_stats(payload.core_stat_rolls)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    weapon_affinity = None
+    if payload.weapon_affinity_roll is not None:
+        weapon_affinity = {
+            "weapon_type": payload.weapon_type,
+            "roll": payload.weapon_affinity_roll,
+            "grade": classify_weapon_affinity_roll(payload.weapon_affinity_roll).value,
+        }
+    unresolved = [
+        "constitution", "yin_yang", "weapon_affinity", "realm_and_substage",
+        "hp_and_mp", "meridians_and_dantian", "origin_and_starting_location",
+    ]
+    if weapon_affinity is not None:
+        unresolved.remove("weapon_affinity")
     return {
         "committed": False,
         "preview_only": True,
@@ -100,15 +124,8 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             stat: {"roll": roll, "value": core_stats[stat]}
             for stat, roll in payload.core_stat_rolls.items()
         },
-        "unresolved_creation_fields": [
-            "constitution",
-            "yin_yang",
-            "weapon_affinity",
-            "realm_and_substage",
-            "hp_and_mp",
-            "meridians_and_dantian",
-            "origin_and_starting_location",
-        ],
+        "weapon_affinity": weapon_affinity,
+        "unresolved_creation_fields": unresolved,
     }
 
 

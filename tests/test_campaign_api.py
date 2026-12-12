@@ -94,3 +94,31 @@ def test_character_roll_preview_rejects_boolean_and_out_of_range_d100():
     )
     assert boolean.status_code == 422
     assert out_of_range.status_code == 422
+
+
+def test_character_roll_preview_resolves_supplied_weapon_affinity_for_selected_weapon():
+    response = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+            "weapon_type": "검",
+            "weapon_affinity_roll": 100,
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["weapon_affinity"] == {"weapon_type": "검", "roll": 100, "grade": "절대 적성"}
+    assert "weapon_affinity" not in payload["unresolved_creation_fields"]
+
+
+def test_character_roll_preview_requires_weapon_type_and_affinity_roll_together():
+    response = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+            "weapon_type": "검",
+        },
+    )
+    assert response.status_code == 422
