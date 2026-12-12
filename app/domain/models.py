@@ -275,13 +275,8 @@ class CharacterRecord(CanonicalModel):
     @field_validator("meridians_dantian")
     @classmethod
     def validate_meridians_dantian(cls, value: dict[str, Any]) -> dict[str, Any]:
-        allowed = {
-            "meridian_capacity", "meridian_capacity_xp", "meridian_condition",
-            "dantian_capacity", "dantian_capacity_xp",
-        }
-        unknown = set(value) - allowed
-        if unknown:
-            raise ValueError(f"unknown meridian/dantian fields: {sorted(unknown)}")
+        # Preserve additional canonical/legacy nested fields; validate only the
+        # capacity fields owned by this progression subsystem.
         for key in ("meridian_capacity", "dantian_capacity"):
             if key in value and (
                 isinstance(value[key], bool) or not isinstance(value[key], int) or value[key] < 1
