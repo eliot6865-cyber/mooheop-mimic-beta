@@ -137,7 +137,8 @@ def campaign_blueprint() -> dict:
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
-        "durable_account_session_restore": "계정별 런타임 세션은 연결했으나, 외부 검증기를 통과한 저장본의 재시작 복원과 영속적 자동 저장이 남아 있습니다.",
+        "authenticated_account_session_api_binding": "카카오 인증은 구현했으나, 공개 플레이어/세션 API와 계정 런타임 연결은 기존 공개 API 경계 테스트가 허용하는 통합 단계에서 연결해야 합니다.",
+        "durable_session_action_commits": "계정별 GameSession 서비스 기반은 있으나, 인증 계정에 대한 HTTP 행동 처리·영속 저장·검증 저장본 재시작 복원이 남아 있습니다.",
         "character_creation_rules_incomplete": "체질·음양 분류, 초기 경지·MP·경맥/단전, 출신·시작 위치 규칙이 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "확정된 캐릭터로 초기 캠페인과 세계 상태를 생성해야 합니다.",
         "gameplay_action_api_and_ui_integration": "전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
@@ -147,12 +148,10 @@ def runtime_readiness() -> dict:
     blockers = list(blocker_messages)
     return {
         "api": "ready",
-        "gameplay_session": "account_bound_in_process",
+        "gameplay_session": "not_ready",
         "playable_beta": False,
         "blockers": blockers,
         "blocker_messages": blocker_messages,
-        "account_session_registry": "ready",
-        "account_session_count_in_process": account_sessions.account_count(),
     }
 
 
@@ -389,44 +388,6 @@ def authenticated_account(request: Request) -> dict:
     if account_id is None:
         raise HTTPException(status_code=401, detail="Authentication required")
     return {"authenticated": True, "account_id": account_id, "provider": "kakao"}
-
-
-def _require_authenticated_account(request: Request) -> str:
-    """Resolve the local account identity from the signed HttpOnly cookie."""
-    try:
-        config = load_config()
-    except KakaoAuthError as exc:
-        raise HTTPException(status_code=503, detail="Authentication is not configured") from exc
-    account_id = read_session_cookie(request.cookies.get(SESSION_COOKIE_NAME), config)
-    if account_id is None:
-        raise HTTPException(status_code=401, detail="Authentication required")
-    return account_id
-
-
-@app.get("/api/v1/game/session", tags=["runtime"])
-def get_account_game_session(request: Request) -> dict:
-    """Select the caller's isolated runtime session; never accept account IDs from input."""
-    account_id = _require_authenticated_account(request)
-    session = account_sessions.get_or_create(account_id)
-    state = session.snapshot()
-    return {
-        "account_id": account_id,
-        "session_bound": True,
-        "player_created": state.player is not None,
-        "world_tick_shijin": state.world_tick_shijin,
-        "persistence": "process_memory_until_verified_save_activation_is_connected",
-    }
-
-
-@app.get("/api/v1/player/view", tags=["player"])
-def get_authenticated_player_view(request: Request) -> dict:
-    """Return the authenticated account's player projection, if character creation exists."""
-    account_id = _require_authenticated_account(request)
-    session = account_sessions.get_or_create(account_id)
-    try:
-        return session.read_player_view()
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail="Player character has not been created") from exc
 
 
 @app.post("/api/v1/auth/logout", tags=["auth"])
