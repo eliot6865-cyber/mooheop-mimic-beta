@@ -318,6 +318,57 @@ def generate_npc_opportunity_goals(
         events=[*state.events, *new_events],
     )
 
+
+def generate_npc_information_goals(state: GameState, *, current_shijin: int) -> GameState:
+    """Turn already-approved pending NPC transmission plans into executable goals.
+
+    This does not invent recipients, information, motives, or transmission modes.
+    It only connects an existing plan and its source event to the established
+    goal/schedule runner; location and knowledge checks remain at execution time.
+    """
+    if (
+        isinstance(current_shijin, bool)
+        or not isinstance(current_shijin, int)
+        or current_shijin != state.world_tick_shijin
+    ):
+        raise ValueError("autonomous information planning must use the current world clock")
+
+    goals = list(state.npc_goals)
+    existing_ids = {goal.goal_id for goal in goals}
+    changed = False
+    for plan in sorted(state.information_transmission_plans, key=lambda item: item.plan_id):
+        if plan.status != "대기":
+            continue
+        goal_id = f"npc-auto:information:{plan.plan_id}"
+        if goal_id in existing_ids:
+            continue
+        if not any(npc.character_id == plan.sender_id for npc in state.npcs):
+            continue
+        goals.append(
+            NpcGoalRecord(
+                goal_id=goal_id,
+                npc_id=plan.sender_id,
+                goal_type="정보 전달",
+                description=f"{plan.plan_id} 정보 전달 계획을 실행한다",
+                priority=60,
+                urgency=60,
+                created_at_shijin=current_shijin,
+                action_type="share_information",
+                target_id=plan.plan_id,
+                precondition_key="information_ready",
+                source_event_id=plan.plan_event_id,
+                status="활성",
+            )
+        )
+        existing_ids.add(goal_id)
+        changed = True
+
+    if not changed:
+        return state
+    return _replace_state(state, npc_goals=goals)
+
+
+
 def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameState:
     """Plan the highest-scoring active goal for each NPC without replacing pending actions."""
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
@@ -1232,6 +1283,9 @@ def advance_world_time(
         timestamp = occurred_at_by_tick.get(tick)
         updated = generate_npc_opportunity_goals(
             updated, current_shijin=updated.world_tick_shijin, occurred_at=timestamp,
+        )
+        updated = generate_npc_information_goals(
+            updated, current_shijin=updated.world_tick_shijin,
         )
         updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         updated = advance_character_ages(updated, current_shijin=tick, occurred_at=timestamp)

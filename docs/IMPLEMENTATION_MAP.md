@@ -242,3 +242,5 @@
 - `record_relationship_change`는 관계의 신뢰·호감·경계·적대·은원·원한·약속 축 중 명시된 변경만 사건과 함께 원자 반영한다. 호감도 외 축은 확정된 수치 척도가 없어 opaque 입력을 보존한다. 동일 방향 인물 쌍의 중복 레코드는 변경 서비스에서 거부한다.
 - `GameSession.save_snapshot`은 세션 잠금 중 현재 상태와 저장 요청의 전체 GameState가 일치하는지 검증한 뒤 SQLite append-only 저장소에 저장한다. 외부 검증을 수행하거나 검증 결과를 승격하지 않는다.
 - 최신 전체 CI: 387 passed, 0 failed, warning 1.
+
+- 2026-12-12: pending NPC information-transmission plans now generate deterministic `share_information` goals automatically; existing location/knowledge preconditions and transmission ledger govern execution.

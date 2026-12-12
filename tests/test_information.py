@@ -194,3 +194,69 @@ def test_npc_information_goal_waits_until_recipient_is_at_the_same_location():
     assert updated.information_transmissions == []
     assert updated.npc_schedules[0].status == "pending"
     assert updated.npc_goals[0].status == "계획됨"
+
+
+
+def test_pending_information_plan_generates_and_executes_npc_goal_automatically():
+    state = information_state(visibility="공개")
+    planned = create_information_transmission_plan(
+        state,
+        plan_id="plan-auto",
+        transmission_id="transmission-auto",
+        sender_id="npc-a",
+        recipient_id="npc-b",
+        source_information_id="info-source",
+        mode="소문",
+        plan_event_id="event-plan-auto",
+        transmission_event_id="event-send-auto",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+        resulting_information_id="info-rumor-auto",
+        transmitted_summary="기연에 관한 소문",
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        planned, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert len(updated.npc_goals) == 1
+    assert updated.npc_goals[0].action_type == "share_information"
+    assert updated.npc_goals[0].status == "완료"
+    assert updated.information_transmission_plans[0].status == "전달"
+    assert updated.information_transmissions[0].mode == "소문"
+    assert updated.npc_schedules[0].status == "executed"
+
+
+def test_pending_information_plan_waits_for_recipient_and_retries_without_duplicate_goal():
+    state = information_state(recipient_location="far-away")
+    planned = create_information_transmission_plan(
+        state,
+        plan_id="plan-auto-wait",
+        transmission_id="transmission-auto-wait",
+        sender_id="npc-a",
+        recipient_id="npc-b",
+        source_information_id="info-source",
+        mode="정확전달",
+        plan_event_id="event-plan-auto-wait",
+        transmission_event_id="event-send-auto-wait",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+    )
+    waiting = advance_world_time_on_canonical_calendar(
+        planned, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert len(waiting.npc_goals) == 1
+    assert waiting.npc_goals[0].status == "계획됨"
+    assert waiting.npc_schedules[0].status == "pending"
+    waiting = GameState.model_validate({
+        **waiting.model_dump(),
+        "npcs": [
+            npc.model_copy(update={"location": "place-a"}).model_dump()
+            if npc.character_id == "npc-b" else npc.model_dump()
+            for npc in waiting.npcs
+        ],
+    })
+    delivered = advance_world_time_on_canonical_calendar(
+        waiting, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert len(delivered.npc_goals) == 1
+    assert delivered.npc_goals[0].status == "완료"
+    assert delivered.information_transmission_plans[0].status == "전달"
