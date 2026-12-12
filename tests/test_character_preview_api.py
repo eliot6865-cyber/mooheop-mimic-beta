@@ -53,7 +53,8 @@ def test_random_character_preview_uses_only_supported_rolls_and_never_commits(mo
     assert result["creation_field_status"]["realm_and_substage"]["status"] == "resolved"
     assert result["creation_field_status"]["hp_and_mp"]["status"] == "resolved"
     assert result["creation_field_status"]["meridians_and_dantian"]["status"] == "resolved"
-    assert "realm_and_substage" in result["unresolved_creation_fields"]
+    assert "realm_and_substage" not in result["unresolved_creation_fields"]
+    assert result["creation_field_status"]["realm_and_substage"]["status"] == "resolved"
     assert "meridians_and_dantian" in result["unresolved_creation_fields"]
 
 
