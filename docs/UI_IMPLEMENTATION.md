@@ -280,7 +280,7 @@
 - 이름·나이·성별과 기존 8개 승인 시작 배경을 받아 `POST /api/v1/campaign/initialize`로 전달한다.
 - 서버가 승인된 판정 항목을 보안 난수로 굴리고 기존 생성 서비스를 호출한다. UI에서 임의 세력·장소·효과를 만들거나 저장하지 않는다.
 - 생성 성공 후 동일 계정의 플레이어 읽기 모델을 받아 기본 상태 패널로 전환한다.
-- 서버 세션이 프로세스 메모리에만 존재한다는 점을 폼에 명시한다. 새로고침/서버 재시작 이후의 영속 복원은 아직 미지원이다.
+- 계정별 SQLite 자동 저장이 연결되었음을 표시한다. 서버 재시작 후 미검증 저장본의 복원은 외부 검증 전까지 차단된다.
 - 회귀 테스트: `tests/test_campaign_api.py`.
 
 
@@ -298,3 +298,4 @@
 - 첫 캐릭터 생성 성공 응답의 세계 초기화 요약(NPC 10명·세력 21개)을 계정 상태에 표시한다.
 - 개별 NPC의 미확인 정보나 비공개 프로필을 UI에 노출하지 않는다.
 - 저장은 여전히 프로세스 메모리 세션이며, 개별 퀘스트·기연 데이터는 정본 근거가 확정될 때까지 생성하지 않는다.
+\n\n## Account SQLite autosave status in the player console (2026-12-12)\n\n- The first-character creation panel and account status now describe account-scoped SQLite autosave accurately.\n- The UI distinguishes in-process GameSession execution from durable autosave and explicitly states that restart restoration is gated pending external validation.\n- The authenticated player view and canonical world-time action continue to refresh the same account's read projection after a successful transition.\n
