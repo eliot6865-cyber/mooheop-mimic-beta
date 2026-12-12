@@ -1021,9 +1021,9 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             ),
         },
         "yin_yang": {
-            "status": "resolved_type_effect_unresolved" if payload.yin_yang_roll is not None else "unresolved",
+            "status": "resolved" if payload.yin_yang_roll is not None else "unresolved",
             "detail": (
-                "승인된 D100 가중 구간으로 음양 유형을 판정했습니다. 유형별 수치 효과는 확정된 근거가 없어 적용하지 않았습니다."
+                "D100 성향과 무공 음양 속성에 따른 피해 상응/상극 배율을 적용합니다. MP 비용·회복과 숙련 획득에는 영향을 주지 않습니다."
                 if payload.yin_yang_roll is not None
                 else "음양 성향 D100 판정이 필요합니다."
             ),
@@ -1078,7 +1078,7 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
                 "rarity": YIN_YANG_RARITY[
                     classify_yin_yang_roll(payload.yin_yang_roll)
                 ],
-                "mechanical_effect": None,
+                "mechanical_effect": "무공 음양 속성 상응/상극에 따른 피해 배율",
             }
             if payload.yin_yang_roll is not None else None
         ),

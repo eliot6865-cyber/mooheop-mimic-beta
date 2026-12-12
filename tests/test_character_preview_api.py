@@ -43,11 +43,11 @@ def test_random_character_preview_uses_only_supported_rolls_and_never_commits(mo
         "attribute": "중성", "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
     assert result["yin_yang_tendency"] == {
-        "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": None,
+        "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": "무공 음양 속성 상응/상극에 따른 피해 배율",
     }
     assert result["unclassified_rolls"] == {}
     assert result["creation_field_status"]["constitution"]["status"] == "resolved"
-    assert result["creation_field_status"]["yin_yang"]["status"] == "resolved_type_effect_unresolved"
+    assert result["creation_field_status"]["yin_yang"]["status"] == "resolved"
     assert result["hp_preview"]["final_max_hp"] is None
     assert "realm_and_substage" in result["unresolved_creation_fields"]
     assert "meridians_and_dantian" in result["unresolved_creation_fields"]

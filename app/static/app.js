@@ -949,7 +949,7 @@
     if (result.yin_yang_tendency) {
       lines.push(
         `음양 성향: ${result.yin_yang_tendency.type} · ${result.yin_yang_tendency.rarity} (D100 ${result.yin_yang_tendency.roll})`,
-        "유형별 수치 효과는 미확정"
+        `효과: ${result.yin_yang_tendency.mechanical_effect}`
       );
     }
     if (result.hp_preview) {
