@@ -300,6 +300,7 @@ def generate_npc_opportunity_goals(
 
     existing_goal_ids = {goal.goal_id for goal in state.npc_goals}
     existing_event_ids = {event.event_id for event in state.events}
+    routes_by_id = {route.route_id: route for route in state.travel_routes}
     new_goals = list(state.npc_goals)
     new_events = []
     for npc in sorted(state.npcs, key=lambda item: item.character_id):
@@ -344,7 +345,6 @@ def generate_npc_opportunity_goals(
                 )
                 if not route_path:
                     continue
-                routes_by_id = {route.route_id: route for route in state.travel_routes}
                 route = routes_by_id[route_path[0]]
                 total_travel_time = sum(
                     routes_by_id[route_id].total_travel_time_shijin
