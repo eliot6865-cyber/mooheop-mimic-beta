@@ -9,9 +9,8 @@ from app.domain.models import (
     ItemRecord,
     InformationRecord,
     QuestRecord,
-    TravelRouteRecord,
-    TravelSegmentRecord,
 )
+from app.domain.npc_models import TravelRouteRecord, TravelSegmentRecord
 from app.services.npc_autonomy import start_npc_travel
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_combat_actions import PlayerCombatActions
