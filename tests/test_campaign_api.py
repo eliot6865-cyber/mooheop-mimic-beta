@@ -239,7 +239,7 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
         "attribute": "중성", "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
     assert payload["yin_yang_tendency"] == {
-        "roll": 80, "type": "편양", "rarity": "일반~희귀", "mechanical_effect": None,
+        "roll": 80, "type": "편양", "rarity": "일반~희귀", "mechanical_effect": "무공 음양 속성 상응/상극에 따른 피해 배율",
     }
     assert payload["unclassified_rolls"] == {}
     assert "constitution" not in payload["unresolved_creation_fields"]
@@ -304,7 +304,7 @@ def test_character_preview_reports_only_hp_formula_components_not_final_hp():
     assert "realm_bonus" in hp["unresolved_components"]
 
 
-def test_character_preview_classifies_constitution_rarity_but_preserves_unknown_yin_yang_roll():
+def test_character_preview_classifies_constitution_and_yin_yang_effects():
     response = client.post(
         "/api/v1/character/roll-preview",
         json={
@@ -321,7 +321,7 @@ def test_character_preview_classifies_constitution_rarity_but_preserves_unknown_
         "attribute": "중성", "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
     assert payload["yin_yang_tendency"] == {
-        "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": None,
+        "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": "무공 음양 속성 상응/상극에 따른 피해 배율",
     }
     assert payload["unclassified_rolls"] == {}
     assert "constitution" not in payload["unresolved_creation_fields"]
