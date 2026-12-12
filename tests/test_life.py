@@ -3,7 +3,7 @@ from datetime import datetime
 
 from app.domain.calendar import START_DATETIME, format_world_datetime
 from app.domain.models import CharacterRecord, EventRecord, GameState
-from app.services.family import create_family, record_childbirth
+from app.services.family import create_family, record_childbirth, record_marriage
 from app.services.life import advance_character_ages, record_npc_death
 
 
@@ -256,3 +256,57 @@ def test_game_state_rejects_death_event_with_tampered_timestamp_or_location():
     ]
     with pytest.raises(ValueError, match="invalid death event"):
         GameState.model_validate({**updated.model_dump(), "events": wrong_location})
+
+
+
+def test_npc_death_can_pass_family_headship_and_estate_to_player_spouse():
+    occurred_at = format_world_datetime(0)
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player", name="주인공", age=25, hp=100, max_hp=100,
+            currency_wen=10, location="장안",
+        ),
+        npcs=[
+            CharacterRecord(
+                character_id="npc-spouse", name="배우자", age=30,
+                hp=100, max_hp=100, currency_wen=500,
+                location="장안",
+            )
+        ],
+        world_tick_shijin=0,
+    )
+    state = create_family(
+        state, family_id="player-inheritance", name="가문",
+        founder_id="npc-spouse",
+        event=EventRecord(
+            event_id="player-inheritance-family", occurred_at=occurred_at,
+            location="장안", cause="가문 창설",
+            related_entities=["npc-spouse"], event_type="가문 창설",
+            result="가문 창설",
+        ),
+        current_shijin=0,
+    )
+    state = record_marriage(
+        state, family_id="player-inheritance", marriage_id="player-marriage",
+        partner_ids=["npc-spouse", "player"],
+        event=EventRecord(
+            event_id="player-marriage-event", occurred_at=occurred_at,
+            location="장안", cause="혼인", related_entities=["npc-spouse", "player"],
+            event_type="혼인", result="혼인 성립",
+        ),
+        current_shijin=0,
+    )
+    updated = record_npc_death(
+        state, death_id="npc-spouse-death", character_id="npc-spouse",
+        cause="병사",
+        event=EventRecord(
+            event_id="npc-spouse-death-event", occurred_at=occurred_at,
+            location="장안", cause="병사", related_entities=["npc-spouse"],
+            event_type="사망", result="병사",
+        ),
+        current_shijin=0,
+    )
+    assert updated.deaths[0].inherited_by == "player"
+    assert updated.player.currency_wen == 510
+    assert updated.families[0].head_id == "player"
+    assert updated.families[0].marriages[0].status == "사별"
