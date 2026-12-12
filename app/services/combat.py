@@ -235,29 +235,78 @@ def start_combat_encounter(
             }
             ordered_groups = sorted(combat_groups, key=lambda group: (-group_scores[group.group_id], group.group_id))
             group_rolls = {}
+            group_adjusted_rolls = {}
+
+            def group_representative(group):
+                return max(
+                    group.participant_ids,
+                    key=lambda item: (
+                        scores[item],
+                        characters[item].core_stats["AGI"],
+                        _movement_mastery(characters[item])[0],
+                        item,
+                    ),
+                )
+
             for index in range(1, len(ordered_groups)):
                 previous, current = ordered_groups[index - 1], ordered_groups[index]
                 previous_score = group_scores[previous.group_id]
                 current_score = group_scores[current.group_id]
-                if abs(previous_score - current_score) <= 10:
+                score_difference = previous_score - current_score
+                if abs(score_difference) <= 10:
                     if initiative_rolls is None:
-                        group_rolls[previous.group_id] = secrets.randbelow(100) + 1
-                        group_rolls[current.group_id] = secrets.randbelow(100) + 1
+                        group_rolls.setdefault(previous.group_id, secrets.randbelow(100) + 1)
+                        group_rolls.setdefault(current.group_id, secrets.randbelow(100) + 1)
                     else:
-                        group_rolls[previous.group_id] = max(initiative_rolls[item] for item in previous.participant_ids)
-                        group_rolls[current.group_id] = max(initiative_rolls[item] for item in current.participant_ids)
-                    if group_rolls[current.group_id] > group_rolls[previous.group_id]:
+                        group_rolls.setdefault(
+                            previous.group_id,
+                            max(initiative_rolls[item] for item in previous.participant_ids),
+                        )
+                        group_rolls.setdefault(
+                            current.group_id,
+                            max(initiative_rolls[item] for item in current.participant_ids),
+                        )
+                    modifier = int(score_difference / 10) * 5
+                    group_adjusted_rolls[previous.group_id] = group_rolls[previous.group_id] + modifier
+                    group_adjusted_rolls[current.group_id] = group_rolls[current.group_id] - modifier
+                    previous_adjusted = group_adjusted_rolls[previous.group_id]
+                    current_adjusted = group_adjusted_rolls[current.group_id]
+                    if current_adjusted > previous_adjusted:
                         ordered_groups[index - 1], ordered_groups[index] = current, previous
+                    elif current_adjusted == previous_adjusted:
+                        previous_rep = group_representative(previous)
+                        current_rep = group_representative(current)
+                        previous_tie = (
+                            characters[previous_rep].core_stats["AGI"],
+                            _movement_mastery(characters[previous_rep])[0],
+                            previous.group_id,
+                        )
+                        current_tie = (
+                            characters[current_rep].core_stats["AGI"],
+                            _movement_mastery(characters[current_rep])[0],
+                            current.group_id,
+                        )
+                        if current_tie > previous_tie:
+                            ordered_groups[index - 1], ordered_groups[index] = current, previous
             turn_order = [
                 character_id
                 for group in ordered_groups
-                for character_id in sorted(group.participant_ids, key=lambda item: (-scores[item], item))
+                for character_id in sorted(
+                    group.participant_ids,
+                    key=lambda item: (
+                        -scores[item],
+                        -characters[item].core_stats["AGI"],
+                        -_movement_mastery(characters[item])[0],
+                        item,
+                    ),
+                )
             ]
             initiative_evidence = {
                 "method": "multi_participant_tactical_group_agi_lightness_with_d100_ties",
                 "scores": scores,
                 "group_scores": group_scores,
                 "group_rolls": group_rolls,
+                "group_adjusted_rolls": group_adjusted_rolls,
                 "first_actor_id": turn_order[0],
             }
     else:
