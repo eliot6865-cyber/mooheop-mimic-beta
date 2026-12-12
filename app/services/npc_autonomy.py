@@ -1460,6 +1460,28 @@ def execute_npc_schedule(
             event=marriage_event,
             current_shijin=current_shijin,
         )
+        from app.services.relationships import record_npc_marriage_consent
+        for subject_id, partner_id in (
+            (npc.character_id, partner.character_id),
+            (partner.character_id, npc.character_id),
+        ):
+            consent_event = EventRecord(
+                event_id=f"{schedule.event_id}:consent-used:{subject_id}",
+                occurred_at=occurred_at,
+                location=_location_id(npc.location),
+                cause="혼인 성립에 따른 명시적 동의의 일회성 소비",
+                related_entities=[subject_id, partner_id],
+                event_type="관계 변화",
+                result="사용됨",
+            )
+            updated_state = record_npc_marriage_consent(
+                updated_state,
+                subject_id=subject_id,
+                partner_id=partner_id,
+                status="사용됨",
+                event=consent_event,
+                current_shijin=current_shijin,
+            )
         result_text = "혼인 성립"
 
     elif schedule.action_type == "share_information":
