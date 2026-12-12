@@ -637,3 +637,29 @@ def test_game_state_rejects_family_references_without_known_characters_or_events
     )
     with pytest.raises(ValidationError, match="non-member"):
         GameState(player=CharacterRecord(character_id="player", name="주인공"), families=[family])
+
+
+@pytest.mark.parametrize(
+    "conditions",
+    [
+        [
+            {"condition_id": "poison", "name": "독"},
+            {"condition_id": "poison", "name": "다른 독"},
+        ],
+        [{"condition_id": "", "name": "빈 ID"}],
+        [{"condition_id": "poison", "name": "독", "failed_recovery_attempts": True}],
+        [{"condition_id": "poison", "name": "독", "failed_recovery_attempts": -1}],
+    ],
+)
+def test_character_rejects_invalid_structured_status_condition_identity(conditions):
+    with pytest.raises(ValidationError):
+        character(status_conditions=conditions)
+
+
+def test_character_allows_distinct_structured_status_conditions_and_legacy_unstructured_entries():
+    record = character(status_conditions=[
+        {"condition_id": "poison", "name": "독", "failed_recovery_attempts": 1},
+        {"condition_id": "injury-fever", "name": "발열"},
+        "legacy annotation",
+    ])
+    assert len(record.status_conditions) == 3

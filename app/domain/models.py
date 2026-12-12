@@ -251,6 +251,30 @@ class CharacterRecord(CanonicalModel):
                 raise ValueError(f"insight progress for {area} must be from 1 to 100")
         return value
 
+    @field_validator("status_conditions")
+    @classmethod
+    def validate_structured_status_condition_ids(cls, value: list[Any]) -> list[Any]:
+        condition_ids: list[str] = []
+        for condition in value:
+            if not isinstance(condition, dict):
+                continue
+            condition_id = condition.get("condition_id")
+            if condition_id is not None:
+                if not isinstance(condition_id, str) or not condition_id.strip():
+                    raise ValueError("structured status condition IDs must be non-empty strings")
+                condition_ids.append(condition_id)
+            failed_attempts = condition.get("failed_recovery_attempts")
+            if failed_attempts is not None and (
+                isinstance(failed_attempts, bool)
+                or not isinstance(failed_attempts, int)
+                or failed_attempts < 0
+            ):
+                raise ValueError("failed_recovery_attempts must be a non-negative integer")
+        if len(condition_ids) != len(set(condition_ids)):
+            raise ValueError("structured status condition IDs must be unique per character")
+        return value
+
+
 
 class CombatEncounterRecord(CanonicalModel):
     encounter_id: str = Field(min_length=1)
