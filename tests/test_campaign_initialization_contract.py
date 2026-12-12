@@ -22,7 +22,7 @@ def test_campaign_blueprint_exposes_canonical_fixed_start_without_creating_world
         "secondary_capital": "낙양",
     }
     assert blueprint["player_character"] == "not_created"
-    assert blueprint["starting_location"] == "requires_character_background"
+    assert blueprint["starting_location"] == "selected_by_character_background"
     assert blueprint["initial_world_state"] == "not_generated"
     assert blueprint["external_validator"] == "not_connected"
 
