@@ -159,3 +159,12 @@
 - 테스트: 공개 소문/플레이어만 아는 비공개 정보/타인의 비공개 정보 분리, UI 패널 매핑.
 - 단계별 진행률 감사에서 UI·도감 단계를 35% → 36%로 갱신했다. 다른 단계는 이 변경으로 완료된 작업 패키지가 없으므로 유지했다. 전체는 64.0% → 64.1%다.
 - 최신 CI: run 48972784753, commit 71fc8a44f48457b391de670cf6e210ac8bb806f8, **824 passed, 0 failed**, browser JavaScript syntax check passed.
+
+
+## 2026-12-12 플레이어 휴식·수면·집중 좌공 통합
+
+- 기존 정본 회복 helper를 PlayerProgressionActions.recover에 연결하고, GameSession.advance_time_with_action으로 세계 시계/NPC 일정/플레이어 회복/계정 SQLite 저장을 하나의 원자 전이로 묶었다.
+- 일반 휴식: HP 2% + MP 5%/시진. 수면: HP 4% + MP 일반 휴식 5%/시진. 집중 좌공: MP 10%/시진. 모두 기존 계산 함수와 소수점 처리 규칙을 재사용한다.
+- 전투 중, 최대 HP/MP 미확정, 잘못된 활동은 거부한다. 실패 시 세계 시계와 플레이어 자원은 모두 원상태로 유지한다. 부상/상태 이상 자동 치료는 하지 않는다.
+- 인증 API와 22번 시간·일정·생활 패널 UI를 연결했다. 클라이언트는 활동 종류·경과 시진·예상 tick만 제출하며 회복량·자원·행위자는 서버 세션이 결정한다.
+- 회귀 테스트: tests/test_player_action_loop.py, tests/test_campaign_api.py. 최신 CI 실행은 이 변경을 포함한 새 커밋에서 확인한다.
