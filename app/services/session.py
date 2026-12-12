@@ -4,7 +4,11 @@ from threading import RLock
 from typing import Callable
 
 from app.domain.models import GameState, SaveRecord
-from app.services.persistence import SQLiteSaveStore, restore_verified_game_state
+from app.services.persistence import (
+    SQLiteSaveStore,
+    restore_verified_game_state,
+    restore_verified_save_record,
+)
 from app.services.world_clock import advance_world_time_on_canonical_calendar
 from app.services.player_views import get_player_read_model
 
@@ -259,10 +263,8 @@ class GameSession:
             latest = store.latest_save(account_id)
             if latest is None:
                 raise KeyError("no save exists for this account")
-            restored = restore_verified_game_state(
-                store,
-                account_id,
-                latest.save_id,
+            restored = restore_verified_save_record(
+                latest,
                 expected_rule_version=expected_rule_version,
                 expected_world_version=expected_world_version,
                 expected_rules_hash=expected_rules_hash,
