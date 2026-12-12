@@ -654,6 +654,11 @@ class GameState(CanonicalModel):
         information_plan_ids = [item.plan_id for item in self.information_transmission_plans]
         information_plan_transmission_ids = [item.transmission_id for item in self.information_transmission_plans]
         information_plan_transmission_event_ids = [item.transmission_event_id for item in self.information_transmission_plans]
+        pending_information_plan_result_ids = [
+            item.resulting_information_id
+            for item in self.information_transmission_plans
+            if item.status == "대기" and item.mode != "정확전달"
+        ]
         message_ids = [message.message_id for message in self.npc_messages]
         opportunity_ids = [opportunity.opportunity_id for opportunity in self.opportunities]
         discovery_ids = [
@@ -707,6 +712,7 @@ class GameState(CanonicalModel):
             ("information_plan_id", information_plan_ids),
             ("information_plan_transmission_id", information_plan_transmission_ids),
             ("information_plan_transmission_event_id", information_plan_transmission_event_ids),
+            ("pending_information_plan_result_id", pending_information_plan_result_ids),
             ("message_id", message_ids),
             ("opportunity_id", opportunity_ids),
             ("discovery_id", discovery_ids),
@@ -950,6 +956,12 @@ class GameState(CanonicalModel):
                 raise ValueError(f"information plan {plan.plan_id} references an unknown character")
             if plan.created_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"information plan {plan.plan_id} is ahead of the world clock")
+            if (
+                plan.status == "대기"
+                and plan.mode != "정확전달"
+                and plan.resulting_information_id in information_by_id
+            ):
+                raise ValueError(f"pending information plan {plan.plan_id} reserves an existing information ID")
             if plan.mode == "유출" and source.visibility != "비공개":
                 raise ValueError("information leak plans require private source information")
             plan_event = events_by_id.get(plan.plan_event_id)

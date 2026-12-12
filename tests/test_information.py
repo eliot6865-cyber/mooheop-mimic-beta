@@ -327,3 +327,64 @@ def test_direct_information_transmission_cannot_use_another_pending_plans_reserv
             resulting_information_id="reserved-info", transmitted_summary="다른 정보",
             event_id="event-direct-transmit",
         )
+
+
+def test_game_state_rejects_duplicate_pending_information_result_reservations():
+    from app.domain.npc_models import InformationTransmissionPlanRecord
+
+    state = information_state(visibility="공개")
+    first = create_information_transmission_plan(
+        state, plan_id="plan-first", transmission_id="trans-first",
+        sender_id="npc-a", recipient_id="npc-b", source_information_id="info-source",
+        mode="소문", plan_event_id="event-plan-first", transmission_event_id="event-send-first",
+        occurred_at="시각", current_shijin=2,
+        resulting_information_id="info-reserved", transmitted_summary="예약된 소문",
+    )
+    second_event = EventRecord(
+        event_id="event-plan-second", occurred_at="시각",
+        related_entities=["plan-second", "npc-a", "player", "info-source"],
+        event_type="정보 전달 계획", result="왜곡",
+    )
+    second = InformationTransmissionPlanRecord(
+        plan_id="plan-second", transmission_id="trans-second",
+        sender_id="npc-a", recipient_id="player", source_information_id="info-source",
+        mode="왜곡", resulting_information_id="info-reserved",
+        transmitted_summary="다른 왜곡", created_at_shijin=2,
+        plan_event_id="event-plan-second", transmission_event_id="event-send-second",
+    )
+    with pytest.raises(ValueError, match="duplicate pending_information_plan_result_id"):
+        GameState.model_validate({
+            **first.model_dump(),
+            "information_transmission_plans": [*first.information_transmission_plans, second.model_dump()],
+            "events": [*first.events, second_event.model_dump()],
+        })
+
+
+def test_game_state_rejects_pending_information_plan_reserving_existing_information_id():
+    from app.domain.npc_models import InformationTransmissionPlanRecord
+
+    state = information_state(visibility="공개")
+    existing = InformationRecord(
+        information_id="already-known", subject_id="other-subject",
+        source_event_id="source-event", confidence="소문", visibility="공개",
+        summary="이미 존재하는 정보", known_by=["npc-a"],
+    )
+    state = GameState.model_validate({**state.model_dump(), "information": [*state.information, existing.model_dump()]})
+    plan = InformationTransmissionPlanRecord(
+        plan_id="plan-conflict", transmission_id="trans-conflict",
+        sender_id="npc-a", recipient_id="npc-b", source_information_id="info-source",
+        mode="소문", resulting_information_id="already-known",
+        transmitted_summary="충돌하는 정보", created_at_shijin=2,
+        plan_event_id="event-plan-conflict", transmission_event_id="event-send-conflict",
+    )
+    event = EventRecord(
+        event_id="event-plan-conflict", occurred_at="시각",
+        related_entities=["plan-conflict", "npc-a", "npc-b", "info-source"],
+        event_type="정보 전달 계획", result="소문",
+    )
+    with pytest.raises(ValueError, match="reserves an existing information ID"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "information_transmission_plans": [plan.model_dump()],
+            "events": [*state.events, event.model_dump()],
+        })
