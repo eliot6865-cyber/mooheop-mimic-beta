@@ -13,6 +13,7 @@ from app.domain.models import (
 from app.services.player_views import (
     get_player_dashboard,
     get_player_character_sheet,
+    get_player_combat_history,
     get_player_economy,
     get_player_family_history,
     get_player_inventory,
