@@ -244,7 +244,7 @@ def start_combat_encounter(
                         scores[item],
                         characters[item].core_stats["AGI"],
                         _movement_mastery(characters[item])[0],
-                        item,
+                        -participant_ids.index(item),
                     ),
                 )
 
@@ -255,17 +255,15 @@ def start_combat_encounter(
                 score_difference = previous_score - current_score
                 if abs(score_difference) <= 10:
                     if initiative_rolls is None:
-                        group_rolls.setdefault(previous.group_id, secrets.randbelow(100) + 1)
-                        group_rolls.setdefault(current.group_id, secrets.randbelow(100) + 1)
+                        if previous.group_id not in group_rolls:
+                            group_rolls[previous.group_id] = secrets.randbelow(100) + 1
+                        if current.group_id not in group_rolls:
+                            group_rolls[current.group_id] = secrets.randbelow(100) + 1
                     else:
-                        group_rolls.setdefault(
-                            previous.group_id,
-                            max(initiative_rolls[item] for item in previous.participant_ids),
-                        )
-                        group_rolls.setdefault(
-                            current.group_id,
-                            max(initiative_rolls[item] for item in current.participant_ids),
-                        )
+                        if previous.group_id not in group_rolls:
+                            group_rolls[previous.group_id] = max(initiative_rolls[item] for item in previous.participant_ids)
+                        if current.group_id not in group_rolls:
+                            group_rolls[current.group_id] = max(initiative_rolls[item] for item in current.participant_ids)
                     modifier = int(score_difference / 10) * 5
                     group_adjusted_rolls[previous.group_id] = group_rolls[previous.group_id] + modifier
                     group_adjusted_rolls[current.group_id] = group_rolls[current.group_id] - modifier
@@ -279,12 +277,12 @@ def start_combat_encounter(
                         previous_tie = (
                             characters[previous_rep].core_stats["AGI"],
                             _movement_mastery(characters[previous_rep])[0],
-                            previous.group_id,
+                            -combat_groups.index(previous),
                         )
                         current_tie = (
                             characters[current_rep].core_stats["AGI"],
                             _movement_mastery(characters[current_rep])[0],
-                            current.group_id,
+                            -combat_groups.index(current),
                         )
                         if current_tie > previous_tie:
                             ordered_groups[index - 1], ordered_groups[index] = current, previous
@@ -297,7 +295,7 @@ def start_combat_encounter(
                         -scores[item],
                         -characters[item].core_stats["AGI"],
                         -_movement_mastery(characters[item])[0],
-                        item,
+                        participant_ids.index(item),
                     ),
                 )
             ]
