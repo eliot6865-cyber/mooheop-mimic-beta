@@ -348,18 +348,18 @@ def test_player_family_history_limits_lineage_to_records_involving_player():
         ],
         succession_history=[
             SuccessionRecord(
-                succession_id="succession-player",
-                predecessor_id="npc",
-                successor_id="player",
-                occurred_at_shijin=0,
-                event_id="succession-player-event",
-            ),
-            SuccessionRecord(
                 succession_id="succession-other",
                 predecessor_id="npc",
                 successor_id="npc2",
                 occurred_at_shijin=0,
                 event_id="succession-other-event",
+            ),
+            SuccessionRecord(
+                succession_id="succession-player",
+                predecessor_id="npc2",
+                successor_id="player",
+                occurred_at_shijin=0,
+                event_id="succession-player-event",
             ),
         ],
     )
