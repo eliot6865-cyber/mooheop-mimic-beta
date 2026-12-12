@@ -171,3 +171,62 @@ def test_world_clock_does_not_expire_permanent_or_combat_round_conditions():
     )
     assert updated.player.status_conditions == state.player.status_conditions
     assert not any(event.event_type == "상태 이상 만료" for event in updated.events)
+
+
+def test_world_clock_applies_only_explicit_hp_mp_per_shijin_status_effects():
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player",
+            name="주인공",
+            hp=10,
+            max_hp=20,
+            mp=8,
+            max_mp=10,
+            status_conditions=[{
+                "condition_id": "poison",
+                "name": "독",
+                "duration_unit": "시진",
+                "remaining_duration": 3,
+                "effects": {"hp_per_shijin": -3, "mp_per_shijin": 2},
+            }],
+        ),
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        state,
+        elapsed_shijin=2,
+        world_preconditions_by_tick={},
+    )
+    assert updated.player.hp == 4
+    assert updated.player.mp == 10
+    assert updated.player.status_conditions[0]["remaining_duration"] == 1
+    effect_events = [event for event in updated.events if event.event_type == "상태 이상 효과"]
+    assert len(effect_events) == 2
+    assert effect_events[0].conditions["hp_delta"] == -3
+    assert effect_events[1].conditions["mp_delta"] == 2
+
+
+def test_world_clock_applies_last_effect_tick_before_status_expiry():
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player",
+            name="주인공",
+            hp=5,
+            max_hp=10,
+            status_conditions=[{
+                "condition_id": "bleed",
+                "name": "출혈",
+                "duration_unit": "시진",
+                "remaining_duration": 1,
+                "effects": {"hp_per_shijin": -8},
+            }],
+        ),
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        state,
+        elapsed_shijin=1,
+        world_preconditions_by_tick={},
+    )
+    assert updated.player.hp == 0
+    assert updated.player.status_conditions == []
+    assert [event.event_type for event in updated.events] == ["상태 이상 효과", "상태 이상 만료"]
+    assert updated.player.life_status is None
