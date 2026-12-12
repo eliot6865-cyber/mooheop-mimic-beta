@@ -706,6 +706,13 @@ def test_player_opportunity_journal_exposes_only_discovered_or_known_opportuniti
                 result="발견",
             ),
             EventRecord(
+                event_id="discovery-acquired",
+                occurred_at="시각",
+                related_entities=["player", "op-acquired"],
+                event_type="기연 발견",
+                result="발견",
+            ),
+            EventRecord(
                 event_id="acquisition-player",
                 occurred_at="시각",
                 related_entities=["player", "op-acquired"],
@@ -769,6 +776,15 @@ def test_player_opportunity_journal_exposes_only_discovered_or_known_opportuniti
                 location_id="old-temple",
                 available_from_shijin=0,
                 precondition_key="none",
+                discoveries=[
+                    OpportunityDiscoveryRecord(
+                        discovery_id="discovery-acquired-1",
+                        character_id="player",
+                        discovered_at_shijin=0,
+                        event_id="discovery-acquired",
+                        source="현장",
+                    )
+                ],
                 acquisition=OpportunityAcquisitionRecord(
                     acquisition_id="acquisition-1",
                     character_id="player",
