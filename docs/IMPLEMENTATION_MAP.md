@@ -323,3 +323,10 @@
 
 - 상태 회복 행동은 양측 참가자의 HP가 모두 양수일 때만 허용한다.
 - CI 실행 48914500061: **454 passed, 0 failed, 1 warning**.
+
+
+## 2026-12-12 전투와 NPC 이동 경합 방지
+
+- Combat: 이동 중 NPC의 전투 참가를 차단한다.
+- NPC autonomy: 전투 중인 NPC의 직접 이동을 거부하고 예약 이동은 pending으로 보류한다.
+- CI 실행 48914938772: **456 passed, 0 failed, 1 warning**.
