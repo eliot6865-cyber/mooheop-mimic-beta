@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -51,8 +51,14 @@ def load_config() -> KakaoOAuthConfig:
     missing = [name for name, value in values.items() if not value]
     if missing:
         raise KakaoAuthError("Missing required authentication configuration: " + ", ".join(missing))
-    if not values["KAKAO_REDIRECT_URI"].startswith(("http://localhost", "https://")):
+    redirect = urlsplit(values["KAKAO_REDIRECT_URI"])
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    if redirect.scheme != "https" and not (
+        redirect.scheme == "http" and redirect.hostname in local_hosts
+    ):
         raise KakaoAuthError("KAKAO_REDIRECT_URI must use HTTPS, except for localhost development")
+    if len(values["APP_SESSION_SECRET"].encode("utf-8")) < 32:
+        raise KakaoAuthError("APP_SESSION_SECRET must contain at least 32 bytes")
     return KakaoOAuthConfig(
         rest_api_key=values["KAKAO_REST_API_KEY"],
         client_secret=values["KAKAO_CLIENT_SECRET"],
