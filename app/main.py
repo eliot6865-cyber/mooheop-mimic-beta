@@ -523,7 +523,7 @@ def runtime_readiness() -> dict:
         "unverified_save_restart_gate": "계정별 SQLite 자동 저장은 연결됐지만, 재시작 후 미검증 저장본의 활성화는 외부 검증 전까지 차단합니다.",
         "verified_save_activation_and_rollback": "검증된 저장본의 활성화와 롤백 완료 판정이 필요합니다.",
         "character_creation_rules_incomplete": "승인된 시작 배경과 캐릭터 생성 API는 연결됐으나, 체질 세부 유형·체질/음양 효과와 재굴림 초안 저장 규칙은 미확정입니다.",
-        "campaign_initialization_from_confirmed_character": "정본에 등록된 NPC 10명과 세력 21개를 초기화합니다. 개별 퀘스트·기연의 위치·조건·보상 원본 데이터는 아직 구체적으로 확정되지 않았습니다.",
+        "campaign_initialization_from_confirmed_character": "정본 NPC 10명·세력 21개와 승인된 초기 의뢰 8개·기연 16개·38방향 이동 경로를 배치합니다. 플레이어 탐색/발견 API와 퀘스트 완료·기여·보상 판정은 아직 연결되지 않았습니다.",
         "gameplay_action_api_and_ui_integration": "퀘스트 수락·자발적 포기, 정확한 정보 전달, 화폐 증여, 플레이어 가문 창설은 연결됐지만 전투·수련·퀘스트 완료/기여·보상·인벤토리 등 나머지 실제 행동을 UI와 세션에 연결해야 합니다.",
         "external_save_validator": "외부 저장 검증기가 아직 연결되지 않았습니다.",
     }
