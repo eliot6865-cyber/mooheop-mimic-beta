@@ -602,6 +602,9 @@ class GameState(CanonicalModel):
         trade_currency_event_ids = [trade.currency_event_id for trade in self.trades]
         trade_item_event_ids = [trade.item_event_id for trade in self.trades]
         trade_offer_ids = [offer.offer_id for offer in self.trade_offers]
+        pending_trade_offer_item_ids = [
+            offer.item_id for offer in self.trade_offers if offer.status == "대기"
+        ]
         trade_offer_tx_ids = [offer.currency_transaction_id for offer in self.trade_offers]
         trade_offer_currency_event_ids = [offer.currency_event_id for offer in self.trade_offers]
         trade_offer_item_event_ids = [offer.item_event_id for offer in self.trade_offers]
@@ -677,6 +680,7 @@ class GameState(CanonicalModel):
             ("trade_currency_event_id", trade_currency_event_ids),
             ("trade_item_event_id", trade_item_event_ids),
             ("trade_offer_id", trade_offer_ids),
+            ("pending_trade_offer_item_id", pending_trade_offer_item_ids),
             ("trade_offer_transaction_id", trade_offer_tx_ids),
             ("trade_offer_currency_event_id", trade_offer_currency_event_ids),
             ("trade_offer_item_event_id", trade_offer_item_event_ids),

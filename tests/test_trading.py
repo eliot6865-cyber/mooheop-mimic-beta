@@ -278,3 +278,35 @@ def test_direct_trade_cannot_bypass_an_existing_pending_trade_offer():
     assert offered.trade_offers[0].status == "대기"
     assert offered.trades == []
     assert len(offered.currency_transactions) == 0
+
+
+def test_game_state_rejects_multiple_pending_trade_offers_for_same_item():
+    from app.domain.models import TradeOfferRecord
+
+    state = trade_state()
+    first = create_trade_offer(
+        state, offer_id="offer-first", buyer_id="buyer", seller_id="seller",
+        item_id="item-trade", amount_wen=100, location_id="market",
+        buyer_agreed=True, seller_agreed=True, offer_event_id="event-first",
+        currency_transaction_id="tx-first", currency_event_id="event-first-money",
+        item_event_id="event-first-item", occurred_at="시각", current_shijin=2,
+    )
+    second_event = EventRecord(
+        event_id="event-second-offer", occurred_at="시각", location="market",
+        related_entities=["offer-second", "item-trade", "buyer", "seller"],
+        event_type="거래 제안", result="200문 합의",
+    )
+    second = TradeOfferRecord(
+        offer_id="offer-second", buyer_id="buyer", seller_id="seller",
+        item_id="item-trade", amount_wen=200, location_id="market",
+        created_at_shijin=2, buyer_agreed=True, seller_agreed=True,
+        status="대기", offer_event_id="event-second-offer",
+        currency_transaction_id="tx-second", currency_event_id="event-second-money",
+        item_event_id="event-second-item",
+    )
+    with pytest.raises(ValueError, match="duplicate pending_trade_offer_item_id"):
+        GameState.model_validate({
+            **first.model_dump(),
+            "trade_offers": [*first.trade_offers, second.model_dump()],
+            "events": [*first.events, second_event.model_dump()],
+        })
