@@ -170,3 +170,36 @@ def test_session_player_read_view_rejects_uncreated_player_without_changing_stat
     with pytest.raises(ValueError, match="player character has not been created"):
         session.read_player_view()
     assert session.snapshot().world_tick_shijin == 2
+
+
+
+def test_two_game_sessions_are_independent_even_when_created_from_the_same_state():
+    from app.domain.models import CharacterRecord
+
+    initial = GameState(
+        player=CharacterRecord(
+            character_id="player", name="주인공",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        world_state={"origin": "shared-input"},
+    )
+    session_a = GameSession(initial)
+    session_b = GameSession(initial)
+
+    session_a.apply(
+        lambda state: GameState.model_validate({
+            **state.model_dump(),
+            "world_state": {"origin": "session-a"},
+        }),
+        expected_world_tick=0,
+    )
+
+    assert session_a.snapshot().world_state == {"origin": "session-a"}
+    assert session_b.snapshot().world_state == {"origin": "shared-input"}
+    assert initial.world_state == {"origin": "shared-input"}
+
+    view_a = session_a.read_player_view()
+    view_b = session_b.read_player_view()
+    view_a["dashboard"]["character"]["name"] = "변조"
+    assert view_b["dashboard"]["character"]["name"] == "주인공"
+    assert session_b.snapshot().player.name == "주인공"
