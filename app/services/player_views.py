@@ -441,12 +441,21 @@ def get_player_combat_preparation(state: GameState) -> dict[str, Any]:
                 }
             player_side = encounter.side_by_participant.get(player_id, player_id)
             opponent_side = encounter.side_by_participant.get(opponent_id, opponent_id)
+            combat_group = next(
+                (group for group in encounter.combat_groups if opponent_id in group.participant_ids),
+                None,
+            )
             opponents.append({
                 "character_id": opponent_id,
                 "name": opponent.name,
                 "side": "아군" if opponent_side == player_side else "적군",
                 "is_defeated": opponent.hp is not None and opponent.hp <= 0,
                 "is_current_actor": encounter.current_actor_id == opponent_id,
+                "combat_group": None if combat_group is None else {
+                    "group_id": combat_group.group_id,
+                    "handling": combat_group.handling,
+                    "member_count": len(combat_group.participant_ids),
+                },
                 "public_profile": public_profile,
                 "known_information": [
                     {
@@ -476,6 +485,16 @@ def get_player_combat_preparation(state: GameState) -> dict[str, Any]:
             "current_actor_name": characters[encounter.current_actor_id].name if encounter.current_actor_id in characters else None,
             "turn_order": list(encounter.turn_order),
             "participant_count": len(encounter.participant_ids),
+            "combat_groups": [
+                {
+                    "group_id": group.group_id,
+                    "side": "아군" if group.side_id == encounter.side_by_participant.get(player_id, player_id) else "적군",
+                    "handling": group.handling,
+                    "member_count": len(group.participant_ids),
+                    "member_names": [characters[item].name for item in group.participant_ids if item in characters],
+                }
+                for group in encounter.combat_groups
+            ],
             "is_player_turn": encounter.current_actor_id == player_id,
             "player_ap_per_round": encounter.ap_per_round[player_id],
             "player_ap_remaining": encounter.ap_remaining[player_id],
