@@ -168,3 +168,4 @@ def test_help_panel_opens_existing_combat_growth_martial_arts_and_map_panels():
     assert '["지도·이동", 19]' in script
     assert 'if (playerReadModel || index === 16 || index === 28)' in script
     assert 'target.click()' in script
+    assert "else playerDataPanel.hidden = true" in script
