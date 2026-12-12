@@ -182,3 +182,26 @@ def test_world_status_panel_uses_public_rumors_only():
     assert '14: ["public_rumors", "세계에 공개된 소문과 정보"]' in script
     assert "? { public_rumors: value }" in script
     assert "비공개 정보는 주인공이 알고 있어도 이 패널에 노출하지 않습니다." in script
+
+
+
+def test_combat_panel_exposes_server_authoritative_actions_and_pending_response_controls():
+    from pathlib import Path
+
+    html = (Path(__file__).parents[1] / "app" / "static" / "index.html").read_text()
+    script = (Path(__file__).parents[1] / "app" / "static" / "app.js").read_text()
+    for control_id in (
+        "combat-controls", "combat-start-form", "combat-attack-form",
+        "combat-defense-form", "combat-npc-turn-form", "combat-response-form",
+    ):
+        assert f'id="{control_id}"' in html
+    for endpoint in (
+        "/api/v1/player/actions/combat/start",
+        "/api/v1/player/actions/combat/attack",
+        "/api/v1/player/actions/combat/activate-defense",
+        "/api/v1/player/actions/combat/npc-turn",
+        "/api/v1/player/actions/combat/respond",
+    ):
+        assert endpoint in script
+    assert 'value="evade"' in html
+    assert 'value="stand"' in html
