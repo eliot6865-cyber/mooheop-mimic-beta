@@ -200,6 +200,21 @@ class AcceptQuestRequest(BaseModel):
         return self
 
 
+class ClaimQuestItemRewardRequest(BaseModel):
+    """Claim the sole canonical shared item reward from a completed quest."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quest_id: str = Field(min_length=1, max_length=128)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def validate_quest_id(self):
+        if not self.quest_id.strip():
+            raise ValueError("quest_id cannot be blank")
+        return self
+
+
 class ShareInformationRequest(BaseModel):
     """Share one already-known fact accurately with a co-located character."""
 
@@ -619,6 +634,37 @@ def abandon_player_quest(payload: AcceptQuestRequest, request: Request) -> dict:
     return {
         "abandoned": True,
         "quest_id": payload.quest_id,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
+@app.post("/api/v1/player/actions/claim-quest-item-reward", tags=["player-actions"])
+def claim_player_quest_item_reward(payload: ClaimQuestItemRewardRequest, request: Request) -> dict:
+    """Claim the server-defined item pool for a completed quest as the authenticated player."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        state = PlayerQuestActions(session).claim_canonical_item_reward(
+            payload.quest_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    player_id = state.player.character_id
+    claim = next(
+        item.model_dump()
+        for item in reversed(state.quest_item_reward_claims)
+        if item.quest_id == payload.quest_id and item.character_id == player_id
+    )
+    item = next((item.model_dump() for item in state.items if item.item_id == claim["item_id"]), None)
+    return {
+        "claimed": True,
+        "quest_id": payload.quest_id,
+        "claim": claim,
+        "item": item,
         "persistence": "sqlite_autosave_unverified_restore_gated",
         "player": session.read_player_view(),
     }
