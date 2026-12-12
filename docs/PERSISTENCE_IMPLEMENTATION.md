@@ -131,3 +131,13 @@
 - 롤백 시 새 append-only ledger가 직전 최신 저장본을 parent로, 복원 대상을 `rollback_save_id`로 참조하고, 대상의 상태·규칙 해시·검증기 버전을 보존하는지 확인한다.
 - ledger append가 완료된 뒤 세션 상태가 대상 저장본과 동일하게 바뀌는지, 원본 대상 및 이후 저장본이 수정되지 않는지 확인한다.
 - 미검증 대상, 변조된 ledger 상태는 롤백 및 세션 변경 없이 거부한다.
+
+
+## 2026-12-13 검증 롤백 종단 테스트 및 자동 sidecar 실행
+
+- 검증된 과거 저장본과 최신 미검증 저장본이 공존할 때, 과거 검증본으로 롤백하는 전체 GameSession 경로를 테스트했다.
+- 성공 롤백은 immutable target/latest snapshot을 변경하지 않고 새 ledger만 append하며, ledger의 parent_save_id는 직전 최신 저장본, rollback_save_id는 검증된 target을 가리킨다. 저장 이후에만 in-memory GameState를 교체한다.
+- 미검증 target과 대상과 다른 상태를 담은 롤백 ledger는 원본 저장소 및 세션을 변경하지 않고 거부된다.
+- 컨테이너 감독자 app.services.runtime는 시작 전 및 기본 300초마다 별도 Python validator process를 실행한다. 실패 시 오류를 기록하고 재시도하며, 미검증 저장본의 활성화 금지 규칙을 유지한다.
+- CI run 48992755342 / commit 6e902f4386069b3cedd4bfc67f3d1173ab79fc0f: **993 passed / 0 failed**, JS syntax, Docker build, container /health smoke test 통과.
+- sidecar는 GameState schema/내부 정합성/정본 해시/버전/parent chain 검사다. 제3자 의미 검증이나 서사적 진실성 보증으로 과장하지 않는다.
