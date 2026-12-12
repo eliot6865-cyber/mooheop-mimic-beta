@@ -84,5 +84,5 @@ def test_preview_accepts_d1000_constitution_rarity_and_resolves_subtype():
         "attribute": "중성",
         "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
-    assert result["creation_field_status"]["constitution"]["status"] == "rarity_classified_subtype_unresolved"
+    assert result["creation_field_status"]["constitution"]["status"] == "resolved"
     assert result["hp_preview"]["final_max_hp"] is None
