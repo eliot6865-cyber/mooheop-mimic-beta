@@ -442,3 +442,24 @@ def test_quest_item_reward_claim_survives_later_item_ownership_transfer():
     )
     assert transferred.items[0].owner_id == "npc-b"
     assert transferred.quest_item_reward_claims[0].character_id == "npc-a"
+
+
+def test_game_state_rejects_quest_item_claim_with_tampered_acquisition_provenance():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(reward_definition_id="reward-herb", category="영약", name="설령초", quantity=1).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    claimed = claim_quest_item_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        reward_definition_id="reward-herb", total_quantity=5,
+        claim_id="item-claim-a", item_id="item-a", event_id="item-event-a",
+        occurred_at="시각", location_id="reward-hall", current_shijin=3,
+    )
+    item = claimed.items[0].model_copy(update={"source": {"forged": True}})
+    with pytest.raises(ValueError, match="lost its acquisition provenance"):
+        GameState.model_validate({**claimed.model_dump(), "items": [item.model_dump()]})

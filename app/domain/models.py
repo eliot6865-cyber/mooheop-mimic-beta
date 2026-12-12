@@ -1387,6 +1387,7 @@ __all__ = [
     "QuestRecord",
     "QuestParticipationRecord",
     "QuestRewardClaimRecord",
+    "QuestItemRewardClaimRecord",
     "RelationshipRecord",
     "SaveRecord",
 ]
