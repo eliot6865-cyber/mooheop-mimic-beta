@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
 from app.services.account_runtime import AccountSessionRegistry, UnverifiedSaveOnRestart
-from app.services.character_creation import available_starting_backgrounds, create_initial_campaign
+from app.services.character_creation import STARTING_BACKGROUNDS, available_starting_backgrounds, create_initial_campaign
 from app.services.initial_world import initialize_canonical_world
 from uuid import uuid4
 
@@ -55,7 +55,7 @@ from app.rules.character import (
     resolve_initial_core_stats,
 )
 from app.rules.combat import classify_weapon_affinity_roll, weapon_affinity_numeric_modifier
-from app.rules.calculations import calculate_max_hp
+from app.rules.calculations import calculate_max_hp, calculate_max_mp
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -124,11 +124,18 @@ class RandomCharacterRollPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     weapon_type: str = Field(min_length=1, max_length=40)
+    background_id: str | None = Field(default=None, min_length=1, max_length=64)
 
     @model_validator(mode="after")
     def validate_weapon_type(self):
         if not self.weapon_type.strip():
             raise ValueError("weapon_type cannot be blank")
+        if self.background_id is not None:
+            background = STARTING_BACKGROUNDS.get(self.background_id)
+            if background is None:
+                raise ValueError("unknown starting background")
+            if self.weapon_type != background.weapon_type:
+                raise ValueError("weapon_type does not match the selected background")
         return self
 
 
@@ -267,6 +274,7 @@ class CharacterRollPreviewRequest(BaseModel):
     talent_roll: Annotated[StrictInt, Field(ge=1, le=100)]
     core_stat_rolls: dict[str, StrictInt]
     weapon_type: str | None = None
+    background_id: str | None = Field(default=None, min_length=1, max_length=64)
     weapon_affinity_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
     constitution_roll: Annotated[StrictInt, Field(ge=1, le=1000)] | None = None
     yin_yang_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
@@ -277,6 +285,12 @@ class CharacterRollPreviewRequest(BaseModel):
             raise ValueError("weapon_type and weapon_affinity_roll must be supplied together")
         if self.weapon_type is not None and not self.weapon_type.strip():
             raise ValueError("weapon_type cannot be blank")
+        if self.background_id is not None:
+            background = STARTING_BACKGROUNDS.get(self.background_id)
+            if background is None:
+                raise ValueError("unknown starting background")
+            if self.weapon_type is not None and self.weapon_type != background.weapon_type:
+                raise ValueError("weapon_type does not match the selected background")
         return self
 
 
@@ -378,6 +392,7 @@ def _character_creation_draft_view(session) -> dict:
         weapon_affinity_roll=rolls["weapon_affinity_roll"],
         constitution_roll=rolls["constitution_roll"],
         yin_yang_roll=rolls["yin_yang_roll"],
+        background_id=draft.background_id,
     ))
     preview["roll_source"] = "server_secure_random"
     preview["committed"] = False
@@ -985,16 +1000,29 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
                 "damage_bonus_percent": str(modifier.damage_bonus_percent),
             },
         }
-    unresolved = [
-        "constitution", "yin_yang", "weapon_affinity", "realm_and_substage",
-        "hp_and_mp", "meridians_and_dantian", "origin_and_starting_location",
-    ]
+    unresolved = ["constitution", "yin_yang", "weapon_affinity", "origin_and_starting_location"]
     if weapon_affinity is not None:
         unresolved.remove("weapon_affinity")
     if payload.constitution_roll is not None:
         unresolved.remove("constitution")
     if payload.yin_yang_roll is not None:
         unresolved.remove("yin_yang")
+    if payload.background_id is not None:
+        unresolved.remove("origin_and_starting_location")
+    initial_realm = "삼류"
+    initial_substage = "초입"
+    initial_meridian_capacity = 10
+    initial_dantian_capacity = 10
+    initial_max_hp = calculate_max_hp(
+        sta=core_stats["STA"], realm_bonus=0, constitution_bonus=0, permanent_bonus=0,
+    )
+    initial_max_mp = calculate_max_mp(
+        meridian_capacity=initial_meridian_capacity,
+        dantian_capacity=initial_dantian_capacity,
+        realm=initial_realm,
+        substage=initial_substage,
+    )
+    selected_background = STARTING_BACKGROUNDS.get(payload.background_id) if payload.background_id else None
     creation_field_status = {
         "talent": {
             "status": "resolved",
@@ -1029,20 +1057,24 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             ),
         },
         "realm_and_substage": {
-            "status": "unresolved",
-            "detail": "신규 캐릭터의 초기 경지·세부 단계 결정 규칙이 필요합니다.",
+            "status": "resolved",
+            "detail": "모든 신규 캐릭터는 삼류 초입에서 시작합니다.",
         },
         "hp_and_mp": {
-            "status": "partial",
-            "detail": "HP의 STA 반영분만 계산했습니다. 경지·체질·영구 보정과 초기 MP 산정이 남아 있습니다.",
+            "status": "resolved",
+            "detail": "HP=100+STA×2, MP=50+경맥 용량×2+단전 용량×2+경지/단계 보정. 초기 보정은 0입니다.",
         },
         "meridians_and_dantian": {
-            "status": "unresolved",
-            "detail": "초기 경맥·단전 수치와 생성 규칙이 필요합니다.",
+            "status": "resolved",
+            "detail": "초기 경맥 용량과 단전 용량은 각각 10이며 상태는 정상입니다.",
         },
         "origin_and_starting_location": {
-            "status": "unresolved",
-            "detail": "플레이어 정체성·배경 선택 및 출신·시작 위치 결정이 필요합니다.",
+            "status": "resolved" if selected_background is not None else "unresolved",
+            "detail": (
+                f"{selected_background.label} 배경의 출신·직업·세력·시작 위치를 적용합니다."
+                if selected_background is not None
+                else "시작 배경을 선택하면 출신·직업·세력·시작 위치가 결정됩니다."
+            ),
         },
     }
     return {
@@ -1058,6 +1090,17 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             stat: {"roll": roll, "value": core_stats[stat]}
             for stat, roll in payload.core_stat_rolls.items()
         },
+        "background": (
+            {
+                "background_id": selected_background.background_id,
+                "label": selected_background.label,
+                "origin": selected_background.region,
+                "starting_location": selected_background.location,
+                "occupation": selected_background.occupation,
+                "faction": selected_background.faction,
+            }
+            if selected_background is not None else None
+        ),
         "weapon_affinity": weapon_affinity,
         "constitution_rarity": (
             {
@@ -1088,13 +1131,15 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
         },
         "hp_preview": {
             "sta_component": core_stats["STA"] * 2,
-            "base_before_unresolved_bonuses": calculate_max_hp(
-                sta=core_stats["STA"], realm_bonus=0,
-                constitution_bonus=0, permanent_bonus=0,
-            ),
-            "unresolved_components": ["realm_bonus", "constitution_bonus", "permanent_bonus"],
-            "final_max_hp": None,
-            "formula": "100 + (STA * 2) + realm_bonus + constitution_bonus + permanent_bonus",
+            "final_max_hp": initial_max_hp,
+            "final_max_mp": initial_max_mp,
+            "initial_realm": initial_realm,
+            "initial_substage": initial_substage,
+            "meridian_capacity": initial_meridian_capacity,
+            "dantian_capacity": initial_dantian_capacity,
+            "unresolved_components": [],
+            "hp_formula": "100 + (STA * 2) + realm_bonus + constitution_bonus + permanent_bonus",
+            "mp_formula": "50 + (경맥 용량 * 2) + (단전 용량 * 2) + 경지 보정 + 단계 보정",
             "preview_only": True,
         },
         "unresolved_creation_fields": unresolved,
@@ -1115,6 +1160,7 @@ def preview_random_character_rolls(payload: RandomCharacterRollPreviewRequest) -
         weapon_affinity_roll=secrets.randbelow(100) + 1,
         constitution_roll=secrets.randbelow(1000) + 1,
         yin_yang_roll=secrets.randbelow(100) + 1,
+        background_id=payload.background_id,
     )
     result = preview_character_rolls(generated)
     result["roll_source"] = "server_secure_random"
