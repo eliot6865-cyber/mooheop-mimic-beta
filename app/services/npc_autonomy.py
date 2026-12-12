@@ -1,7 +1,9 @@
 """Deterministic NPC travel, message delivery, and opportunity state services.
 
-All IDs, route estimates, event times, and precondition outcomes are supplied
-by the caller. These services do not generate IDs or invent travel speeds.
+Travel uses only stored route records and deterministic path selection. Goal
+and event IDs are derived from existing canonical IDs; calendar timestamps and
+explicit scenario preconditions remain caller-supplied. No travel speed is
+invented by these services.
 """
 import heapq
 from decimal import Decimal
