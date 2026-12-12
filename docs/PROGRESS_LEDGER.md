@@ -248,3 +248,12 @@
 - 아직 공개 HTTP/UI 연결, NPC 공격 턴/전술적 행동 선택, 수동 방어·반격·다수 전투·상태/부상/거리/환경 연동은 완료되지 않았다.
 - CI run 48978286284, commit 826d70003a1b412859598807c83982c79de659bc: **893 passed, 0 failed**; browser JavaScript syntax check passed.
 - 이 작업은 전투 핵심 엔진의 일부 경계를 연결한 것이므로 전체 진행률은 종합 단계 감사를 마치기 전까지 유지한다.
+
+
+## 2026-12-12 플레이어 세션 능동 방어 행동 연결
+
+- PlayerCombatActions.activate_defense는 현재 플레이어 턴과 소유한 능동 방어 초식을 검증한 뒤 기존 활성 방어 전이를 호출한다.
+- 사건 ID/시각은 서버 생성, AP 1 및 초식 데이터의 명시 MP 비용은 원자적으로 차감한다. 누락된 MP 비용은 거부한다.
+- 테스트는 정상 발동, AP/MP 차감, 방어 상태 저장, 불완전 데이터 거부 및 세션 불변성을 확인한다.
+- 공개 HTTP/UI 연결은 보류한다. NPC 선공 공격과 플레이어의 회피/방어 응답을 처리할 안전한 대기 응답 상태가 먼저 필요하다.
+- CI run 48978491392, commit ea019a03802161c20cd69428aed8f4ca91c40fcc: **895 passed, 0 failed**; browser JavaScript syntax check passed.
