@@ -103,6 +103,15 @@ def get_player_economy(state: GameState) -> dict[str, Any]:
 
 def get_player_quest_board(state: GameState) -> list[dict[str, Any]]:
     """Expose only publicly announced, still-open quests without reward or NPC secrets."""
+    def serialize(value: Any) -> Any:
+        if hasattr(value, "model_dump"):
+            return value.model_dump(mode="json")
+        if isinstance(value, list):
+            return [serialize(item) for item in value]
+        if isinstance(value, dict):
+            return {key: serialize(item) for key, item in value.items()}
+        return value
+
     public_quest_ids = {
         info.subject_id for info in state.information
         if info.visibility == "공개"
@@ -124,10 +133,10 @@ def get_player_quest_board(state: GameState) -> list[dict[str, Any]]:
             "grade": quest.grade,
             "client": quest.client,
             "objective": quest.objective,
-            "conditions": _json(quest.conditions),
-            "restrictions": _json(quest.restrictions),
+            "conditions": serialize(quest.conditions),
+            "restrictions": serialize(quest.restrictions),
             "deadline": quest.deadline,
-            "risk": _json(quest.risk),
+            "risk": serialize(quest.risk),
             "status": quest.status,
             "acceptance_mode": quest.acceptance_mode,
             "accepted_participant_count": len(participations),
