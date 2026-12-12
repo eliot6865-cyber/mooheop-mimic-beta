@@ -36,8 +36,13 @@ def get_player_dashboard(state: GameState) -> dict[str, Any]:
         item for item in state.combat_encounters
         if player_id in item.participant_ids and item.status == "진행중"
     ]
+    character_view = _json(player)
+    # These internal character ledgers have dedicated, narrower projections.
+    # Keeping them out of the dashboard prevents bypassing their visibility rules.
+    for private_field in ("relationships", "known_information", "secrets", "schedule"):
+        character_view.pop(private_field, None)
     return {
-        "character": _json(player),
+        "character": character_view,
         "world_clock": {
             "tick": state.world_tick_shijin,
             "datetime": format_world_datetime(state.world_tick_shijin),
