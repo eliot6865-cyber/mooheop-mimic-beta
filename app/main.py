@@ -808,6 +808,7 @@ def start_player_combat(payload: CombatStartRequest, request: Request) -> dict:
             participant_ids=[state.player.character_id, target.character_id],
             location_id=location_id,
             occurred_at=format_world_datetime(state.world_tick_shijin),
+            quest_id=payload.quest_id,
             expected_world_tick=payload.expected_world_tick,
         )
     except ValueError as exc:
@@ -909,6 +910,7 @@ def discover_player_opportunity(payload: DiscoverOpportunityRequest, request: Re
     try:
         PlayerOpportunityActions(session).discover(
             payload.opportunity_id,
+            quest_id=payload.quest_id,
             expected_world_tick=payload.expected_world_tick,
         )
     except ValueError as exc:
