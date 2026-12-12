@@ -56,6 +56,7 @@ from app.services.session import GameSession
 from app.services.player_combat_actions import PlayerCombatActions
 from app.services.player_training_actions import PlayerTrainingActions
 from app.services.player_travel_actions import PlayerTravelActions
+from app.services.player_opportunity_actions import PlayerOpportunityActions
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_family_actions import PlayerFamilyActions
 from app.services.player_information_actions import PlayerInformationActions
