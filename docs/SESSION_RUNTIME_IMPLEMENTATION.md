@@ -55,3 +55,13 @@
 - Latest-save activation validates the exact SaveRecord returned by the latest-snapshot query rather than querying the database a second time; this prevents a concurrent append from changing which snapshot is actually validated during activation.
 
 - The latest-snapshot path uses `restore_verified_save_record` on the exact detached SaveRecord selected by `latest_save`, avoiding a second lookup between selection and verification.
+
+
+## Account-bound automatic persistence mode
+
+- `GameSession` can be constructed with all three trusted persistence inputs: `save_store`, an already-authenticated `account_id`, and a caller-supplied `save_record_factory`. Partial configuration is rejected.
+- When configured, the existing `apply` and `advance_time` methods automatically use persist-before-activate transitions. Existing player action adapters therefore inherit durable commits without adding account IDs or persistence code to each action.
+- The record factory remains responsible for caller-approved save IDs/version/timestamps; no ID-generation policy is invented.
+- A failed transition or SQLite append leaves the active state unchanged. Snapshots created by this path remain `미검증` until an actual external validator is connected.
+- This is an internal trusted-server mode. It does not authenticate the account ID, create a login/session endpoint, or expose player mutations over HTTP.
+- Tests cover automatic action and world-clock persistence, partial/invalid configuration rejection, persistence failure atomicity, and a player progression adapter committing through the configured session.
