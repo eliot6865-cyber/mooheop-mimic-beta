@@ -324,7 +324,7 @@ def test_character_preview_classifies_constitution_rarity_but_preserves_unknown_
         "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": None,
     }
     assert payload["unclassified_rolls"] == {}
-    assert "constitution" in payload["unresolved_creation_fields"]
+    assert "constitution" not in payload["unresolved_creation_fields"]
 
 
 def test_character_preview_rejects_invalid_constitution_and_yin_yang_rolls():

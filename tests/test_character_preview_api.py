@@ -39,7 +39,8 @@ def test_random_character_preview_uses_only_supported_rolls_and_never_commits(mo
     assert result["weapon_affinity"]["roll"] == 97
     assert result["weapon_affinity"]["grade"] == "천부적"
     assert result["constitution_rarity"] == {
-        "roll": 999, "rarity": "전설", "subtype": None, "mechanical_effect": None,
+        "roll": 999, "rarity": "전설", "subtype": "음양조화체",
+        "attribute": "중성", "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
     assert result["yin_yang_tendency"] == {
         "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": None,
