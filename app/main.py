@@ -312,6 +312,7 @@ class CharacterRollPreviewRequest(BaseModel):
 class CombatStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target_id: str = Field(min_length=1, max_length=128)
+    quest_id: str | None = Field(default=None, min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
@@ -321,6 +322,7 @@ class CombatActionRequest(BaseModel):
     target_id: str | None = Field(default=None, min_length=1, max_length=128)
     martial_art_id: str | None = Field(default=None, min_length=1, max_length=128)
     technique_id: str | None = Field(default=None, min_length=1, max_length=128)
+    quest_id: str | None = Field(default=None, min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
@@ -334,18 +336,21 @@ class CombatResponseRequest(BaseModel):
 class AcquireOpportunityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     opportunity_id: str = Field(min_length=1, max_length=128)
+    quest_id: str | None = Field(default=None, min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
 class DiscoverOpportunityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     opportunity_id: str = Field(min_length=1, max_length=128)
+    quest_id: str | None = Field(default=None, min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
 class PlayerTravelRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     destination_location_id: str = Field(min_length=1, max_length=128)
+    quest_id: str | None = Field(default=None, min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
@@ -688,6 +693,7 @@ def share_player_information(payload: ShareInformationRequest, request: Request)
             mode="정확전달",
             event_id=event_id,
             occurred_at=format_world_datetime(state.world_tick_shijin),
+            quest_id=payload.quest_id,
             expected_world_tick=payload.expected_world_tick,
         )
     except ValueError as exc:
@@ -819,6 +825,7 @@ def player_combat_attack(payload: CombatActionRequest, request: Request) -> dict
         PlayerCombatActions(session).attack(
             encounter_id=payload.encounter_id, target_id=payload.target_id,
             martial_art_id=payload.martial_art_id, technique_id=payload.technique_id,
+            quest_id=payload.quest_id,
             expected_world_tick=payload.expected_world_tick,
         )
     except ValueError as exc:
@@ -879,6 +886,7 @@ def acquire_player_opportunity(payload: AcquireOpportunityRequest, request: Requ
     try:
         PlayerOpportunityActions(session).acquire(
             payload.opportunity_id,
+            quest_id=payload.quest_id,
             expected_world_tick=payload.expected_world_tick,
         )
     except ValueError as exc:
@@ -923,6 +931,7 @@ def start_player_travel(payload: PlayerTravelRequest, request: Request) -> dict:
     try:
         PlayerTravelActions(session).start_travel(
             payload.destination_location_id,
+            quest_id=payload.quest_id,
             expected_world_tick=payload.expected_world_tick,
         )
     except ValueError as exc:
