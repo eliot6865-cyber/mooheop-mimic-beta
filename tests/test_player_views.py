@@ -75,6 +75,8 @@ def test_player_dashboard_uses_canonical_clock_and_own_counters():
 
 
 def test_player_inventory_separates_ownership_from_physical_custody():
+    from app.services.inventory import record_item_transfer
+
     state = base_state()
     state = GameState.model_validate({
         **state.model_dump(),
@@ -98,9 +100,47 @@ def test_player_inventory_separates_ownership_from_physical_custody():
                         event_type="물품 획득", result="획득"),
         ],
     })
+    state = record_item_transfer(
+        state,
+        item_id="stored",
+        event=EventRecord(
+            event_id="stored-transfer",
+            occurred_at="이후",
+            location="낙양",
+            related_entities=["stored", "player", "npc"],
+            event_type="물품 소유·보유 상태 변경",
+            result="위탁 보관",
+            information_visibility="공개",
+        ),
+        transfer_kind="위탁",
+        new_owner_id=None,
+        new_holder_id="npc",
+        new_location="낙양",
+    )
+    state = record_item_transfer(
+        state,
+        item_id="borrowed",
+        event=EventRecord(
+            event_id="borrowed-private-transfer",
+            occurred_at="이후",
+            location="장안",
+            related_entities=["borrowed", "player", "npc"],
+            event_type="물품 소유·보유 상태 변경",
+            result="비공개 이전",
+            information_visibility="비공개",
+        ),
+        transfer_kind="반환",
+        new_owner_id=None,
+        new_holder_id="npc",
+        new_location="장안",
+    )
     view = get_player_inventory(state)
-    assert [item["item_id"] for item in view["held"]] == ["held", "borrowed"]
+    assert [item["item_id"] for item in view["held"]] == ["held"]
     assert [item["item_id"] for item in view["owned_elsewhere"]] == ["stored"]
+    history_ids = {entry["event"]["event_id"] for entry in view["transfer_history"]}
+    assert "stored-transfer" in history_ids
+    assert "borrowed-private-transfer" not in history_ids
+    assert {"acq-held", "acq-stored", "acq-borrowed"}.issubset(history_ids)
 
 
 def test_quest_journal_excludes_quests_without_player_participation():
