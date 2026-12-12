@@ -621,3 +621,41 @@ def test_player_quest_journal_excludes_other_characters_item_reward_claims():
         "player-item-claim"
     ]
     assert "npc-item-claim" not in str(journal)
+
+
+def test_player_combat_history_excludes_encounters_without_player_participation():
+    from app.domain.models import CombatEncounterRecord
+
+    state = base_state()
+    encounters = [
+        CombatEncounterRecord(
+            encounter_id="player-encounter",
+            participant_ids=["player", "npc"],
+            turn_order=["player", "npc"],
+            ap_per_round={"player": 2, "npc": 2},
+            ap_remaining={"player": 2, "npc": 2},
+            current_actor_id="player",
+            location_id="장안",
+            started_at_shijin=0,
+        ),
+        CombatEncounterRecord(
+            encounter_id="npc-encounter",
+            participant_ids=["npc", "npc2"],
+            turn_order=["npc", "npc2"],
+            ap_per_round={"npc": 2, "npc2": 2},
+            ap_remaining={"npc": 2, "npc2": 2},
+            current_actor_id="npc",
+            location_id="낙양",
+            started_at_shijin=0,
+        ),
+    ]
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "combat_encounters": [item.model_dump() for item in encounters],
+    })
+
+    history = get_player_combat_history(state)
+    assert [item["encounter_id"] for item in history["encounters"]] == [
+        "player-encounter"
+    ]
+    assert history["actions"] == []
