@@ -146,14 +146,18 @@ def test_known_information_is_displayed_in_the_canonical_correspondence_panel():
     assert "informationShareControls.hidden = index !== 26" in script
     assert "populateInformationShareOptions()" in script
 
-def test_save_panel_lists_account_save_metadata_without_offering_restore():
+def test_save_panel_lists_metadata_and_offers_only_verified_restore_or_rollback():
     page = client.get("/ui")
     script = client.get("/static/app.js").text
     assert page.status_code == 200
     assert '16: ["save_records", "계정별 저장본과 검증 상태"]' in script
     assert 'fetch("/api/v1/player/saves"' in script
-    assert "JSON.stringify(result, null, 2)" in script
-    assert "저장본 복원 검증 대기 · 저장 목록 확인 가능" in script
+    assert '"/restore"' in script
+    assert '"/rollback"' in script
+    assert '["검증 통과", "롤백 완료"].includes(save.validation_result)' in script
+    assert "검증본 활성화" in script
+    assert "이 저장본으로 롤백" in script
+    assert "result.activation_available" in script
 
 def test_help_panel_opens_existing_combat_growth_martial_arts_and_map_panels():
     page = client.get("/ui")
