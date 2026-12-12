@@ -983,3 +983,63 @@ def test_authenticated_player_completes_quest_only_from_actor_scoped_evidence(mo
     assert response.json()["completed"] is True
     assert response.json()["participant_status"] == "완료"
     assert response.json()["quest_status"] == "완료"
+
+
+
+def test_authenticated_save_restore_and_rollback_endpoints_use_server_validation_config(monkeypatch):
+    from app.domain.models import GameState, SaveRecord
+    from app.domain.calendar import format_world_datetime
+    from app.services.account_runtime import AccountSessionRegistry
+
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch)
+    account = "kakao:9001"
+    registry = AccountSessionRegistry(
+        expected_rules_hash="sha256:active-canonical-rules",
+        expected_validator_version="validator-1",
+    )
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    state = GameState(world_state={"checkpoint": "verified"})
+    record = SaveRecord(
+        save_id="verified-api-save",
+        save_version=1,
+        created_at="2026-12-12T00:00:00Z",
+        in_game_datetime=format_world_datetime(state.world_tick_shijin),
+        rule_version="1.1",
+        world_version="2.0",
+        rules_hash="sha256:active-canonical-rules",
+        validator_version="validator-1",
+        validation_execution_id="api-validation-1",
+        last_validated_at="2026-12-12T00:00:00Z",
+        validation_result="검증 통과",
+        state=state,
+    )
+    registry._store.save(account, record)
+
+    listing = client.get("/api/v1/player/saves")
+    assert listing.status_code == 200
+    assert listing.json()["activation_available"] is True
+    assert listing.json()["saves"][0]["validation_result"] == "검증 통과"
+
+    restored = client.post(f"/api/v1/player/saves/{record.save_id}/restore", json={})
+    assert restored.status_code == 200
+    assert restored.json()["restored"] is True
+    assert restored.json()["world_tick_shijin"] == 0
+
+    session = registry.get_or_create(account)
+    session.apply(lambda current: current.model_copy(update={"world_state": {"checkpoint": "newer"}}))
+    rolled_back = client.post(f"/api/v1/player/saves/{record.save_id}/rollback", json={})
+    assert rolled_back.status_code == 200
+    assert rolled_back.json()["rolled_back"] is True
+    assert rolled_back.json()["rollback_ledger_appended"] is True
+    assert session.snapshot().world_state == {"checkpoint": "verified"}
+
+
+def test_authenticated_save_restore_endpoint_stays_blocked_without_active_rules_hash(monkeypatch):
+    from app.services.account_runtime import AccountSessionRegistry
+
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch)
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    response = client.post("/api/v1/player/saves/any-save/restore", json={})
+    assert response.status_code == 503
+    assert "rules hash" in response.json()["detail"]
