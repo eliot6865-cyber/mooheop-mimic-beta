@@ -255,8 +255,16 @@ def advance_character_ages(
     updated_by_id = {}
     new_events = []
     existing_event_ids = {event.event_id for event in state.events}
+    deceased_character_ids = {death.character_id for death in state.deaths}
     for character in characters:
-        if character.life_status == "사망" or (isinstance(character.life_status, dict) and character.life_status.get("status") == "사망"):
+        if (
+            character.character_id in deceased_character_ids
+            or character.life_status == "사망"
+            or (
+                isinstance(character.life_status, dict)
+                and character.life_status.get("status") == "사망"
+            )
+        ):
             updated_by_id[character.character_id] = character
             continue
         if character.birth_tick is None:
