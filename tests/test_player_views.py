@@ -188,7 +188,9 @@ def test_player_character_sheet_projects_only_players_canonical_character_fields
         "realm": "삼류",
         "realm_stage": "초입",
         "hp": 180,
+        "max_hp": 200,
         "mp": 60,
+        "max_mp": 80,
         "xp": {"STR": 15, "AGI": 20},
         "insights": {"sword": 35},
         "martial_arts": [MartialArtRecord(
@@ -206,6 +208,9 @@ def test_player_character_sheet_projects_only_players_canonical_character_fields
     assert sheet["identity"]["age"] == 22
     assert sheet["cultivation"]["realm"] == "삼류"
     assert sheet["cultivation"]["hp"] == 180
+    assert sheet["cultivation"]["max_hp"] == 200
+    assert sheet["cultivation"]["mp"] == 60
+    assert sheet["cultivation"]["max_mp"] == 80
     assert sheet["growth"]["core_stat_xp"] == {"STR": 15, "AGI": 20}
     assert sheet["growth"]["insights"] == {"sword": 35}
     assert sheet["martial_arts"][0]["martial_art_id"] == "sword-art"
