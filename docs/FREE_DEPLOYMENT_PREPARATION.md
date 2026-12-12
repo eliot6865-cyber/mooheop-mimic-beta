@@ -1,0 +1,78 @@
+# 무료 배포 준비 및 운영 조건
+
+상태: 범용 컨테이너 준비 완료 / 무료 호스팅 대상 미선정 / 외부 검증기 미연결
+
+## 배포 원칙
+
+- 유료 서버·호스팅·데이터베이스·API·Runner·도메인을 사용하지 않는다.
+- 호스팅 제공자와 도메인은 사용자가 직접 선택한다. 이 문서는 특정 제공자나 도메인을 대신 선택하지 않는다.
+- 무료 플랜이라도 영속 쓰기 디스크가 없으면 계정별 SQLite 저장 지속성을 보장할 수 없다. 임시 파일 시스템만 제공하는 무료 호스팅에는 실제 플레이 데이터를 저장하지 않는다.
+- 현재 playable_beta=false다. 외부 저장 검증기와 남은 핵심 플레이 통합 검증이 완료되기 전에는 공개 베타 완료로 표시하지 않는다.
+
+## 컨테이너
+
+저장소 루트의 Dockerfile은 Python 3.11 기반의 비루트 실행 컨테이너를 만든다.
+
+로컬 빌드:
+
+```sh
+docker build -t mooheop-mimic-beta .
+```
+
+로컬 실행 예시:
+
+```sh
+docker run --rm -p 8000:8000 \
+  -v wuxia-rpg-data:/data \
+  -e PORT=8000 \
+  -e WUXIA_SAVE_DB_PATH=/data/wuxia_saves.sqlite3 \
+  -e COOKIE_SECURE=false \
+  mooheop-mimic-beta
+```
+
+운영에서는 COOKIE_SECURE=true를 사용한다. 위 명령은 로컬 HTTP 개발 예시일 뿐이며, 운영용 인증 비밀값을 포함하지 않는다.
+
+## 필수 운영 환경 변수
+
+| 변수 | 목적 |
+|---|---|
+| PORT | 플랫폼이 제공하는 HTTP 포트 (기본 8000) |
+| WUXIA_SAVE_DB_PATH | 영속 디스크 내부 SQLite 경로. 기본 /data/wuxia_saves.sqlite3 |
+| KAKAO_REST_API_KEY | Kakao Developers REST API 키 |
+| KAKAO_CLIENT_SECRET | Kakao Client Secret |
+| KAKAO_REDIRECT_URI | 사용자가 선택한 실제 배포 주소에 맞춘 OAuth 콜백 URI |
+| APP_SESSION_SECRET | 32바이트 이상 무작위 세션 서명 비밀값 |
+| COOKIE_SECURE | 운영 true, 로컬 HTTP 개발만 false |
+| WUXIA_RULE_VERSION | 활성 정본 규칙 버전 (기본 1.1) |
+| WUXIA_WORLD_VERSION | 활성 월드 데이터 버전 (기본 2.0) |
+| WUXIA_RULES_HASH | 현재 정본 규칙 해시. 검증 저장본 활성화에 필수 |
+| WUXIA_VALIDATOR_VERSION | 허용할 외부 검증기 버전 (선택) |
+
+실제 비밀값은 호스팅 환경 변수/Secret 저장소에만 입력하고 Git, PR, README, 채팅에 기록하지 않는다.
+
+## 런타임 제약
+
+- Uvicorn worker는 반드시 1개로 실행한다. 현재 계정 레지스트리와 GameSession은 프로세스 메모리 기반이며 다중 worker 간 공유되지 않는다.
+- /data는 영속 쓰기 디스크에 마운트한다. 컨테이너 재생성 후에도 SQLite 파일이 남아 있어야 한다.
+- GET /health는 프로세스 상태만 확인한다.
+- GET /api/v1/runtime/readiness는 실제 기능 경계를 보고한다. playable_beta=true를 수동으로 설정하지 않는다.
+- 재시작 시 최신 저장본이 외부 검증을 통과하고 활성 규칙 버전·월드 버전·규칙 해시와 일치할 때만 자동 활성화한다. 최신 저장본이 미검증이면 과거 저장본으로 조용히 후퇴하지 않는다.
+- 영속 디스크가 없는 무료 플랜은 데이터 지속성을 보장하지 못하므로 실제 플레이 계정에 사용하지 않는다.
+
+## 배포 전 체크리스트
+
+- [ ] 무료 플랜에 영속 디스크가 포함되는지, 재시작/재배포 후 유지되는지 확인
+- [ ] 단일 worker와 SQLite 파일 경로 설정
+- [ ] 카카오 Redirect URI를 실제 사용자가 선택한 도메인과 일치시킴
+- [ ] 모든 인증 비밀값을 호스팅 Secret에 등록
+- [ ] 외부 저장 검증기를 연결하고 검증 결과가 append-only 저장소에 기록되는지 확인
+- [ ] 검증된 저장본 자동 복원과 롤백을 실제 배포 환경에서 검증
+- [ ] 실제 Kakao 로그인, 새 계정 생성, 재시작 후 이어하기를 테스트
+- [ ] /api/v1/runtime/readiness의 모든 blocker가 해소되기 전에는 베타 공개 완료로 표시하지 않음
+
+## 현재 미완료
+
+- 무료 영속 디스크를 제공하는 호스팅 대상은 아직 선택하지 않았다.
+- 실제 도메인과 카카오 Redirect URI는 사용자가 선택해야 한다.
+- 외부 검증기 실행·결과 기록은 아직 연결되지 않았다.
+- 실제 호스팅 환경에서의 재시작·백업·복원·롤백 테스트는 아직 수행하지 않았다.
