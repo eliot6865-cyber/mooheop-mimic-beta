@@ -1377,6 +1377,7 @@ class GameState(CanonicalModel):
 
 
         parent_ids_by_child: dict[str, set[str]] = {}
+        deceased_character_ids = {death.character_id for death in self.deaths}
         for family in self.families:
             members = set(family.member_ids)
             if not members.issubset(character_id_set):
@@ -1405,7 +1406,11 @@ class GameState(CanonicalModel):
                 if marriage.status == "혼인":
                     if marriage.ended_event_id is not None or marriage.ended_at_shijin is not None:
                         raise ValueError(f"family {family.family_id} active marriage has an end record")
+                    if set(marriage.partner_ids) & deceased_character_ids:
+                        raise ValueError(f"family {family.family_id} active marriage includes a deceased partner")
                 else:
+                    if marriage.status == "사별" and not (set(marriage.partner_ids) & deceased_character_ids):
+                        raise ValueError(f"family {family.family_id} widowhood has no deceased partner")
                     end_event = events_by_id.get(marriage.ended_event_id)
                     expected_end_type = "혼인 해소" if marriage.status == "해소" else "사별"
                     if (
