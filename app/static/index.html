@@ -241,6 +241,15 @@
           </form>
           <p id="quest-accept-result" class="pending-footnote" role="status">퀘스트 수락은 참여 기록만 생성하며 완료·기여도·보상은 임의로 처리하지 않습니다.</p>
         </div>
+        <div id="quest-complete-controls" class="preview-card" hidden>
+          <h4>퀘스트 목표 증거 판정</h4>
+          <p>플레이어 본인의 확인된 행동 사건만으로 구조화된 목표를 판정합니다. 증거가 부족하거나 조건을 해석할 수 없으면 완료되지 않습니다.</p>
+          <form id="quest-complete-form">
+            <label>판정할 퀘스트 ID <input id="quest-complete-id" name="quest_id" type="text" minlength="1" maxlength="128" required></label>
+            <button type="submit" class="preview-submit">증거 확인 후 참여 완료</button>
+          </form>
+          <p id="quest-complete-result" class="pending-footnote" role="status">참여자 완료와 퀘스트 최종화는 구분되며, 다른 참여자가 진행 중이면 퀘스트는 계속 진행됩니다.</p>
+        </div>
         <div id="quest-abandon-controls" class="preview-card" hidden>
           <h4>퀘스트 포기</h4>
           <form id="quest-abandon-form">
