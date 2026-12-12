@@ -169,3 +169,10 @@ def test_help_panel_opens_existing_combat_growth_martial_arts_and_map_panels():
     assert 'if (playerReadModel || index === 16 || index === 28)' in script
     assert 'target.click()' in script
     assert "else playerDataPanel.hidden = true" in script
+
+def test_quest_panel_composes_public_board_and_player_participation_journal():
+    script = client.get("/static/app.js").text
+    assert '13: ["quest_board", "공개 의뢰와 플레이어의 참여 기록"]' in script
+    assert "available_quests: value" in script
+    assert "participation_journal: playerReadModel.quest_journal || []" in script
+    assert "보상 템플릿과 NPC의 비공개 단서는 표시하지 않습니다." in script
