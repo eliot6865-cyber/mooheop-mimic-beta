@@ -118,6 +118,7 @@ def runtime_readiness() -> dict:
     blocker_messages = {
         "authenticated_account_identity": "계정 인증과 계정별 세션 선택 정책이 필요합니다.",
         "player_read_api_session_binding": "인증된 세션에 플레이어 읽기 모델을 연결해야 합니다.",
+        "durable_session_action_commits": "SQLite 저장 전이 기반은 있으나, 인증된 계정 세션과 모든 플레이어 행동을 실제 영속 런타임에 연결해야 합니다.",
         "character_creation_rules_incomplete": "체질·음양 분류, 초기 경지·MP·경맥/단전, 출신·시작 위치 규칙이 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "확정된 캐릭터로 초기 캠페인과 세계 상태를 생성해야 합니다.",
         "gameplay_action_api_and_ui_integration": "전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
