@@ -61,18 +61,13 @@
     1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
     2: ["character_sheet.condition", "확인된 부상과 상태"],
     3: ["character_sheet.martial_arts", "보유 무공과 초식"],
-    4: ["inventory", "보유·소유 물품"],
     5: ["inventory", "인벤토리와 물품 보유 상태"],
-    6: ["known_information", "플레이어가 확인한 정보"],
-    7: ["character_sheet.martial_arts", "습득한 무공 정보"],
-    8: ["inventory", "확인된 장비 및 물품"],
-    10: ["relationships", "플레이어가 인식한 관계"],
     11: ["combat_history", "플레이어가 참여한 전투 기록"],
     13: ["quest_journal", "플레이어가 참여한 퀘스트"],
     17: ["character_sheet.growth", "능력치·무공 성장 기록"],
     18: ["economy", "개인 화폐 및 거래 기록"],
     21: ["family_history", "확인된 가족·가문 기록"],
-    26: ["opportunity_journal", "발견한 기연 및 단서"],
+    25: ["opportunity_journal", "발견한 기연 및 단서"],
     27: ["chronicle", "종합 사건 연대기"]
   };
   function populateInformationShareOptions() {
@@ -101,10 +96,10 @@
     playerDataTitle.textContent = panels[index][0];
     questAcceptControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
-    informationShareControls.hidden = index !== 6;
+    informationShareControls.hidden = index !== 26;
     currencyGiftControls.hidden = index !== 18;
     familyCreateControls.hidden = index !== 27;
-    if (index === 6) populateInformationShareOptions();
+    if (index === 26) populateInformationShareOptions();
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
       playerDataContent.textContent = "현재 서버가 제공하는 안전한 플레이어 읽기 모델에 해당 항목이 없습니다.";
