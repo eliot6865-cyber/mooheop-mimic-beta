@@ -1,0 +1,113 @@
+import pytest
+from pydantic import ValidationError
+
+from app.domain.models import CharacterRecord, GameState
+from app.services.combat import resolve_attack_action, start_combat_encounter
+
+
+def fighter(character_id, name, *, hp=100, agi=50, arts=None):
+    from app.domain.models import MartialArtRecord, TechniqueRecord
+    return CharacterRecord(
+        character_id=character_id,
+        name=name,
+        realm="삼류",
+        realm_stage="초입",
+        hp=hp,
+        mp=100,
+        core_stats={"STR": 40, "AGI": agi, "STA": 40, "DUR": 30, "SENSE": 50},
+        martial_arts=arts or [],
+        location="yard",
+    )
+
+
+def player_attack_art():
+    from app.domain.models import MartialArtRecord, TechniqueRecord
+    return MartialArtRecord(
+        martial_art_id="sword",
+        name="기초검법",
+        category="검법",
+        martial_realm_stars=1,
+        overall_mastery_stars=1,
+        techniques=[TechniqueRecord(
+            technique_id="slash",
+            name="횡베기",
+            kind="공격",
+            ap_cost=1,
+            mp_cost=5,
+            base_damage=20,
+            mastery_stars=1,
+        )],
+    )
+
+
+def multi_state(*, npc_a_hp=1, npc_b_hp=100):
+    player = fighter("player", "주인공", arts=[player_attack_art()], agi=100)
+    npc_a = fighter("npc-a", "적대자 A", hp=npc_a_hp, agi=50)
+    npc_b = fighter("npc-b", "적대자 B", hp=npc_b_hp, agi=40)
+    return GameState(player=player, npcs=[npc_a, npc_b], world_tick_shijin=7)
+
+
+def start_multi(state):
+    return start_combat_encounter(
+        state,
+        encounter_id="multi-fight",
+        participant_ids=["player", "npc-a", "npc-b"],
+        turn_order=["player", "npc-a", "npc-b"],
+        side_by_participant={"player": "player-side", "npc-a": "enemy-side", "npc-b": "enemy-side"},
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+
+
+def test_multi_participant_encounter_validates_sides_turn_order_and_ap():
+    state = start_multi(multi_state())
+    encounter = state.combat_encounters[0]
+    assert encounter.participant_ids == ["player", "npc-a", "npc-b"]
+    assert encounter.turn_order == ["player", "npc-a", "npc-b"]
+    assert encounter.side_by_participant == {
+        "player": "player-side", "npc-a": "enemy-side", "npc-b": "enemy-side"
+    }
+    assert encounter.ap_per_round == {"player": 2, "npc-a": 2, "npc-b": 2}
+
+
+def test_multi_participant_encounter_rejects_missing_side_assignment():
+    from app.domain.models import CombatEncounterRecord
+    with pytest.raises(ValidationError, match="side map"):
+        CombatEncounterRecord(
+            encounter_id="bad-multi",
+            participant_ids=["player", "npc-a", "npc-b"],
+            turn_order=["player", "npc-a", "npc-b"],
+            ap_per_round={"player": 2, "npc-a": 2, "npc-b": 2},
+            ap_remaining={"player": 2, "npc-a": 2, "npc-b": 2},
+            current_actor_id="player",
+            location_id="yard",
+            started_at_shijin=7,
+        )
+
+
+def test_defeating_one_opponent_does_not_end_multi_enemy_combat():
+    state = start_multi(multi_state())
+    updated = resolve_attack_action(
+        state,
+        action_id="multi-action-1",
+        encounter_id="multi-fight",
+        actor_id="player",
+        target_id="npc-a",
+        martial_art_id="sword",
+        technique_id="slash",
+        hit_roll=100,
+        critical_roll=100,
+        evasion_selected=False,
+        evasion_roll=None,
+        event_id="multi-event-1",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+    encounter = updated.combat_encounters[0]
+    assert updated.npcs[0].hp == 0
+    assert encounter.status == "진행중"
+    assert encounter.winner_id is None
+    assert encounter.current_actor_id == "npc-b"
+    assert encounter.ap_remaining["npc-a"] == 0
+    assert encounter.ap_remaining["npc-b"] == 2
