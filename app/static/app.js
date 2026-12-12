@@ -268,7 +268,9 @@
         ? { available_quests: value, participation_journal: playerReadModel.quest_journal || [] }
         : index === 14
           ? { public_rumors: value }
-          : index === 27
+          : index === 26
+          ? { known_information: value, messages: playerReadModel.messages || [] }
+        : index === 27
           ? { chronicle: value, family_history: playerReadModel.family_history || [] }
           : index === 17
             ? { cultivation: playerReadModel.character_sheet.cultivation, growth: playerReadModel.character_sheet.growth, martial_arts: playerReadModel.character_sheet.martial_arts }
@@ -277,6 +279,8 @@
         ? "공개 의뢰 게시판과 플레이어의 참여·보상 기록. 보상 템플릿과 NPC의 비공개 단서는 표시하지 않습니다."
         : index === 14
           ? "세계에 공개된 소문만 표시합니다. 비공개 정보는 주인공이 알고 있어도 이 패널에 노출하지 않습니다."
+        : index === 26
+          ? "플레이어가 확인한 정보와 본인에게 실제 발신·도착한 서신 이력. 미도착 서신과 타인의 서신은 표시하지 않습니다."
           : index === 27
           ? "플레이어 관련 사건 및 가족·가문 기록"
           : description;
