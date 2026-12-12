@@ -87,5 +87,27 @@ class AccountSessionRegistry:
         account = self._validate_account_id(account_id)
         return len(self._store.list_saves(account))
 
+    def list_save_summaries(self, account_id: str) -> list[dict[str, object]]:
+        """Return account-scoped save metadata without exposing snapshot state."""
+        account = self._validate_account_id(account_id)
+        return [
+            {
+                "save_id": record.save_id,
+                "save_version": record.save_version,
+                "created_at": record.created_at,
+                "in_game_datetime": record.in_game_datetime,
+                "parent_save_id": record.parent_save_id,
+                "rule_version": record.rule_version,
+                "world_version": record.world_version,
+                "rules_hash": record.rules_hash,
+                "validator_version": record.validator_version,
+                "validation_execution_id": record.validation_execution_id,
+                "last_validated_at": record.last_validated_at,
+                "validation_result": record.validation_result,
+                "rollback_save_id": record.rollback_save_id,
+            }
+            for record in self._store.list_saves(account)
+        ]
+
 
 __all__ = ["AccountSessionRegistry", "UnverifiedSaveOnRestart"]
