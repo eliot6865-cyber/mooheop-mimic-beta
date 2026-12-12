@@ -8,6 +8,7 @@ from app.services.npc_autonomy import (
     record_opportunity_discovery,
 )
 from app.services.session import GameSession
+from app.services.quest_evidence import attach_quest_evidence_context
 
 
 def _location_id(location) -> str | None:
@@ -27,7 +28,7 @@ class PlayerOpportunityActions:
             raise TypeError("session must be a trusted GameSession")
         self._session = session
 
-    def discover(self, opportunity_id: str, *, expected_world_tick: int | None = None) -> GameState:
+    def discover(self, opportunity_id: str, *, quest_id: str | None = None, expected_world_tick: int | None = None) -> GameState:
         if not isinstance(opportunity_id, str) or not opportunity_id.strip():
             raise ValueError("opportunity ID is required")
 
@@ -51,7 +52,8 @@ class PlayerOpportunityActions:
                 if opportunity.precondition_key == "opportunity_open"
                 else {}
             )
-            return record_opportunity_discovery(
+            event_id = f"player-opportunity-discovered:{uuid4()}"
+            updated = record_opportunity_discovery(
                 state,
                 opportunity_id=opportunity_id,
                 character_id=player.character_id,
@@ -59,15 +61,16 @@ class PlayerOpportunityActions:
                 current_shijin=state.world_tick_shijin,
                 preconditions=preconditions,
                 discovery_id=f"player-opportunity-discovery:{uuid4()}",
-                event_id=f"player-opportunity-discovered:{uuid4()}",
+                event_id=event_id,
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 source="현장",
             )
+            return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=player.character_id) if quest_id else updated
 
         return self._session.apply(transition, expected_world_tick=expected_world_tick)
 
 
-    def acquire(self, opportunity_id: str, *, expected_world_tick: int | None = None) -> GameState:
+    def acquire(self, opportunity_id: str, *, quest_id: str | None = None, expected_world_tick: int | None = None) -> GameState:
         """Acquire a personally discovered opportunity and its canonical reward items."""
         if not isinstance(opportunity_id, str) or not opportunity_id.strip():
             raise ValueError("opportunity ID is required")
@@ -92,7 +95,8 @@ class PlayerOpportunityActions:
                 if opportunity.precondition_key == "opportunity_open"
                 else {}
             )
-            return record_opportunity_acquisition(
+            event_id = f"player-opportunity-acquired:{uuid4()}"
+            updated = record_opportunity_acquisition(
                 state,
                 opportunity_id=opportunity_id,
                 character_id=player.character_id,
@@ -100,9 +104,10 @@ class PlayerOpportunityActions:
                 current_shijin=state.world_tick_shijin,
                 preconditions=preconditions,
                 acquisition_id=f"player-opportunity-acquisition:{uuid4()}",
-                event_id=f"player-opportunity-acquired:{uuid4()}",
+                event_id=event_id,
                 occurred_at=format_world_datetime(state.world_tick_shijin),
             )
+            return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=player.character_id) if quest_id else updated
 
         return self._session.apply(transition, expected_world_tick=expected_world_tick)
 
