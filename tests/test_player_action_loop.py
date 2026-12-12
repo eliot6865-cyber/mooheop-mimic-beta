@@ -9,6 +9,7 @@ from app.domain.models import (
 )
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_inventory_actions import PlayerInventoryActions
+from app.services.player_family_actions import PlayerFamilyActions
 from app.services.player_quest_actions import PlayerQuestActions
 from app.services.player_progression_actions import PlayerProgressionActions
 from app.services.player_relationship_actions import PlayerRelationshipActions
@@ -71,6 +72,32 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     ))
 
     PlayerQuestActions(session).accept("quest-1", expected_world_tick=0)
+    family_actions = PlayerFamilyActions(session)
+    family_actions.create_family(
+        family_id="family-player",
+        name="주인공 가문",
+        event=EventRecord(
+            event_id="family-created",
+            occurred_at="서기 900년 1월 1일 자시",
+            location="장안",
+            related_entities=["player"],
+            event_type="가문 창설",
+            result="주인공이 가문을 창설함",
+        ),
+    )
+    family_actions.record_marriage(
+        family_id="family-player",
+        marriage_id="marriage-player-npc",
+        partner_ids=["player", "npc"],
+        event=EventRecord(
+            event_id="family-marriage",
+            occurred_at="서기 900년 1월 1일 자시",
+            location="장안",
+            related_entities=["player", "npc"],
+            event_type="혼인",
+            result="주인공과 동행인이 혼인함",
+        ),
+    )
     PlayerProgressionActions(session).apply_core_stat_xp(
         "STR", 100, expected_world_tick=0,
     )
@@ -143,6 +170,8 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     assert [entry["quest"]["quest_id"] for entry in view["quest_journal"]] == ["quest-1"]
     assert [item["item_id"] for item in view["inventory"]["held"]] == ["item-2"]
     assert view["inventory"]["owned_elsewhere"] == []
+    assert view["family_history"][0]["family_id"] == "family-player"
+    assert view["family_history"][0]["marriages"][0]["partner_ids"] == ["player", "npc"]
     assert view["economy"]["balance_wen"] == 600
     assert session.snapshot().player.core_stats["STR"] == 11
     assert [trade["trade_id"] for trade in view["economy"]["completed_trades"]] == ["trade-1"]
@@ -156,6 +185,7 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     ] == [("player", "npc", 15)]
     assert {event["event_id"] for event in view["chronicle"]} >= {
         "relationship-1", "item-gifted", "currency-gifted", "trade-payment-event", "trade-item-event",
+        "family-created", "family-marriage",
     }
 
     # Returned projections are detached; editing one cannot mutate the live session.
