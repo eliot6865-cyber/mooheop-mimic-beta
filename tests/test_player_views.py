@@ -462,3 +462,60 @@ def test_player_chronicle_excludes_explicitly_private_events():
     assert {event["event_id"] for event in chronicle} == {
         "public-related", "legacy-unknown"
     }
+
+
+def test_player_quest_journal_excludes_other_characters_reward_claims():
+    from app.domain.models import QuestItemRewardClaimRecord, QuestRewardClaimRecord
+
+    state = base_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [QuestRecord(quest_id="shared-quest", objective="공동 임무")],
+        "quest_participations": [
+            QuestParticipationRecord(
+                quest_id="shared-quest", character_id="player",
+                accepted_at_shijin=0, status="완료",
+            ),
+            QuestParticipationRecord(
+                quest_id="shared-quest", character_id="npc",
+                accepted_at_shijin=0, status="완료",
+            ),
+        ],
+        "quest_reward_claims": [
+            QuestRewardClaimRecord(
+                claim_id="player-currency", quest_id="shared-quest",
+                character_id="player", amount_wen=100, total_amount_wen=200,
+                payer_id="npc2", claimed_at_shijin=0,
+                transaction_id="player-tx", event_id="player-event",
+            ),
+            QuestRewardClaimRecord(
+                claim_id="npc-currency", quest_id="shared-quest",
+                character_id="npc", amount_wen=100, total_amount_wen=200,
+                payer_id="npc2", claimed_at_shijin=0,
+                transaction_id="npc-tx", event_id="npc-event",
+            ),
+        ],
+        "quest_item_reward_claims": [
+            QuestItemRewardClaimRecord(
+                claim_id="player-item", quest_id="shared-quest",
+                character_id="player", reward_definition_id="herb",
+                quantity=1, total_quantity=2, claimed_at_shijin=0,
+                item_id="player-herb", event_id="player-item-event",
+            ),
+            QuestItemRewardClaimRecord(
+                claim_id="npc-item", quest_id="shared-quest",
+                character_id="npc", reward_definition_id="herb",
+                quantity=1, total_quantity=2, claimed_at_shijin=0,
+                item_id="npc-herb", event_id="npc-item-event",
+            ),
+        ],
+    })
+
+    journal = get_player_quest_journal(state)
+    assert len(journal) == 1
+    assert journal[0]["currency_reward_claim"]["claim_id"] == "player-currency"
+    assert [claim["claim_id"] for claim in journal[0]["item_reward_claims"]] == [
+        "player-item"
+    ]
+    assert "npc-currency" not in str(journal)
+    assert "npc-item" not in str(journal)
