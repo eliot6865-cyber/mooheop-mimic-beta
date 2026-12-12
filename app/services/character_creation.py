@@ -1,0 +1,325 @@
+"""Canonical first-campaign character and background initialization.
+
+Background packages are product defaults approved for the beta. They grant
+only basic training records; no unverified technique damage, AP/MP cost,
+constitution effect, or hidden aptitude bonus is inferred here.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Mapping
+
+from app.domain.calendar import format_world_datetime
+from app.domain.models import (
+    CharacterRecord,
+    EventRecord,
+    GameState,
+    ItemRecord,
+    MartialArtRecord,
+    WeaponAffinityRecord,
+)
+from app.rules.calculations import calculate_max_hp, calculate_max_mp
+from app.rules.character import (
+    classify_constitution_rarity_roll,
+    classify_talent_roll,
+    classify_yin_yang_roll,
+    resolve_initial_core_stats,
+)
+from app.rules.combat import classify_weapon_affinity_roll
+
+
+@dataclass(frozen=True)
+class StartingBackground:
+    background_id: str
+    label: str
+    occupation: str
+    faction: str | None
+    region: str
+    location: str
+    weapon_type: str
+    training_name: str
+    training_category: str
+    currency_wen: int
+    weapon_name: str
+    weapon_weight_kg: str
+    clothing_name: str
+    clothing_weight_kg: str
+
+
+STARTING_BACKGROUNDS: dict[str, StartingBackground] = {
+    "shaolin_outer_disciple": StartingBackground(
+        "shaolin_outer_disciple", "소림 외문 제자", "문파 외문 제자", "소림 계통",
+        "중원·하남", "등봉 소실산 일대", "봉", "기초 봉술", "봉법", 300,
+        "하급 목봉", "1.2", "수련복", "0.8",
+    ),
+    "wudang_outer_disciple": StartingBackground(
+        "wudang_outer_disciple", "무당 외문 제자", "문파 외문 제자", "무당 계통",
+        "산남동도", "무당산 일대", "검", "기초 검식", "검법", 300,
+        "하급 철검", "1.4", "도복", "0.8",
+    ),
+    "huashan_outer_disciple": StartingBackground(
+        "huashan_outer_disciple", "화산 외문 제자", "문파 외문 제자", "화산 계통",
+        "중원·관중", "화산 일대", "검", "기초 검식", "검법", 300,
+        "하급 철검", "1.4", "수련복", "0.8",
+    ),
+    "qingcheng_outer_disciple": StartingBackground(
+        "qingcheng_outer_disciple", "청성 외문 제자", "문파 외문 제자", "청성 계통",
+        "사천·검남", "성도 서쪽 청성산 일대", "검", "기초 검식", "검법", 300,
+        "하급 철검", "1.4", "수련복", "0.8",
+    ),
+    "family_branch": StartingBackground(
+        "family_branch", "세가 방계", "가문 방계 무인", "모용세가",
+        "북방·하북", "하북 모용세가 근거지", "검", "가문 기초 검술", "검법", 1000,
+        "하급 철검", "1.4", "가문 평상복", "0.9",
+    ),
+    "escort_guard": StartingBackground(
+        "escort_guard", "표국 호위", "표국 호위 무인", "철위표국",
+        "중원·하남", "낙양", "도", "기초 호위 도법", "도법", 700,
+        "하급 환도", "1.5", "호위 복장", "1.0",
+    ),
+    "merchant_guard": StartingBackground(
+        "merchant_guard", "상단 호위", "상단 호위 무인", "칠성상회",
+        "강남·회남", "양주", "창", "기초 창술", "창법", 900,
+        "하급 장창", "2.0", "여행 호위복", "1.0",
+    ),
+    "wandering_martial_artist": StartingBackground(
+        "wandering_martial_artist", "유랑 무인", "유랑 무인", None,
+        "중원", "장안", "검", "기초 검식", "검법", 400,
+        "하급 철검", "1.4", "여행복", "0.9",
+    ),
+}
+
+_REQUIRED_IDS = {
+    "character_id",
+    "martial_art_id",
+    "starting_event_id",
+    "weapon_item_id",
+    "clothing_item_id",
+}
+
+
+def available_starting_backgrounds() -> list[dict[str, str | int | None]]:
+    """Return public choices only; no hidden world/NPC state is exposed."""
+    return [
+        {
+            "background_id": item.background_id,
+            "label": item.label,
+            "occupation": item.occupation,
+            "faction": item.faction,
+            "region": item.region,
+            "location": item.location,
+            "weapon_type": item.weapon_type,
+            "currency_wen": item.currency_wen,
+        }
+        for item in STARTING_BACKGROUNDS.values()
+    ]
+
+
+def create_initial_campaign(
+    *,
+    background_id: str,
+    ids: Mapping[str, str],
+    name: str,
+    age: int,
+    gender: str,
+    talent_roll: int,
+    core_stat_rolls: dict[str, int],
+    weapon_affinity_roll: int,
+    constitution_roll: int,
+    yin_yang_roll: int,
+) -> GameState:
+    """Create a complete, validated starting player state at 900-01-01 자시.
+
+    IDs are injected by the trusted caller because the canonical ID-generation
+    policy has not yet been selected. Dice results are also supplied by the
+    trusted server; this function never rolls or rerolls.
+    """
+    background = STARTING_BACKGROUNDS.get(background_id)
+    if background is None:
+        raise ValueError("unknown starting background")
+    if not isinstance(ids, Mapping) or set(ids) != _REQUIRED_IDS:
+        raise ValueError(f"ids must contain exactly: {', '.join(sorted(_REQUIRED_IDS))}")
+    for key, value in ids.items():
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{key} must be a non-empty string")
+    if len(set(ids.values())) != len(ids):
+        raise ValueError("all supplied character-start IDs must be unique")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("character name must not be blank")
+    if isinstance(age, bool) or not isinstance(age, int) or age < 0:
+        raise ValueError("age must be a non-negative integer")
+    if not isinstance(gender, str) or not gender.strip():
+        raise ValueError("gender must not be blank")
+
+    talent = classify_talent_roll(talent_roll)
+    stats = resolve_initial_core_stats(core_stat_rolls)
+    affinity_grade = classify_weapon_affinity_roll(weapon_affinity_roll)
+    constitution_rarity = classify_constitution_rarity_roll(constitution_roll)
+    yin_yang_type = classify_yin_yang_roll(yin_yang_roll)
+
+    # Neutral initial capacities are explicit beta defaults. Their only
+    # numerical use is the already-defined maximum-MP formula.
+    meridian_capacity = 10
+    dantian_capacity = 10
+    realm = "삼류"
+    realm_stage = "초입"
+    max_hp = calculate_max_hp(
+        sta=stats["STA"],
+        realm_bonus=0,
+        constitution_bonus=0,
+        permanent_bonus=0,
+    )
+    max_mp = calculate_max_mp(
+        meridian_capacity=meridian_capacity,
+        dantian_capacity=dantian_capacity,
+        realm=realm,
+        substage=realm_stage,
+    )
+
+    character_id = ids["character_id"]
+    location = {
+        "region": background.region,
+        "place": background.location,
+        "information_status": "확인",
+    }
+    player = CharacterRecord(
+        character_id=character_id,
+        name=name.strip(),
+        age=age,
+        gender=gender.strip(),
+        origin={
+            "background_id": background.background_id,
+            "label": background.label,
+        },
+        occupation=background.occupation,
+        faction=background.faction,
+        talent=talent.value,
+        constitution={
+            "rarity": constitution_rarity.value,
+            "roll": constitution_roll,
+            "subtype": None,
+            "effect_status": "미확정",
+        },
+        yin_yang={
+            "type": yin_yang_type.value,
+            "roll": yin_yang_roll,
+            "rarity": {
+                "중화": "일반",
+                "편음": "일반~희귀",
+                "편양": "일반~희귀",
+                "순음": "희귀~특수",
+                "순양": "희귀~특수",
+                "극음": "극희귀",
+                "극양": "극희귀",
+                "음양동체": "전설",
+            }[yin_yang_type.value],
+            "effect_status": "미확정",
+        },
+        weapon_affinity=WeaponAffinityRecord(
+            weapon_type=background.weapon_type,
+            grade=affinity_grade.value,
+            roll=weapon_affinity_roll,
+        ),
+        realm=realm,
+        realm_stage=realm_stage,
+        hp=max_hp,
+        max_hp=max_hp,
+        mp=max_mp,
+        max_mp=max_mp,
+        currency_wen=background.currency_wen,
+        core_stats=stats,
+        xp={key: 0 for key in stats},
+        meridians_dantian={
+            "meridian_capacity": meridian_capacity,
+            "meridian_capacity_xp": 0,
+            "meridian_condition": "정상",
+            "dantian_capacity": dantian_capacity,
+            "dantian_capacity_xp": 0,
+        },
+        martial_arts=[
+            MartialArtRecord(
+                martial_art_id=ids["martial_art_id"],
+                name=background.training_name,
+                category=background.training_category,
+                grade="기본",
+                manual_completeness="기초 동작만 전수; 개별 초식 수치 미확정",
+                techniques=[],
+                information_confidence="시작 배경에 따른 기초 교육",
+            )
+        ],
+        location=location,
+    )
+
+    event_id = ids["starting_event_id"]
+    event = EventRecord(
+        event_id=event_id,
+        occurred_at=format_world_datetime(0),
+        location=location,
+        cause={"type": "campaign_initialization", "background_id": background_id},
+        related_entities=[character_id],
+        event_type="캐릭터 생성 및 시작 물품 지급",
+        result={
+            "background": background.label,
+            "faction": background.faction,
+            "starting_currency_wen": background.currency_wen,
+            "granted_item_ids": [ids["weapon_item_id"], ids["clothing_item_id"]],
+        },
+        information_visibility="본인 확인",
+        information_confidence="시스템 생성 기록",
+    )
+
+    items = [
+        ItemRecord(
+            item_id=ids["weapon_item_id"],
+            category="무기",
+            name=background.weapon_name,
+            quantity=1,
+            weight=Decimal(background.weapon_weight_kg),
+            owner_id=character_id,
+            holder_id=character_id,
+            current_location=location,
+            status="보유",
+            effect=None,
+            source={"event_id": event_id, "background_id": background_id},
+            acquisition_event_id=event_id,
+            information_confidence="확인",
+        ),
+        ItemRecord(
+            item_id=ids["clothing_item_id"],
+            category="의복",
+            name=background.clothing_name,
+            quantity=1,
+            weight=Decimal(background.clothing_weight_kg),
+            owner_id=character_id,
+            holder_id=character_id,
+            current_location=location,
+            status="보유",
+            effect=None,
+            source={"event_id": event_id, "background_id": background_id},
+            acquisition_event_id=event_id,
+            information_confidence="확인",
+        ),
+    ]
+
+    return GameState(
+        player=player,
+        items=items,
+        events=[event],
+        world_state={
+            "rule_version": "1.1",
+            "world_version": "2.0",
+            "campaign_start": "서기 900년 1월 1일 자시",
+            "starting_background_id": background_id,
+            "starting_region": background.region,
+            "starting_location": background.location,
+        },
+        world_tick_shijin=0,
+    )
+
+
+__all__ = [
+    "STARTING_BACKGROUNDS",
+    "available_starting_backgrounds",
+    "create_initial_campaign",
+]
