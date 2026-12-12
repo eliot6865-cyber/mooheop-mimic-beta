@@ -16,7 +16,12 @@ from app.services.combat import (
     start_combat_encounter,
 )
 from app.services.encumbrance import calculate_encumbrance
-from app.rules.combat import (\n    calculate_combat_hit_threshold,\n    calculate_technique_mp_cost,\n    spend_action_resources,\n    validate_technique_ap_cost,\n)
+from app.rules.combat import (
+    calculate_combat_hit_threshold,
+    calculate_technique_mp_cost,
+    spend_action_resources,
+    validate_technique_ap_cost,
+)
 from app.services.session import GameSession
 
 
