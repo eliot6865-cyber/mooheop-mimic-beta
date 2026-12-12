@@ -5,6 +5,7 @@ from app.rules.character import (
     classify_constitution_rarity_roll,
     YinYangTendency,
     classify_yin_yang_roll,
+    apply_character_reroll,
     TalentGrade,
     classify_talent_roll,
     simultaneous_meditation_method_limit,
@@ -203,3 +204,53 @@ def test_yin_yang_d100_uses_rarity_weighted_symmetric_bands(roll, expected):
 def test_yin_yang_roll_rejects_invalid_d100_values(roll):
     with pytest.raises(ValueError):
         classify_yin_yang_roll(roll)
+
+
+def test_character_reroll_replaces_original_roll_and_tracks_field_once():
+    rolls = {
+        "talent_roll": 40,
+        "STR": 10,
+        "constitution_roll": 964,
+    }
+    updated, used = apply_character_reroll(
+        rolls, field="talent_roll", new_roll=99
+    )
+    assert updated["talent_roll"] == 99
+    assert rolls["talent_roll"] == 40
+    assert used == frozenset({"talent_roll"})
+
+
+def test_character_reroll_allows_two_distinct_fields_only():
+    rolls = {"talent_roll": 40, "constitution_roll": 500, "yin_yang_roll": 50}
+    updated, used = apply_character_reroll(
+        rolls, field="talent_roll", new_roll=99
+    )
+    updated, used = apply_character_reroll(
+        updated, field="constitution_roll", new_roll=999, rerolled_fields=used
+    )
+    assert updated["talent_roll"] == 99
+    assert updated["constitution_roll"] == 999
+    assert used == frozenset({"talent_roll", "constitution_roll"})
+    with pytest.raises(ValueError, match="allowance has been exhausted"):
+        apply_character_reroll(
+            updated, field="yin_yang_roll", new_roll=100, rerolled_fields=used
+        )
+
+
+def test_character_reroll_rejects_reusing_a_field_or_invalid_die_result():
+    rolls = {"constitution_roll": 500, "STR": 20}
+    updated, used = apply_character_reroll(
+        rolls, field="constitution_roll", new_roll=999
+    )
+    with pytest.raises(ValueError, match="only once"):
+        apply_character_reroll(
+            updated, field="constitution_roll", new_roll=1000, rerolled_fields=used
+        )
+    with pytest.raises(ValueError, match="from 1 to 1000"):
+        apply_character_reroll(
+            rolls, field="constitution_roll", new_roll=1001
+        )
+    with pytest.raises(ValueError, match="eligible character roll"):
+        apply_character_reroll(
+            rolls, field="name", new_roll=1
+        )
