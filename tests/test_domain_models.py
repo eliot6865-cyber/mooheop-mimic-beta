@@ -829,3 +829,16 @@ def test_status_condition_rejects_unknown_timed_duration_and_blank_treatment():
             name="독",
             treatment_conditions=[""],
         )
+
+
+def test_timed_status_condition_requires_canonical_identity():
+    with pytest.raises(ValidationError):
+        CharacterRecord(
+            character_id="timed-no-id",
+            name="상태 검증",
+            status_conditions=[{
+                "name": "지속 상태",
+                "duration_unit": "시진",
+                "remaining_duration": 2,
+            }],
+        )
