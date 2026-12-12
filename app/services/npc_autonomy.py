@@ -47,6 +47,37 @@ NPC_MARRIAGE_MIN_AGE = 16
 NPC_MARRIAGE_MUTUAL_AFFECTION_THRESHOLD = 80
 
 
+def _npc_has_active_marriage_consent(
+    state: GameState,
+    subject_id: str,
+    partner_id: str,
+) -> bool:
+    """Require the subject's latest explicit marriage promise to remain active.
+
+    Consent is directional and must be recorded by each NPC independently in
+    RelationshipRecord.promises. Affection is never treated as consent.
+    """
+    relationship = next(
+        (
+            item for item in state.relationships
+            if item.subject_id == subject_id and item.target_id == partner_id
+        ),
+        None,
+    )
+    if relationship is None:
+        return False
+    latest_status = None
+    for promise in relationship.promises:
+        if not isinstance(promise, dict):
+            continue
+        if (
+            promise.get("type") == "혼인 동의"
+            and promise.get("partner_id") == partner_id
+        ):
+            latest_status = promise.get("status")
+    return latest_status == "동의"
+
+
 def _npc_are_close_kin(state: GameState, first_id: str, second_id: str) -> bool:
     parents_by_child = {}
     for family in state.families:
@@ -120,6 +151,8 @@ def _npc_marriage_is_eligible(
         and affection.get((second_id, first_id)) is not None
         and affection[(first_id, second_id)] >= threshold
         and affection[(second_id, first_id)] >= threshold
+        and _npc_has_active_marriage_consent(state, first_id, second_id)
+        and _npc_has_active_marriage_consent(state, second_id, first_id)
     )
 
 
@@ -129,10 +162,12 @@ def generate_npc_marriage_goals(
     current_shijin: int,
     occurred_at: str | None = None,
 ) -> GameState:
-    """Create mutual-interest marriage goals for eligible adult NPC pairs.
+    """Create marriage goals only after both adult NPCs explicitly consent.
 
-    This first family-life policy uses adulthood, mutual affection, shared
-    location, and existing family status; it does not involve the player.
+    Mutual affection, shared location, kinship, and existing family status are
+    additional checks. Each partner's latest directed marriage promise must be
+    active; a withdrawn or absent promise blocks goal creation and execution.
+    The planner never infers consent from affection and does not involve the player.
     """
     if (
         isinstance(current_shijin, bool)
