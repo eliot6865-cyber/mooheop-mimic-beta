@@ -7,7 +7,7 @@ from app.domain.calendar import (
     format_world_datetime,
     shijin_for_hour,
 )
-from app.domain.models import GameState
+from app.domain.models import EventRecord, GameState
 from app.services.npc_autonomy import advance_world_time
 
 
@@ -44,6 +44,63 @@ def _validate_world_preconditions(
     return validated
 
 
+def _advance_shijin_status_durations(state: GameState, *, first_tick: int, last_tick: int) -> GameState:
+    """Advance only explicitly timed status durations; unknown effects stay inert."""
+    if first_tick > last_tick:
+        return state
+    player = state.player
+    npcs = list(state.npcs)
+    events = list(state.events)
+    characters = ([player] if player is not None else []) + npcs
+    replacements = {}
+    for character in characters:
+        remaining_conditions = []
+        for raw_condition in character.status_conditions:
+            if not isinstance(raw_condition, dict) or raw_condition.get("duration_unit") != "시진":
+                remaining_conditions.append(raw_condition)
+                continue
+            remaining = raw_condition.get("remaining_duration")
+            if isinstance(remaining, bool) or not isinstance(remaining, int) or remaining < 1:
+                remaining_conditions.append(raw_condition)
+                continue
+            condition = dict(raw_condition)
+            if remaining > (last_tick - first_tick + 1):
+                condition["remaining_duration"] = remaining - (last_tick - first_tick + 1)
+                remaining_conditions.append(condition)
+                continue
+            expiry_tick = first_tick + remaining - 1
+            event_id = f"status-expiry:{character.character_id}:{condition['condition_id']}:{expiry_tick}"
+            if any(event.event_id == event_id for event in events):
+                raise ValueError("status expiry event ID already exists")
+            events.append(EventRecord(
+                event_id=event_id,
+                occurred_at=format_world_datetime(expiry_tick),
+                location=character.location,
+                cause=f"{character.name}의 {condition.get('name', '상태 이상')} 지속시간 만료",
+                related_entities=[character.character_id, condition["condition_id"]],
+                actor_id=character.character_id,
+                event_type="상태 이상 만료",
+                conditions={
+                    "condition_id": condition["condition_id"],
+                    "duration_unit": "시진",
+                    "expired_at_shijin": expiry_tick,
+                },
+                result=f"{condition.get('name', '상태 이상')}의 명시된 지속시간이 만료되어 제거됨",
+            ))
+        replacements[character.character_id] = character.model_copy(
+            update={"status_conditions": remaining_conditions}
+        )
+    if player is not None:
+        player = replacements[player.character_id]
+    npcs = [replacements[npc.character_id] for npc in npcs]
+    return GameState.model_validate({
+        **state.model_dump(),
+        "player": player.model_dump() if player is not None else None,
+        "npcs": [npc.model_dump() for npc in npcs],
+        "events": [event.model_dump() for event in events],
+    })
+
+
 def advance_world_time_on_canonical_calendar(
     state: GameState,
     *,
@@ -72,7 +129,13 @@ def advance_world_time_on_canonical_calendar(
     )
     if elapsed_shijin == 0:
         return updated
+    first_advanced_tick = state.world_tick_shijin + 1
     latest_tick = updated.world_tick_shijin
+    updated = _advance_shijin_status_durations(
+        updated,
+        first_tick=first_advanced_tick,
+        last_tick=latest_tick,
+    )
     world_state = {
         **updated.world_state,
         "last_known_datetime": format_world_datetime(latest_tick),
