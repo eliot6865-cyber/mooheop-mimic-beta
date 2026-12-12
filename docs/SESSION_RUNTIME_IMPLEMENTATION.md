@@ -43,3 +43,11 @@
 - Newly persisted transition snapshots are restricted to `미검증`, `미연결`, or `검증 대기`; a caller cannot attach a fabricated `검증 통과`, `검증 거부`, or `롤백 완료` result to this path.
 - These are trusted server-side primitives. The application must authenticate the account and select its session before passing `account_id`; no public HTTP route is added.
 - Regression tests cover successful action persistence, duplicate save IDs, mismatched record snapshots, canonical time persistence, and preservation of the in-memory state on failure.
+
+
+## Latest verified snapshot activation
+
+- `GameSession.restore_latest_verified_save` selects the last appended save for the authenticated account and activates it only through the existing external-verification/version/hash gate.
+- If the newest snapshot is unverified or mismatched, activation fails and the running session remains unchanged; the method does not silently fall back to an older verified save.
+- An account with no saved snapshots receives an explicit not-found result.
+- This is verified-save activation, not an implementation of rollback semantics or an external validator.
