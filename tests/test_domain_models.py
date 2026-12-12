@@ -212,6 +212,32 @@ def test_character_rejects_unknown_core_stat_names_and_negative_resources() -> N
         ItemRecord(item_id="item-negative", category="x", name="검", quantity=-1, weight=1)
 
 
+def test_character_current_hp_and_mp_cannot_exceed_recorded_maxima() -> None:
+    character = CharacterRecord(
+        character_id="char-resources",
+        name="자원 검증",
+        hp=80,
+        max_hp=100,
+        mp=40,
+        max_mp=50,
+    )
+    assert character.hp == 80
+    assert character.max_hp == 100
+    assert character.mp == 40
+    assert character.max_mp == 50
+
+    with pytest.raises(ValidationError, match="current HP cannot exceed"):
+        CharacterRecord(
+            character_id="char-over-hp", name="HP 초과", hp=101, max_hp=100,
+        )
+    with pytest.raises(ValidationError, match="current MP cannot exceed"):
+        CharacterRecord(
+            character_id="char-over-mp", name="MP 초과", mp=51, max_mp=50,
+        )
+    with pytest.raises(ValidationError):
+        CharacterRecord(character_id="char-zero-max", name="최대치 0", max_hp=0)
+
+
 def test_character_accepts_only_non_negative_xp_values() -> None:
     with pytest.raises(ValidationError, match="XP for STR"):
         CharacterRecord(character_id="char-xp", name="甲", xp={"STR": -1})
