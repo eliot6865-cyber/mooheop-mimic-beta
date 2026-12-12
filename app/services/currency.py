@@ -20,7 +20,7 @@ def transfer_currency(
     from_character_id: str,
     to_character_id: str,
     amount_wen: int,
-    transaction_type: Literal["거래", "보상", "증여", "벌금", "몰수", "환급", "대여", "상환"],
+    transaction_type: Literal["거래", "보상", "증여", "벌금", "몰수", "환급", "대여", "상환", "상속"],
     event: EventRecord,
     current_shijin: int,
 ) -> GameState:
