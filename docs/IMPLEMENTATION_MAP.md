@@ -16,7 +16,7 @@
 | 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only SaveRecord 저장/조회·latest 조회·원자적 persist-before-activate·계정 바인딩 GameSession 자동 저장·검증된 최신 저장본 활성화 구현 / 인증 주체·외부 검증기·실제 롤백 미구현 |
 | 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 공통 탐색 셸 및 `/ui` 정적 서빙 구현 / 실제 게임 데이터/API 연결·도감·이미지·상호작용 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 정본 세계관 자료 보존·지리/세력 배치 문서화 / 초기 세계 데이터·세력 운영 시뮬레이션 미구현 |
-| 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md, STARTING_BACKGROUND_RULE.md | 8개 시작 배경·초기 장비/화폐/기초 무학·삼류 초입·HP/MP·경맥/단전 초기값의 순수 생성 서비스와 선택 UI 구현 / ID 정책·서버 생성/재굴림 저장 API·세계 초기 데이터·검증 저장 연결 미완료 |
+| 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md, STARTING_BACKGROUND_RULE.md, CHARACTER_BACKGROUND_CUSTOMIZATION.md | 8개 시작 배경·초기 장비/화폐/기초 무학·삼류 초입·HP/MP·경맥/단전 초기값의 순수 생성 서비스와 선택 UI 구현. 프리셋 유지 + 출신/신분/소속/시작 권역/장소 직접 입력 초안 UI 구현(정본 정합성 미검증·미저장) / UUIDv4 발급·서버 생성/재굴림 저장 API·세계 초기 데이터·검증 저장 연결 미완료 |
 | 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 기초 모델 구현 + EventRecord/QuestRecord F~SS 등급 필드 + 핵심 능력치/XP/HP·MP/화폐·아이템 수량·무게·소유권 출처 검증 + 엄격한 bool/ID 참조 검증 + 캐릭터·무공·초식·NPC·가문·화폐 거래 ID 중복 및 사건 참조 검증 추가 |
 | 무공·초식 데이터 계약 | GAME_RULEBOOK.md, QUICK_GUIDE.md | MartialArtRecord·TechniqueRecord 추가 / 실행 테스트 미확인 |
 | 무기 적성 데이터 계약 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | WeaponAffinityRecord(무기 종류·7단계 적성 등급·D100 roll) 및 전투 보정 연결 / 실행 테스트 미확인 |
