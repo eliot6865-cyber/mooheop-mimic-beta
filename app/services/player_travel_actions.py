@@ -8,6 +8,7 @@ from app.domain.npc_models import PlayerTravelRecord, TravelRouteRecord, TravelS
 from app.services.encumbrance import calculate_encumbrance
 from app.services.npc_autonomy import _shortest_route_path
 from app.services.session import GameSession
+from app.services.quest_evidence import attach_quest_evidence_context
 
 
 def _location_id(location) -> str | None:
@@ -33,7 +34,7 @@ class PlayerTravelActions:
             raise TypeError("session must be a trusted GameSession")
         self._session = session
 
-    def start_travel(self, destination_location_id: str, *, expected_world_tick: int | None = None) -> GameState:
+    def start_travel(self, destination_location_id: str, *, quest_id: str | None = None, expected_world_tick: int | None = None) -> GameState:
         if not isinstance(destination_location_id, str) or not destination_location_id.strip():
             raise ValueError("destination location ID is required")
 
@@ -99,8 +100,9 @@ class PlayerTravelActions:
                 speed_multiplier=multiplier,
                 status="이동중",
             )
+            event_id = f"player-travel-start:{uuid4()}"
             event = EventRecord(
-                event_id=f"player-travel-start:{uuid4()}",
+                event_id=event_id,
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 location=origin,
                 cause="플레이어의 경로 이동 시작",
@@ -116,11 +118,12 @@ class PlayerTravelActions:
                 }],
                 result="이동중",
             )
-            return GameState.model_validate({
+            updated = GameState.model_validate({
                 **state.model_dump(),
                 "player_travels": [*state.player_travels, travel.model_dump()],
                 "events": [*state.events, event.model_dump()],
             })
+            return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=player.character_id) if quest_id else updated
 
         return self._session.apply(transition, expected_world_tick=expected_world_tick)
 
