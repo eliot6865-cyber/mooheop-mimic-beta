@@ -129,3 +129,29 @@ def test_validator_sidecar_cli_validates_latest_snapshots_for_all_accounts(tmp_p
     assert all(item["validation_result"] == "검증 통과" for item in results)
     store = SQLiteSaveStore(database)
     assert all(store.latest_save(item["account_id"]).validation_result == "검증 통과" for item in results)
+
+
+
+def test_atomic_save_append_rejects_a_concurrent_newer_parent(tmp_path):
+    database = tmp_path / "compare-and-append.sqlite3"
+    account = "kakao:74001"
+    registry = AccountSessionRegistry(database)
+    session = registry.get_or_create(account)
+    session.apply(lambda state: state.model_copy(update={"world_state": {"version": 1}}))
+    store = SQLiteSaveStore(database)
+    first = store.latest_save(account)
+    assert first is not None
+    session.apply(lambda state: state.model_copy(update={"world_state": {"version": 2}}))
+    latest = store.latest_save(account)
+    assert latest is not None and latest.save_id != first.save_id
+
+    stale_candidate = first.model_copy(update={
+        "save_id": "stale-compare-and-append",
+        "save_version": first.save_version + 1,
+        "parent_save_id": first.save_id,
+    })
+    with pytest.raises(ValueError, match="latest save changed"):
+        store.save_if_latest(account, first.save_id, stale_candidate)
+
+    assert store.latest_save(account).save_id == latest.save_id
+    assert all(record.save_id != stale_candidate.save_id for record in store.list_saves(account))
