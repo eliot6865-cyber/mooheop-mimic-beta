@@ -299,3 +299,14 @@
 - 개별 NPC의 미확인 정보나 비공개 프로필을 UI에 노출하지 않는다.
 - 저장은 여전히 프로세스 메모리 세션이며, 개별 퀘스트·기연 데이터는 정본 근거가 확정될 때까지 생성하지 않는다.
 \n\n## Account SQLite autosave status in the player console (2026-12-12)\n\n- The first-character creation panel and account status now describe account-scoped SQLite autosave accurately.\n- The UI distinguishes in-process GameSession execution from durable autosave and explicitly states that restart restoration is gated pending external validation.\n- The authenticated player view and canonical world-time action continue to refresh the same account's read projection after a successful transition.\n
+
+## 2026-12-12 인증 플레이어 행동 패널 연결 최신 정정
+
+이 섹션은 앞선 내부 서비스 어댑터 설명 중 "인증 API/UI 공개 전"으로 남아 있던 내용을 현재 상태에 맞게 갱신한다.
+
+- 퀘스트 패널: 퀘스트 ID 기반 수락 및 본인 참여 퀘스트의 자발적 포기. 서버가 현재 플레이어 ID와 세계 tick을 사용하고 기존 퀘스트 규칙/선점 해제를 적용한다.
+- 확인 정보 패널: 플레이어가 이미 아는 정보를 같은 장소의 인물에게 정확히 전달. 출처 정보는 플레이어 읽기 모델에서 선택하고, 전달 방식은 정확 전달로 고정하며 상대의 믿음은 판정하지 않는다.
+- 경제 패널: 플레이어 잔액에서 알려진 인물에게 자발적 화폐 증여. 거래/대여/상환/보상은 이 UI 경로에서 지원하지 않는다.
+- 가족 패널: 플레이어 본인이 창설자이자 초대 가주가 되는 가문 창설. 혼인·출생·승계의 동의와 결과는 이 UI에서 임의로 기록하지 않는다.
+- 모든 행동은 인증 계정 세션에 바인딩되며 성공 후 최신 플레이어 읽기 모델을 다시 렌더링한다. 클라이언트가 actor ID, event ID, event timestamp, NPC consent/belief, quest outcome/reward, XP, combat outcome을 지정하지 않는다.
+- 회귀 검증: CI 48968298878, 808 passed, 0 failed; 브라우저 JavaScript syntax check passed.
