@@ -213,6 +213,15 @@
           </form>
           <p id="currency-gift-result" class="pending-footnote" role="status">잔액과 원장은 서버에서 검증·갱신됩니다.</p>
         </div>
+        <div id="quest-claim-controls" class="preview-card" hidden>
+          <h4>퀘스트 보상 수령</h4>
+          <p>이미 정본 판정으로 완료된 퀘스트만 가능합니다. 보상 종류·수량·물품 ID·수령 위치는 서버가 정본 기록과 현재 상태에서 결정합니다.</p>
+          <form id="quest-claim-form">
+            <label>완료된 퀘스트 ID <input id="quest-claim-id" name="quest_id" type="text" minlength="1" maxlength="128" required></label>
+            <button type="submit" class="preview-submit">정본 물품 보상 수령</button>
+          </form>
+          <p id="quest-claim-result" class="pending-footnote" role="status">미완료 퀘스트나 미등록 보상은 수령할 수 없습니다.</p>
+        </div>
         <div id="information-share-controls" class="preview-card" hidden>
           <h4>알고 있는 정보 전달</h4>
           <p>현재 위치가 같은 인물에게 이미 알고 있는 사실을 정확히 전달합니다. 소문·왜곡·유출과 상대의 믿음 여부는 이 행동에서 임의로 판정하지 않습니다.</p>
