@@ -218,3 +218,41 @@ def test_npc_death_rejects_player_and_duplicate_death_records():
             ),
             current_shijin=0,
         )
+
+
+
+def test_game_state_rejects_death_event_with_tampered_timestamp_or_location():
+    occurred_at = format_world_datetime(0)
+    state = GameState(
+        npcs=[
+            CharacterRecord(
+                character_id="npc", name="NPC", age=30, hp=100, max_hp=100,
+                location="장안",
+            )
+        ],
+        world_tick_shijin=0,
+    )
+    updated = record_npc_death(
+        state, death_id="death-ledger", character_id="npc", cause="병사",
+        event=EventRecord(
+            event_id="death-ledger-event", occurred_at=occurred_at,
+            location="장안", cause="병사", related_entities=["npc"],
+            event_type="사망", result="병사",
+        ),
+        current_shijin=0,
+    )
+    wrong_time = [
+        event.model_copy(update={"occurred_at": "서기 900년 1월 1일 축시"}).model_dump()
+        if event.event_id == "death-ledger-event" else event.model_dump()
+        for event in updated.events
+    ]
+    with pytest.raises(ValueError, match="invalid death event"):
+        GameState.model_validate({**updated.model_dump(), "events": wrong_time})
+
+    wrong_location = [
+        event.model_copy(update={"location": "낙양"}).model_dump()
+        if event.event_id == "death-ledger-event" else event.model_dump()
+        for event in updated.events
+    ]
+    with pytest.raises(ValueError, match="invalid death event"):
+        GameState.model_validate({**updated.model_dump(), "events": wrong_location})
