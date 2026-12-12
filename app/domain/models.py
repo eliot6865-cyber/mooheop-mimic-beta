@@ -385,6 +385,25 @@ class PendingCombatAttackRecord(CanonicalModel):
         return self
 
 
+class CombatGroupRecord(CanonicalModel):
+    """A tactical unit; group handling never merges member character records."""
+
+    group_id: str = Field(min_length=1)
+    side_id: str = Field(min_length=1)
+    participant_ids: list[str] = Field(min_length=1)
+    handling: Literal["개별", "집단"]
+
+    @model_validator(mode="after")
+    def validate_group(self) -> "CombatGroupRecord":
+        if len(self.participant_ids) != len(set(self.participant_ids)):
+            raise ValueError("combat group participants must be unique")
+        if self.handling == "집단" and len(self.participant_ids) < 2:
+            raise ValueError("group handling requires at least two participants")
+        if self.handling == "개별" and len(self.participant_ids) != 1:
+            raise ValueError("individual handling requires exactly one participant")
+        return self
+
+
 class CombatEncounterRecord(CanonicalModel):
     encounter_id: str = Field(min_length=1)
     participant_ids: list[str] = Field(min_length=2)
@@ -401,6 +420,7 @@ class CombatEncounterRecord(CanonicalModel):
     # legacy 1v1 saves, where each participant is treated as opposing sides.
     side_by_participant: dict[str, str] = Field(default_factory=dict)
     winner_side_id: str | None = None
+    combat_groups: list[CombatGroupRecord] = Field(default_factory=list)
     active_defenses: dict[str, dict[str, Any]] = Field(default_factory=dict)
     pending_attack: PendingCombatAttackRecord | None = None
 
@@ -423,6 +443,20 @@ class CombatEncounterRecord(CanonicalModel):
                 raise ValueError("combat encounter requires at least two opposing sides")
         elif len(participants) > 2:
             raise ValueError("multi-participant combat requires an explicit side map")
+        if self.combat_groups:
+            group_ids = [group.group_id for group in self.combat_groups]
+            grouped_participants = [
+                participant_id
+                for group in self.combat_groups
+                for participant_id in group.participant_ids
+            ]
+            if len(group_ids) != len(set(group_ids)):
+                raise ValueError("combat group IDs must be unique")
+            if len(grouped_participants) != len(set(grouped_participants)) or set(grouped_participants) != participants:
+                raise ValueError("combat groups must cover each participant exactly once")
+            for group in self.combat_groups:
+                if any(self.side_by_participant.get(item) != group.side_id for item in group.participant_ids):
+                    raise ValueError("combat group members must belong to the group's side")
         if self.winner_side_id is not None:
             if self.side_by_participant:
                 if self.winner_side_id not in set(self.side_by_participant.values()):
