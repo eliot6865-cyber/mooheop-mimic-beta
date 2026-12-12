@@ -204,7 +204,7 @@ def resolve_combat_initiative(*, first_agi: int, first_lightness_stars: int, fir
     first_score = calculate_initiative_score(first_agi, first_lightness_stars, first_lightness_mastered)
     second_score = calculate_initiative_score(second_agi, second_lightness_stars, second_lightness_mastered)
     difference = first_score - second_score
-    if abs(difference) >= 10:
+    if abs(difference) >= 20:
         return InitiativeResolution(first_score, second_score, None, None, None, None, difference > 0, "능력 우세")
     if first_roll is None or second_roll is None:
         raise ValueError("both initiative D100 rolls are required when initiative scores are close")
