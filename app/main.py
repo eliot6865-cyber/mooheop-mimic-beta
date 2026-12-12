@@ -7,8 +7,6 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
-from app.services.account_runtime import AccountSessionRegistry
-
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -46,8 +44,6 @@ app = FastAPI(
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-# One isolated in-process GameSession per authenticated Kakao account.
-account_sessions = AccountSessionRegistry()
 
 
 class MarketQuoteRequest(BaseModel):
