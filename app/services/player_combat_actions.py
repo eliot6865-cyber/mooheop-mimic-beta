@@ -1,10 +1,21 @@
-"""Player-bound combat setup over a trusted GameSession.
+"""Player-bound combat actions over a trusted GameSession.
 
-Combat start is session-bound. Attack resolution is deliberately not exposed here:
-it requires a trusted server-side dice authority and a defined defender response.
+Combat setup and attack resolution remain server-authoritative. Player requests
+never supply dice, NPC decisions, event IDs, or timestamps.
 """
+import secrets
+from uuid import uuid4
+
+from app.domain.calendar import format_world_datetime
 from app.domain.models import GameState
-from app.services.combat import start_combat_encounter
+from app.rules.calculations import calculate_evasion_threshold, is_evasion_success, is_hit
+from app.services.combat import (
+    _movement_mastery,
+    resolve_attack_action,
+    start_combat_encounter,
+)
+from app.services.encumbrance import calculate_encumbrance
+from app.rules.combat import calculate_combat_hit_threshold
 from app.services.session import GameSession
 
 
@@ -40,6 +51,106 @@ class PlayerCombatActions:
                 initiative_rolls=initiative_rolls,
                 location_id=location_id,
                 occurred_at=occurred_at,
+                current_shijin=state.world_tick_shijin,
+            )
+
+        return self._session.apply(
+            transition,
+            expected_world_tick=expected_world_tick,
+        )
+
+
+    def attack(
+        self,
+        *,
+        encounter_id: str,
+        target_id: str,
+        martial_art_id: str,
+        technique_id: str,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Resolve one player attack with server rolls and an NPC evasion response.
+
+        NPCs with a known movement art and at least one AP attempt an evasion
+        when an incoming player attack hits. A miss never consumes NPC AP.
+        This is a first-pass defensive reaction, not a full tactical AI.
+        """
+        def transition(state: GameState) -> GameState:
+            if state.player is None:
+                raise ValueError("player character has not been created")
+            player = state.player
+            encounter = next(
+                (item for item in state.combat_encounters if item.encounter_id == encounter_id),
+                None,
+            )
+            if encounter is None or encounter.status != "진행중":
+                raise ValueError("active combat encounter not found")
+            if encounter.current_actor_id != player.character_id:
+                raise ValueError("it is not the player's turn")
+            if target_id not in encounter.participant_ids or target_id == player.character_id:
+                raise ValueError("target must be the other combat participant")
+            target = next((npc for npc in state.npcs if npc.character_id == target_id), None)
+            if target is None:
+                raise ValueError("player combat actions may target only an NPC")
+            art = next((item for item in player.martial_arts if item.martial_art_id == martial_art_id), None)
+            if art is None:
+                raise ValueError("player does not know the selected martial art")
+            technique = next((item for item in art.techniques if item.technique_id == technique_id), None)
+            if technique is None or technique.kind not in ("공격", "공격 초식"):
+                raise ValueError("selected technique is not an attack technique")
+            if any(value is None for value in (
+                art.martial_realm_stars, art.overall_mastery_stars,
+                technique.mastery_stars, technique.ap_cost,
+                technique.mp_cost, technique.base_damage,
+            )):
+                raise ValueError("technique or martial-art combat data is incomplete")
+
+            player_load = calculate_encumbrance(player, state.items)
+            target_load = calculate_encumbrance(target, state.items)
+            attacker_agi = max(1, player.core_stats["AGI"] - (player_load["agi_penalty"] or 0))
+            defender_agi = max(1, target.core_stats["AGI"] - (target_load["agi_penalty"] or 0))
+            hit_threshold = calculate_combat_hit_threshold(
+                attacker_agi, player.core_stats["SENSE"],
+                art.overall_mastery_stars, art.overall_mastered,
+                technique.mastery_stars, technique.mastered,
+            )
+            if technique.hit_modifier is not None:
+                hit_threshold = max(1, min(99, hit_threshold - technique.hit_modifier))
+
+            hit_roll = secrets.randbelow(100) + 1
+            hit = is_hit(hit_roll, hit_threshold)
+            movement_stars, movement_mastered = _movement_mastery(target)
+            npc_evasion_selected = movement_stars > 0 and encounter.ap_remaining[target_id] > 0
+            evasion_roll = None
+            critical_roll = None
+            if hit and npc_evasion_selected:
+                evasion_roll = secrets.randbelow(100) + 1
+                evasion_threshold = calculate_evasion_threshold(
+                    defender_agi,
+                    target.core_stats["SENSE"],
+                    movement_stars,
+                    movement_mastered,
+                )
+                if not is_evasion_success(evasion_roll, evasion_threshold):
+                    critical_roll = secrets.randbelow(100) + 1
+            elif hit:
+                critical_roll = secrets.randbelow(100) + 1
+
+            token = str(uuid4())
+            return resolve_attack_action(
+                state,
+                action_id=f"player-combat-action:{token}",
+                encounter_id=encounter_id,
+                actor_id=player.character_id,
+                target_id=target_id,
+                martial_art_id=martial_art_id,
+                technique_id=technique_id,
+                hit_roll=hit_roll,
+                critical_roll=critical_roll,
+                evasion_selected=npc_evasion_selected,
+                evasion_roll=evasion_roll,
+                event_id=f"player-combat-event:{token}",
+                occurred_at=format_world_datetime(state.world_tick_shijin),
                 current_shijin=state.world_tick_shijin,
             )
 

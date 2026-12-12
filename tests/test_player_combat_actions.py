@@ -104,3 +104,125 @@ def test_player_combat_action_rejects_invalid_encounter_without_mutating_session
         )
 
     assert session.snapshot() == before
+
+
+
+def combat_session_with_npc_evasion() -> GameSession:
+    from app.domain.models import TechniqueRecord
+    from app.services.combat import start_combat_encounter
+
+    player = CharacterRecord(
+        character_id="player",
+        name="주인공",
+        realm="삼류",
+        realm_stage="초입",
+        hp=100,
+        mp=100,
+        core_stats={"STR": 40, "AGI": 50, "STA": 40, "DUR": 30, "SENSE": 50},
+        martial_arts=[MartialArtRecord(
+            martial_art_id="player-sword",
+            name="기초검법",
+            category="검법",
+            martial_realm_stars=1,
+            overall_mastery_stars=1,
+            techniques=[TechniqueRecord(
+                technique_id="player-slash",
+                name="횡베기",
+                kind="공격",
+                ap_cost=1,
+                mp_cost=5,
+                base_damage=20,
+                mastery_stars=1,
+            )],
+        )],
+        location="yard",
+    )
+    npc = CharacterRecord(
+        character_id="npc",
+        name="상대",
+        realm="삼류",
+        realm_stage="초입",
+        hp=100,
+        mp=100,
+        core_stats={"STR": 40, "AGI": 50, "STA": 40, "DUR": 30, "SENSE": 50},
+        martial_arts=[MartialArtRecord(
+            martial_art_id="npc-footwork",
+            name="유운보",
+            category="경공",
+            overall_mastery_stars=1,
+        )],
+        location="yard",
+    )
+    state = GameState(player=player, npcs=[npc], world_tick_shijin=7)
+    state = start_combat_encounter(
+        state, encounter_id="player-fight", participant_ids=["player", "npc"],
+        turn_order=["player", "npc"], location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시", current_shijin=7,
+    )
+    return GameSession(state)
+
+
+def test_player_attack_uses_server_dice_and_npc_evasion_response(monkeypatch):
+    import app.services.player_combat_actions as combat_module
+
+    rolls = iter([99, 99])
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: next(rolls))
+    session = combat_session_with_npc_evasion()
+    result = PlayerCombatActions(session).attack(
+        encounter_id="player-fight",
+        target_id="npc",
+        martial_art_id="player-sword",
+        technique_id="player-slash",
+        expected_world_tick=7,
+    )
+    action = result.combat_actions[-1]
+    assert action.hit is True
+    assert action.evasion_selected is True
+    assert action.evasion_attempted is True
+    assert action.evasion_succeeded is True
+    assert action.evasion_roll == 100
+    assert action.critical_roll is None
+    assert action.damage == 0
+    assert result.npcs[0].hp == 100
+    assert result.combat_encounters[0].ap_remaining["npc"] == 1
+    assert result.combat_encounters[0].current_actor_id == "npc"
+    assert action.event_id == result.events[-1].event_id
+
+
+def test_player_attack_miss_does_not_consume_npc_evasion_ap(monkeypatch):
+    import app.services.player_combat_actions as combat_module
+
+    rolls = iter([0])
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: next(rolls))
+    session = combat_session_with_npc_evasion()
+    result = PlayerCombatActions(session).attack(
+        encounter_id="player-fight",
+        target_id="npc",
+        martial_art_id="player-sword",
+        technique_id="player-slash",
+        expected_world_tick=7,
+    )
+    action = result.combat_actions[-1]
+    assert action.hit is False
+    assert action.evasion_selected is True
+    assert action.evasion_attempted is False
+    assert action.evasion_roll is None
+    assert result.combat_encounters[0].ap_remaining["npc"] == 2
+
+
+def test_player_attack_rejects_caller_supplied_rolls_and_wrong_target():
+    session = combat_session_with_npc_evasion()
+    before = session.snapshot()
+    with pytest.raises(TypeError):
+        PlayerCombatActions(session).attack(
+            encounter_id="player-fight", target_id="npc",
+            martial_art_id="player-sword", technique_id="player-slash",
+            hit_roll=100, expected_world_tick=7,
+        )
+    with pytest.raises(ValueError, match="only an NPC"):
+        PlayerCombatActions(session).attack(
+            encounter_id="player-fight", target_id="player",
+            martial_art_id="player-sword", technique_id="player-slash",
+            expected_world_tick=7,
+        )
+    assert session.snapshot() == before
