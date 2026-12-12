@@ -518,3 +518,20 @@ def test_player_read_model_does_not_publish_npc_autonomy_internal_ledgers():
     assert "opportunities" not in read_model
     assert "information_transmissions" not in read_model
     assert "information_transmission_plans" not in read_model
+
+
+def test_player_dashboard_omits_internal_relationship_knowledge_secret_and_schedule_ledgers():
+    state = base_state()
+    player = state.player.model_copy(update={
+        "relationships": [{"subject_id": "npc", "target_id": "player", "affection": 99}],
+        "known_information": [{"information_id": "secret-graph", "known_by": ["npc"]}],
+        "secrets": [{"secret_id": "undiscovered", "summary": "숨겨진 비밀"}],
+        "schedule": [{"schedule_id": "private-plan"}],
+    })
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
+
+    character = get_player_dashboard(state)["character"]
+    assert "relationships" not in character
+    assert "known_information" not in character
+    assert "secrets" not in character
+    assert "schedule" not in character
