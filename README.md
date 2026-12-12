@@ -70,3 +70,6 @@ NPC 혼인 의사 판단은 월드 시계에서 각 당사자가 독립적으로
 
 
 2026-12-13 최신 CI run 48993450791: **995 passed / 0 failed**. NPC 서신 도착 provenance, 플레이어 서신 이력의 개인정보 범위, 27번 패널 연결을 검증했다. Browser JavaScript syntax, Docker build, container /health smoke test 통과. 최신 관리 진행률은 docs/PROGRESS_LEDGER.md의 **83.5%**다.
+
+
+2026-12-13 최신 CI run 48993701473: **997 passed / 0 failed**. 공개 인물·은원·세력 도감의 개인정보/기밀 필터링, JavaScript syntax, Docker build, container /health smoke test 통과. 관리 진행률은 docs/PROGRESS_LEDGER.md의 **83.7%**다.
