@@ -1837,7 +1837,12 @@ class GameState(CanonicalModel):
         if len(death_event_ids) != len(set(death_event_ids)):
             raise ValueError("duplicate NPC death event reference")
         deaths_by_character = {death.character_id: death for death in self.deaths}
+        active_travel_npc_ids = {
+            travel.npc_id for travel in self.npc_travels if travel.status == "이동중"
+        }
         for death in self.deaths:
+            if death.character_id in active_travel_npc_ids:
+                raise ValueError(f"deceased NPC {death.character_id} cannot have active travel")
             character = characters.get(death.character_id)
             event = event_by_id.get(death.event_id)
             if death.character_id not in npc_ids or character is None:
