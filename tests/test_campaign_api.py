@@ -436,8 +436,11 @@ def test_authenticated_campaign_creation_builds_player_and_starting_package_once
     assert payload["world_seed"]["npc_count"] == 10
     assert payload["world_seed"]["faction_count"] == 21
     assert main_module._account_sessions.save_count("kakao:9001") == 1
-    assert payload["world_seed"]["quests"] == "not_seeded_no_canonical_individual_records"
-    assert payload["world_seed"]["opportunities"] == "not_seeded_no_canonical_individual_records"
+    assert payload["world_seed"]["quests"] == "preplaced_open_world_hooks"
+    assert payload["world_seed"]["opportunities"] == "preplaced_hidden_opportunities_with_public_rumors"
+    assert payload["world_seed"]["quest_count"] == 8
+    assert payload["world_seed"]["opportunity_count"] == 16
+    assert payload["world_seed"]["travel_route_count"] == 38
 
     session = main_module._account_sessions.get_or_create("kakao:9001")
     state = session.snapshot()
