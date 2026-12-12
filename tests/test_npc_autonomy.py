@@ -49,8 +49,8 @@ def route_record():
 
 
 def npc_state(*, schedule=None, opportunity=None, message=None, info=None, npc_location="place-a", player_location="place-b"):
-    npc = CharacterRecord(character_id="npc-a", name="NPC A", location=npc_location)
-    player = CharacterRecord(character_id="player", name="주인공", location=player_location)
+    npc = CharacterRecord(character_id="npc-a", name="NPC A", location=npc_location, hp=100)
+    player = CharacterRecord(character_id="player", name="주인공", location=player_location, hp=100)
     events = [EventRecord(event_id="source-event", occurred_at="서기 900년 1월 1일 자시", event_type="정보 원천")]
     return GameState(
         player=player,
