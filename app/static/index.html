@@ -73,7 +73,7 @@
         </div>
         <div class="preview-card" id="campaign-create-card" hidden>
           <h3>첫 캐릭터 생성</h3>
-          <p>로그인한 계정에 승인된 시작 배경으로 캐릭터를 한 번 생성합니다. 현재 런타임 세션은 서버 프로세스 메모리에만 유지되며, 영속 저장·재시작 복원은 아직 연결되지 않았습니다.</p>
+          <p>로그인한 계정에 승인된 시작 배경으로 캐릭터를 한 번 생성합니다. 계정별 SQLite 자동 저장이 적용됩니다. 서버 재시작 후 복원은 저장본 외부 검증이 연결될 때까지 차단됩니다.</p>
           <form id="campaign-create-form">
             <div class="roll-grid">
               <label>캐릭터 이름 <input name="name" type="text" maxlength="80" required></label>
