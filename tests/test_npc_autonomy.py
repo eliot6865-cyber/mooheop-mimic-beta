@@ -2649,12 +2649,23 @@ def test_game_state_rejects_delivered_information_plan_without_matching_transmis
         known_by=["npc-a"],
     )
     state = npc_state(info=info)
+    state = npc_state(info=info)
+    npc_b = CharacterRecord(
+        character_id="npc-b",
+        name="NPC B",
+        location="place-a",
+        hp=100,
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [*state.npcs, npc_b.model_dump()],
+    })
     planned = create_information_transmission_plan(
         state,
         plan_id="plan-ledger-delivery",
         transmission_id="transmission-ledger-delivery",
         sender_id="npc-a",
-        recipient_id="player",
+        recipient_id="npc-b",
         source_information_id=info.information_id,
         mode="정확전달",
         plan_event_id="event-plan-ledger-delivery",
@@ -2667,7 +2678,7 @@ def test_game_state_rejects_delivered_information_plan_without_matching_transmis
         transmission_id="transmission-ledger-delivery",
         source_information_id=info.information_id,
         sender_id="npc-a",
-        recipient_id="player",
+        recipient_id="npc-b",
         mode="정확전달",
         event_id="event-send-ledger-delivery",
         occurred_at="서기 900년 1월 1일 자시",
@@ -2697,12 +2708,23 @@ def test_game_state_rejects_information_transmission_with_tampered_event_link():
         summary="전달할 비밀",
         known_by=["npc-a"],
     )
+    state = npc_state(info=info)
+    npc_b = CharacterRecord(
+        character_id="npc-b",
+        name="NPC B",
+        location="place-a",
+        hp=100,
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [*state.npcs, npc_b.model_dump()],
+    })
     planned = create_information_transmission_plan(
-        npc_state(info=info),
+        state,
         plan_id="plan-ledger-event",
         transmission_id="transmission-ledger-event",
         sender_id="npc-a",
-        recipient_id="player",
+        recipient_id="npc-b",
         source_information_id=info.information_id,
         mode="정확전달",
         plan_event_id="event-plan-ledger-event",
@@ -2715,7 +2737,7 @@ def test_game_state_rejects_information_transmission_with_tampered_event_link():
         transmission_id="transmission-ledger-event",
         source_information_id=info.information_id,
         sender_id="npc-a",
-        recipient_id="player",
+        recipient_id="npc-b",
         mode="정확전달",
         event_id="event-send-ledger-event",
         occurred_at="서기 900년 1월 1일 자시",
