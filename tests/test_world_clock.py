@@ -202,7 +202,8 @@ def test_world_clock_applies_only_explicit_hp_mp_per_shijin_status_effects():
     effect_events = [event for event in updated.events if event.event_type == "상태 이상 효과"]
     assert len(effect_events) == 2
     assert effect_events[0].conditions["hp_delta"] == -3
-    assert effect_events[1].conditions["mp_delta"] == 2
+    assert effect_events[0].conditions["mp_delta"] == 2
+    assert effect_events[1].conditions["mp_delta"] == 0  # MP already reached max_mp on the first tick
 
 
 def test_world_clock_applies_last_effect_tick_before_status_expiry():
