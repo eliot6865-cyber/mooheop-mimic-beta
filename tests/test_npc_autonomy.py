@@ -2797,3 +2797,10 @@ def test_npc_goal_planners_are_available_from_service_package():
         generate_npc_opportunity_goals,
         plan_npc_goal_schedules,
     ))
+
+
+
+def test_create_npc_goal_is_available_from_service_package():
+    from app.services import create_npc_goal
+
+    assert callable(create_npc_goal)
