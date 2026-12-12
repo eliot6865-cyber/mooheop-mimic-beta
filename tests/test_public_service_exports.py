@@ -7,6 +7,7 @@ def test_game_session_and_player_action_adapters_are_public_services():
     expected = {
         "GameSession",
         "generate_npc_marriage_goals",
+        "generate_npc_quest_goals",
         "create_unverified_save_record",
         "restore_verified_game_state",
         "restore_verified_save_record",
