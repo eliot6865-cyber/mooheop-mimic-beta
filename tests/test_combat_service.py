@@ -298,4 +298,5 @@ def test_status_recovery_rejects_unknown_condition_without_spending_resources():
             occurred_at="시각", current_shijin=1,
         )
     assert state.combat_encounters[0].ap_remaining["player"] == 2
-    assert state.events == []
+    assert len(state.events) == 1
+    assert state.events[0].event_type == "전투 시작"
