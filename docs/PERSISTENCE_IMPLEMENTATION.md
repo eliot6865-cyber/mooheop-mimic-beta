@@ -57,3 +57,10 @@
 - The helper derives only the canonical in-game timestamp from the existing world-clock formatter, deep-copies the state, and sets `validation_result="미검증"`.
 - It does not generate IDs, infer version values, supply a rules hash, or claim an external validator result.
 - The helper is exported through `app.services` and covered by tests for timestamp consistency, detached state, and invalid input rejection.
+
+
+## Latest snapshot lookup
+
+- `SQLiteSaveStore.latest_save(account_id)` returns the last appended snapshot within that account namespace, or `None` when the account has no saves.
+- The lookup is read-only and does not activate or validate the snapshot.
+- Tests confirm insertion ordering, account isolation, and the empty-account result.
