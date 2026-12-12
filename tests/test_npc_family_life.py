@@ -2,8 +2,10 @@
 
 import pytest
 
+from app.domain.calendar import format_world_datetime
 from app.domain.life_models import FamilyRecord
-from app.domain.models import CharacterRecord, GameState, RelationshipRecord
+from app.domain.models import CharacterRecord, EventRecord, GameState, RelationshipRecord
+from app.services.life import record_npc_death
 from app.services.npc_autonomy import (
     advance_world_time,
     execute_npc_schedule,
@@ -473,3 +475,64 @@ def test_npc_marriage_rejects_first_cousins_with_shared_grandparents():
         occurred_at="tick-0",
     )
     assert goals.npc_goals == []
+
+
+
+def test_widowed_npc_can_form_a_new_marriage_after_new_mutual_consent():
+    state = couple_state()
+    third = CharacterRecord(
+        character_id="npc-c",
+        name="연화",
+        age=24,
+        hp=100,
+        max_hp=100,
+        location="place-a",
+    )
+    relationships = [
+        *state.relationships,
+        RelationshipRecord(
+            subject_id="npc-b",
+            target_id="npc-c",
+            affection=90,
+            promises=[{"type": "혼인 동의", "partner_id": "npc-c", "status": "동의"}],
+        ),
+        RelationshipRecord(
+            subject_id="npc-c",
+            target_id="npc-b",
+            affection=90,
+            promises=[{"type": "혼인 동의", "partner_id": "npc-b", "status": "동의"}],
+        ),
+    ]
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [*state.npcs, third.model_dump()],
+        "relationships": [item.model_dump() for item in relationships],
+    })
+    married = create_and_execute_marriage(state)
+    deceased = record_npc_death(
+        married,
+        death_id="npc-a-death",
+        character_id="npc-a",
+        cause="병사",
+        event=EventRecord(
+            event_id="npc-a-death-event",
+            occurred_at=format_world_datetime(0),
+            location="place-a",
+            cause="병사",
+            related_entities=["npc-a"],
+            event_type="사망",
+            result="병사",
+        ),
+        current_shijin=0,
+    )
+    assert deceased.families[0].marriages[0].status == "사별"
+    goals = generate_npc_marriage_goals(
+        deceased,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+    )
+    assert any(
+        {goal.npc_id, goal.target_id} == {"npc-b", "npc-c"}
+        for goal in goals.npc_goals
+        if goal.action_type == "marry"
+    )
