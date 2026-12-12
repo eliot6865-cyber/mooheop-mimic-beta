@@ -228,7 +228,7 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
         "roll": 35, "rarity": "일반", "subtype": None, "mechanical_effect": None,
     }
     assert payload["yin_yang_tendency"] == {
-        "roll": 80, "type": "순음", "rarity": "희귀~특수", "mechanical_effect": None,
+        "roll": 80, "type": "편양", "rarity": "일반~희귀", "mechanical_effect": None,
     }
     assert payload["unclassified_rolls"] == {}
     assert "constitution" in payload["unresolved_creation_fields"]
