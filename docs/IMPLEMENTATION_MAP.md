@@ -390,3 +390,9 @@
 - TradeOfferRecord ↔ 거래 제안 EventRecord의 장소·합의 금액 검증.
 - TradeRecord ↔ 화폐 지급/물품 이전 EventRecord의 금액·장소·결과 검증.
 - 실행된 NPC 거래 일정 ↔ NPC 거래 실행 EventRecord의 유형·장소·결과·당사자 참조 검증.
+
+
+## 2026-12-12 거래 사건 원장 교차 검증 완료
+
+- 거래 제안·정산·NPC 일정 실행 사건의 금액/장소/결과/참조를 저장 단계에서 교차 검증한다.
+- CI `48921855738`: 493 passed, 0 failed, 1 warning.

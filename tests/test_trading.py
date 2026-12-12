@@ -316,14 +316,6 @@ def test_game_state_rejects_multiple_pending_trade_offers_for_same_item():
 
 def test_game_state_rejects_trade_event_result_and_location_tampering():
     state = settle(trade_state())
-    events = [
-        event.model_copy(update={"result": "1문 지급"})
-        if event.event_id == "event-money"
-        else event.model_copy(update={"location": "other-market"})
-        if event.event_id == "event-item"
-        else event
-        for event in state.events
-    ]
     with pytest.raises(ValueError, match="invalid payment event"):
         GameState.model_validate({**state.model_dump(), "events": [
             event.model_copy(update={"result": "1문 지급"}).model_dump()
