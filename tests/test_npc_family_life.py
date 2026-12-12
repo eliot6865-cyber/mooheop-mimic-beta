@@ -112,6 +112,8 @@ def test_npc_marriage_execution_creates_family_and_records_marriage_atomically()
     assert {event.event_type for event in result.events} >= {"가문 창설", "혼인"}
     assert len(result.schedule_executions) == 1
     assert result.schedule_executions[0].result == "혼인 성립"
+    for relationship in result.relationships:
+        assert relationship.promises[-1]["status"] == "사용됨"
 
 
 def test_npc_marriage_uses_an_existing_partner_family_without_creating_another():
@@ -323,3 +325,64 @@ def test_npc_marriage_planner_does_not_engage_one_npc_in_multiple_pending_pairs(
 
     assert len(goals.npc_goals) == 1
     assert goals.npc_goals[0].target_id == "npc-b"
+
+
+
+def test_npc_divorced_pair_must_record_fresh_consent_before_remarriage():
+    from app.domain.models import EventRecord
+    from app.services.family import end_marriage
+
+    married = create_and_execute_marriage(couple_state())
+    family = married.families[0]
+    divorced = end_marriage(
+        married,
+        family_id=family.family_id,
+        marriage_id=family.marriages[0].marriage_id,
+        status="해소",
+        event=EventRecord(
+            event_id="npc-marriage-divorce",
+            occurred_at="tick-0",
+            location="place-a",
+            cause="혼인 관계 종료",
+            related_entities=["npc-a", "npc-b"],
+            event_type="혼인 해소",
+            result="혼인 해소",
+        ),
+        current_shijin=0,
+    )
+
+    blocked = generate_npc_marriage_goals(
+        divorced,
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+    assert blocked.npc_goals == []
+
+    from app.services.relationships import record_npc_marriage_consent
+    renewed = divorced
+    for subject_id, partner_id in (
+        ("npc-a", "npc-b"),
+        ("npc-b", "npc-a"),
+    ):
+        renewed = record_npc_marriage_consent(
+            renewed,
+            subject_id=subject_id,
+            partner_id=partner_id,
+            status="동의",
+            event=EventRecord(
+                event_id=f"renewed-consent:{subject_id}",
+                occurred_at="tick-0",
+                location="place-a",
+                cause="혼인 종료 후 새로운 혼인 의사 표명",
+                related_entities=[subject_id, partner_id],
+                event_type="관계 변화",
+                result="동의",
+            ),
+            current_shijin=0,
+        )
+    eligible = generate_npc_marriage_goals(
+        renewed,
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+    assert len(eligible.npc_goals) == 1
