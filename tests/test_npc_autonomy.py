@@ -3163,3 +3163,63 @@ def test_npc_chains_existing_routes_to_reach_remote_known_opportunity():
         at_c, current_shijin=3, occurred_at=format_world_datetime(3),
     )
     assert any(goal.action_type == "acquire" for goal in final_goals.npc_goals)
+
+
+def test_canonical_world_clock_completes_multi_hop_npc_opportunity_journey():
+    from app.domain.calendar import format_world_datetime
+
+    route_bc = TravelRouteRecord(
+        route_id="clock-route-bc",
+        origin_location_id="place-b",
+        destination_location_id="place-c",
+        segments=[
+            TravelSegmentRecord(
+                origin_location_id="place-b",
+                destination_location_id="place-c",
+                distance_li=Decimal("40"),
+                travel_time_shijin=1,
+                travel_mode="도보",
+            )
+        ],
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="clock-multi-hop-opportunity",
+        location_id="place-c",
+        available_from_shijin=0,
+        expires_at_shijin=6,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="clock-multi-hop-info",
+        subject_id="clock-multi-hop-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="먼 지역 기연의 위치",
+        known_by=["npc-a"],
+    )
+    initial = npc_state(opportunity=opportunity, info=public_info, npc_location="place-a")
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "travel_routes": [route_record().model_dump(), route_bc.model_dump()],
+    })
+    timestamps = {
+        tick: format_world_datetime(tick)
+        for tick in range(1, 5)
+    }
+
+    advanced = advance_world_time(
+        state,
+        elapsed_shijin=4,
+        occurred_at_by_tick=timestamps,
+        world_preconditions_by_tick={},
+    )
+
+    assert advanced.world_tick_shijin == 4
+    assert advanced.npcs[0].location == "place-c"
+    result = next(
+        item for item in advanced.opportunities
+        if item.opportunity_id == "clock-multi-hop-opportunity"
+    )
+    assert result.acquisition is not None
+    assert result.acquisition.character_id == "npc-a"
