@@ -553,6 +553,16 @@ def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]
             "status": encounter.status,
             "outcome": outcome,
             "winner_id": encounter.winner_id,
+            "winner_side_id": encounter.winner_side_id,
+            "combat_groups": [
+                {
+                    "group_id": group.group_id,
+                    "side_id": group.side_id,
+                    "handling": group.handling,
+                    "participant_ids": list(group.participant_ids),
+                }
+                for group in encounter.combat_groups
+            ],
             "action_count": len(encounter_actions),
             "player_damage_dealt": sum(
                 action.damage for action in encounter_actions
