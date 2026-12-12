@@ -25,5 +25,5 @@
 
 - 워크플로 파일 생성: 완료
 - 워크플로 실행: push마다 자동 실행되며 Actions 기록에서 커밋별 결과를 확인한다.
-- 2026-12-12 기준 최신 검증 커밋 `96213ee6a97a6391dd9b70c320b9724daf4fa70e`: 632 passed, 0 failed, 1 warning (Python 3.14 기본 실행기).
+- 2026-12-12 기준 최신 검증 커밋 `bd22deb04f63069cbcef7c8276734115d63e4c91`: 634 passed, 0 failed, 1 warning (Python 3.14 기본 실행기).
 - 현재 워크플로는 실행기 기본 Python 런타임을 사용한다. Python 3.11 고정은 실행기 시작 오류가 발생해 적용을 보류했다.
