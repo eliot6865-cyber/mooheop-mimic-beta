@@ -137,7 +137,7 @@ class PlayerTravelActions:
             travels[index] = stopped
             event = EventRecord(
                 event_id=f"player-travel-stop:{uuid4()}",
-                occurred_at=__import__("app.domain.calendar", fromlist=["format_world_datetime"]).format_world_datetime(state.world_tick_shijin),
+                occurred_at=format_world_datetime(state.world_tick_shijin),
                 location=travel.current_location_id,
                 cause="플레이어의 이동 중단",
                 related_entities=[state.player.character_id, travel.travel_id],

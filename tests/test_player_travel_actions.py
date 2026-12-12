@@ -1,0 +1,85 @@
+"""Server-authoritative player travel tests."""
+from decimal import Decimal
+
+import pytest
+
+from app.domain.models import CharacterRecord, GameState
+from app.domain.npc_models import TravelRouteRecord, TravelSegmentRecord
+from app.services.npc_autonomy import advance_world_time
+from app.services.player_travel_actions import PlayerTravelActions
+from app.services.session import GameSession
+
+
+def travel_session(*, location="origin", strength=40):
+    player = CharacterRecord(
+        character_id="player",
+        name="주인공",
+        talent="수재",
+        realm="삼류",
+        realm_stage="초입",
+        hp=100,
+        max_hp=100,
+        mp=90,
+        max_mp=90,
+        core_stats={"STR": strength, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+        location=location,
+    )
+    route = TravelRouteRecord(
+        route_id="origin-destination",
+        origin_location_id="origin",
+        destination_location_id="destination",
+        segments=[
+            TravelSegmentRecord(
+                origin_location_id="origin",
+                destination_location_id="destination",
+                distance_li=Decimal("20"),
+                travel_time_shijin=2,
+                travel_mode="육로",
+            )
+        ],
+    )
+    return GameSession(GameState(player=player, travel_routes=[route], world_tick_shijin=0))
+
+
+def test_player_travel_starts_on_server_selected_route_and_arrives_with_world_clock():
+    session = travel_session()
+    started = PlayerTravelActions(session).start_travel("destination", expected_world_tick=0)
+    travel = started.player_travels[0]
+    assert travel.status == "이동중"
+    assert travel.route_ids == ["origin-destination"]
+    assert travel.speed_multiplier == Decimal("1")
+    halfway = advance_world_time(started, 1)
+    assert halfway.player.location == "origin"
+    assert halfway.player_travels[0].elapsed_shijin == 1
+    arrived = advance_world_time(halfway, 1)
+    assert arrived.player.location == "destination"
+    assert arrived.player_travels[0].status == "도착"
+    assert any(event.event_type == "플레이어 이동 도착" for event in arrived.events)
+
+
+def test_player_travel_stop_and_invalid_or_stale_actions_are_atomic():
+    session = travel_session()
+    actions = PlayerTravelActions(session)
+    before = session.snapshot()
+    with pytest.raises(ValueError, match="no canonical travel route"):
+        actions.start_travel("unknown", expected_world_tick=0)
+    with pytest.raises(ValueError, match="world clock changed"):
+        actions.start_travel("destination", expected_world_tick=1)
+    assert session.snapshot() == before
+    actions.start_travel("destination", expected_world_tick=0)
+    stopped = actions.stop_travel(expected_world_tick=0)
+    assert stopped.player_travels[0].status == "중단"
+    assert stopped.world_tick_shijin == 0
+
+
+def test_player_cannot_start_travel_twice_and_unknown_carried_weight_blocks_it():
+    session = travel_session()
+    actions = PlayerTravelActions(session)
+    actions.start_travel("destination", expected_world_tick=0)
+    with pytest.raises(ValueError, match="already traveling"):
+        actions.start_travel("destination", expected_world_tick=0)
+
+    unknown_weight_session = travel_session(strength=0)
+    with pytest.raises(ValueError, match="carried weight is indeterminate"):
+        PlayerTravelActions(unknown_weight_session).start_travel("destination", expected_world_tick=0)
+    assert unknown_weight_session.snapshot().world_tick_shijin == 0

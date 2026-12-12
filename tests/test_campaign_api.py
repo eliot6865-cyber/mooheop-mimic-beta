@@ -615,3 +615,4 @@ def test_player_travel_panel_exposes_destination_and_stop_controls():
     assert "/api/v1/player/actions/travel/start" in script.text
     assert "/api/v1/player/actions/travel/stop" in script.text
     assert "expected_world_tick" in script.text
+    assert "destination_location_id" in script.text

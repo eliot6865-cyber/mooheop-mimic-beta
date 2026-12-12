@@ -279,6 +279,11 @@ class PlayerTravelRequest(BaseModel):
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
+class PlayerTravelStopRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
 class TrainingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     training_type: Literal["core_stat", "martial_art", "technique", "insight", "meridian", "dantian"]
@@ -699,7 +704,7 @@ def start_player_travel(payload: PlayerTravelRequest, request: Request) -> dict:
 
 
 @app.post("/api/v1/player/actions/travel/stop", tags=["player-actions"])
-def stop_player_travel(payload: AdvanceTimeRequest, request: Request) -> dict:
+def stop_player_travel(payload: PlayerTravelStopRequest, request: Request) -> dict:
     """Stop the authenticated player's active trip at its current canonical position."""
     session = get_authenticated_game_session(request)
     if session.snapshot().player is None:
