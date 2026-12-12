@@ -11,7 +11,7 @@
 | NPC 자율 행동·기연 | MASTER_SYSTEM_PROMPT.md, GAME_RULEBOOK.md, QUICK_GUIDE.md | 경로 이동·시진 진행·서신 발송/지연 전달·기연 발견/획득·목표 생성·우선순위 점수화·일정 계획 구현. 정보 전달 계획의 목표 생성과 정확전달/소문/왜곡/유출 실행, NPC 퀘스트 수락·합의 거래 일정도 공통 원장과 연결 / 세력 단위 정보전, NPC 성장·전투, 목표 선택에 필요한 장기 성격/자원 평가 미완료 |
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 협력/선점 수락·참여·상태 전이·최종 결과 기록·기여도 기록, 가중 점수·정수 분배, 공동 화폐 및 실물 보상 청구 원장·1회성 원자 지급, NPC 일정 기반 수락 구현 / 목표 달성의 자동 판정, 고유 보상별 개인 자격·조건 판정 미완료 |
 | 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord·소유/보유/위치 분리·취득 사건 원자 연결·증여/거래/도난/강탈/상속/몰수/위탁/반환 이전·퀘스트 실물 보상·NPC 선행 기연 획득의 실제 물품 지급 구현 / 스택 병합·분할은 규칙 미확정으로 보류 |
-| 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only 전체 SaveRecord 저장/조회·부모/롤백 참조 무결성 구현 / 인증·외부 검증기·복원 활성화·실제 롤백 미구현 |
+| 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only SaveRecord 저장/조회·latest 조회·원자적 persist-before-activate·계정 바인딩 GameSession 자동 저장·검증된 최신 저장본 활성화 구현 / 인증 주체·외부 검증기·실제 롤백 미구현 |
 | 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 공통 탐색 셸 및 `/ui` 정적 서빙 구현 / 실제 게임 데이터/API 연결·도감·이미지·상호작용 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 정본 세계관 자료 보존·지리/세력 배치 문서화 / 초기 세계 데이터·세력 운영 시뮬레이션 미구현 |
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
@@ -19,7 +19,7 @@
 | 무공·초식 데이터 계약 | GAME_RULEBOOK.md, QUICK_GUIDE.md | MartialArtRecord·TechniqueRecord 추가 / 실행 테스트 미확인 |
 | 무기 적성 데이터 계약 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | WeaponAffinityRecord(무기 종류·7단계 적성 등급·D100 roll) 및 전투 보정 연결 / 실행 테스트 미확인 |
 | 명시된 핵심 계산 규칙 | GAME_RULEBOOK.md 및 승인 통합 규칙 | 최대 HP/MP 공식, HP/MP 회복 계산 및 캐릭터 최대 자원 저장, STA 성장에 따른 최대 HP/현재 HP 동시 변화, 능력치·무공/초식 XP 전이, 경지 상승 HP 반영 구현 / 통찰 성장·경맥/단전 구체 저장 및 성장·시진별 휴식/수면/좌선 상태 갱신은 미완료 |
-| 계정·인증·계정별 데이터 격리 | 별도 제품 기능(원본 7개 문서 외) | SQLite 저장 namespace 격리 기반만 구현 / 실제 인증·세션·권한 검증 미착수 |
+| 계정·인증·계정별 데이터 격리 | 별도 제품 기능(원본 7개 문서 외) | SQLite 저장 namespace 격리 및 인증된 account_id를 주입받는 자동 저장 세션 기반 구현 / 실제 로그인·인증·계정 복구·세션 생성/권한 검증 미착수 |
 
 ## 이전 대화·기능 누락 감사
 
