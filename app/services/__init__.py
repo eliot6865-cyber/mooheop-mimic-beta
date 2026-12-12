@@ -17,7 +17,11 @@ from app.services.character_progression import (
     apply_martial_art_mastery_xp,
 )
 from app.services.inventory import record_item_acquisition
-from app.services.persistence import SQLiteSaveStore
+from app.services.persistence import (
+    SQLiteSaveStore,
+    create_unverified_save_record,
+    restore_verified_game_state,
+)
 from app.services.family import (
     create_family,
     end_marriage,
@@ -76,6 +80,8 @@ __all__ = [
     "apply_martial_art_mastery_xp",
     "record_item_acquisition",
     "SQLiteSaveStore",
+    "create_unverified_save_record",
+    "restore_verified_game_state",
     "create_family",
     "end_marriage",
     "record_childbirth",
