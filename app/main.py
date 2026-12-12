@@ -60,8 +60,7 @@ _account_sessions = AccountSessionRegistry()
 def get_authenticated_game_session(request: Request):
     """Resolve a GameSession only from the server-verified Kakao session cookie.
 
-    Intended for future protected player/action routes. No public player/session
-    route is exposed by this dependency on its own.
+    Resolve a durable account session only from a server-verified Kakao cookie.
     """
     try:
         config = load_config()
@@ -272,7 +271,7 @@ def advance_player_time(payload: AdvanceTimeRequest, request: Request) -> dict:
     return {
         "advanced": True,
         "elapsed_shijin": payload.elapsed_shijin,
-        "persistence": "process_memory_only",
+        "persistence": "sqlite_autosave_unverified_restore_gated",
         "player": session.read_player_view(),
     }
 
