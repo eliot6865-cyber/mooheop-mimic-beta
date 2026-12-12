@@ -184,6 +184,7 @@ def test_permanent_max_hp_increase_applies_same_delta_to_current_hp():
         new_max_hp=120,
     )
     assert updated.hp == 70
+    assert updated.max_hp == 120
     assert original.hp == 50
 
 
@@ -199,12 +200,19 @@ def test_permanent_max_hp_reduction_applies_delta_and_caps_at_new_maximum():
         new_max_hp=80,
     )
     assert updated.hp == 60
+    assert updated.max_hp == 80
 
 
 def test_permanent_max_hp_change_rejects_unknown_or_inconsistent_current_hp():
     with pytest.raises(ValueError, match="must be known"):
         apply_permanent_max_hp_change(
             CharacterRecord(character_id="hp-unknown", name="미확정 HP"),
+            old_max_hp=100,
+            new_max_hp=120,
+        )
+    with pytest.raises(ValueError, match="old maximum HP must match"):
+        apply_permanent_max_hp_change(
+            CharacterRecord(character_id="hp-stale-max", name="오래된 최대 HP", hp=80, max_hp=90),
             old_max_hp=100,
             new_max_hp=120,
         )
@@ -230,6 +238,7 @@ def test_hp_recovery_updates_character_and_preserves_injury_records():
         duration_shijin=3,
     )
     assert updated.hp == 46
+    assert updated.max_hp == 100
     assert updated.injuries == original.injuries
     assert original.hp == 40
 
@@ -274,7 +283,9 @@ def test_mp_recovery_applies_default_per_shijin_rates():
         duration_shijin=3,
     )
     assert rested.mp == 35
+    assert rested.max_mp == 100
     assert meditated.mp == 50
+    assert meditated.max_mp == 100
     assert character.mp == 20
 
 
