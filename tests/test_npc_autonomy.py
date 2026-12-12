@@ -2350,3 +2350,54 @@ def test_npc_information_goal_generation_waits_until_sender_can_act():
     })
     blocked = generate_npc_information_goals(available, current_shijin=0)
     assert blocked.npc_goals == []
+
+
+def test_game_state_rejects_tampered_npc_travel_schedule_event():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel-ledger",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel-ledger",
+        event_id="event-travel-ledger",
+        result_id="travel-ledger",
+    )
+    started = execute_npc_schedule(
+        npc_state(schedule=schedule), schedule_id=schedule.schedule_id,
+        current_shijin=0, occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": True},
+    )
+    tampered_events = [
+        event.model_copy(update={"location": "place-b"}).model_dump()
+        if event.event_id == schedule.event_id else event.model_dump()
+        for event in started.events
+    ]
+    with pytest.raises(ValueError, match="invalid travel event or record"):
+        GameState.model_validate({**started.model_dump(), "events": tampered_events})
+
+
+def test_game_state_rejects_npc_travel_record_detached_from_schedule():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel-record-ledger",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel-record-ledger",
+        event_id="event-travel-record-ledger",
+        result_id="travel-record-ledger",
+    )
+    started = execute_npc_schedule(
+        npc_state(schedule=schedule), schedule_id=schedule.schedule_id,
+        current_shijin=0, occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": True},
+    )
+    tampered_travels = [
+        travel.model_copy(update={"route_id": "other-route"}).model_dump()
+        for travel in started.npc_travels
+    ]
+    with pytest.raises(ValueError, match="invalid travel event or record"):
+        GameState.model_validate({**started.model_dump(), "npc_travels": tampered_travels})

@@ -414,3 +414,8 @@
 
 - QuestItemRewardClaimRecord.quantity 및 RewardDefinitionRecord.name ↔ 취득 EventRecord.result(`{물품명} {수량}개 지급`) 일치 여부를 검증한다.
 - 청구 원장·아이템과 사건 결과가 서로 다른 저장본을 차단한다.
+
+
+## 2026-12-12 NPC 이동 실행 정합성
+
+- 실행된 travel 일정 ↔ 이동 원장(NPC·경로·실행 시진) ↔ 이동 시작 사건(유형·출발지·결과·참조)을 교차 검증한다.

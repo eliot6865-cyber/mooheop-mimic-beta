@@ -1492,8 +1492,28 @@ class GameState(CanonicalModel):
             if schedule.status != "executed" and matching:
                 raise ValueError(f"pending or cancelled schedule {schedule.schedule_id} cannot have an execution record")
             if schedule.status == "executed" and schedule.action_type == "travel":
-                if schedule.result_id not in travel_ids:
+                travel = next(
+                    (item for item in self.npc_travels if item.travel_id == schedule.result_id),
+                    None,
+                )
+                if travel is None:
                     raise ValueError(f"executed travel schedule {schedule.schedule_id} has no travel record")
+                execution = next(
+                    item for item in self.schedule_executions
+                    if item.schedule_id == schedule.schedule_id
+                )
+                route = routes_by_id[schedule.target_id]
+                event = events_by_id[schedule.event_id]
+                if (
+                    travel.npc_id != schedule.npc_id
+                    or travel.route_id != schedule.target_id
+                    or travel.started_at_shijin != execution.executed_at_shijin
+                    or event.event_type != "NPC 이동 시작"
+                    or event.location != route.origin_location_id
+                    or event.result != "이동중"
+                    or not {schedule.npc_id, route.route_id}.issubset(set(event.related_entities))
+                ):
+                    raise ValueError(f"executed travel schedule {schedule.schedule_id} has an invalid travel event or record")
             if schedule.status == "executed" and schedule.action_type == "discover":
                 if schedule.result_id not in discovery_ids:
                     raise ValueError(f"executed discovery schedule {schedule.schedule_id} has no discovery record")
