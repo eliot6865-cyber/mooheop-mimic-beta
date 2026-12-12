@@ -44,6 +44,9 @@
   const refreshPlayerViewButton = document.getElementById("refresh-player-view");
   const advanceWorldTimeButton = document.getElementById("advance-world-time");
   const worldTimeActionResult = document.getElementById("world-time-action-result");
+  const playerRecoveryControls = document.getElementById("player-recovery-controls");
+  const playerRecoveryForm = document.getElementById("player-recovery-form");
+  const playerRecoveryResult = document.getElementById("player-recovery-result");
   const questAcceptControls = document.getElementById("quest-accept-controls");
   const questAcceptForm = document.getElementById("quest-accept-form");
   const questAcceptResult = document.getElementById("quest-accept-result");
@@ -148,6 +151,7 @@
     if (!playerReadModel && index !== 16 && index !== 28) return;
     const entry = playerPanelData[index];
     playerDataTitle.textContent = panels[index][0];
+    playerRecoveryControls.hidden = index !== 21;
     questAcceptControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     informationShareControls.hidden = index !== 26;
