@@ -4,6 +4,9 @@ This adapter deliberately accepts no character_id from the caller: all quest
 participation is performed as the player attached to the supplied session.
 It is an internal service boundary, not an authenticated HTTP endpoint.
 """
+from uuid import uuid4
+
+from app.domain.calendar import format_world_datetime
 from app.domain.models import GameState
 from app.services.quests import (
     accept_quest as accept_quest_in_state,
@@ -128,6 +131,72 @@ class PlayerQuestActions:
                 item_id=item_id,
                 event_id=event_id,
                 occurred_at=occurred_at,
+                location_id=location_id,
+                current_shijin=state.world_tick_shijin,
+            )
+
+        return self._session.apply(
+            transition,
+            expected_world_tick=expected_world_tick,
+        )
+
+    def claim_canonical_item_reward(
+        self,
+        quest_id: str,
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Claim the sole canonical shared item pool without caller-supplied reward data.
+
+        The quest must already be finalized by a trusted adjudicator. Reward
+        definition, total quantity, recipient identity, current location, IDs,
+        and timestamp are all derived server-side.
+        """
+        def transition(state: GameState) -> GameState:
+            player_id = self._player_id(state)
+            quest = next((item for item in state.quests if item.quest_id == quest_id), None)
+            if quest is None:
+                raise ValueError("unknown quest")
+            rewards = quest.rewards if isinstance(quest.rewards, dict) else {}
+            reward_ids = rewards.get("item_reward_definition_ids", [])
+            if (
+                rewards.get("distribution") != "기여도 기반 공동 지급"
+                or not isinstance(reward_ids, list)
+                or len(reward_ids) != 1
+                or not isinstance(reward_ids[0], str)
+            ):
+                raise ValueError("quest does not have one canonical shared item reward pool")
+            reward_id = reward_ids[0]
+            template = next(
+                (item for item in state.reward_definitions if item.reward_definition_id == reward_id),
+                None,
+            )
+            if template is None:
+                raise ValueError("canonical quest reward definition is unavailable")
+            location = state.player.location
+            location_id = location.get("location_id") if isinstance(location, dict) else location
+            if not isinstance(location_id, str) or not location_id.strip():
+                raise ValueError("player must have a known current location to claim the item reward")
+            completed = {
+                item.character_id: item.contribution
+                for item in state.quest_participations
+                if item.quest_id == quest_id and item.status == "완료"
+            }
+            from app.services.rewards import distribute_integer_reward
+            share = distribute_integer_reward(template.quantity, completed).get(player_id, 0)
+            claim_id = str(uuid4())
+            item_id = str(uuid4()) if share > 0 else None
+            event_id = str(uuid4()) if share > 0 else None
+            return claim_quest_item_reward(
+                state,
+                quest_id=quest_id,
+                character_id=player_id,
+                reward_definition_id=reward_id,
+                total_quantity=template.quantity,
+                claim_id=claim_id,
+                item_id=item_id,
+                event_id=event_id,
+                occurred_at=format_world_datetime(state.world_tick_shijin),
                 location_id=location_id,
                 current_shijin=state.world_tick_shijin,
             )
