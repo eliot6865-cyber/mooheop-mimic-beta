@@ -143,6 +143,49 @@ def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]
     }
 
 
+def get_player_character_sheet(state: GameState) -> dict[str, Any]:
+    """Project the player's own canonical identity, cultivation, and condition fields."""
+    player = state.player
+    _require_player(state)
+    return {
+        "identity": {
+            "character_id": player.character_id,
+            "name": player.name,
+            "age": player.age,
+            "birth_tick": player.birth_tick,
+            "gender": player.gender,
+            "origin": player.origin,
+            "occupation": player.occupation,
+            "faction": player.faction,
+            "location": player.location,
+            "life_status": player.life_status,
+            "personality": player.personality,
+            "goals": player.goals,
+        },
+        "cultivation": {
+            "talent": player.talent,
+            "constitution": player.constitution,
+            "yin_yang": player.yin_yang,
+            "weapon_affinity": _json(player.weapon_affinity) if player.weapon_affinity else None,
+            "realm": player.realm,
+            "realm_stage": player.realm_stage,
+            "hp": player.hp,
+            "mp": player.mp,
+            "meridians_dantian": player.meridians_dantian,
+        },
+        "growth": {
+            "core_stats": dict(player.core_stats),
+            "core_stat_xp": dict(player.xp),
+            "insights": dict(player.insights),
+        },
+        "martial_arts": [_json(item) for item in player.martial_arts],
+        "condition": {
+            "injuries": player.injuries,
+            "status_conditions": player.status_conditions,
+        },
+    }
+
+
 def get_player_read_model(state: GameState) -> dict[str, Any]:
     """Assemble the supported read-only player console from one validated state."""
     player_id = _require_player(state)
@@ -158,6 +201,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
     ]
     return {
         "dashboard": get_player_dashboard(state),
+        "character_sheet": get_player_character_sheet(state),
         "inventory": get_player_inventory(state),
         "quest_journal": get_player_quest_journal(state),
         "relationships": get_player_relationships(state),
@@ -169,6 +213,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
 
 __all__ = [
     "get_player_dashboard",
+    "get_player_character_sheet",
     "get_player_inventory",
     "get_player_quest_journal",
     "get_player_relationships",

@@ -12,6 +12,7 @@ from app.domain.models import (
 )
 from app.services.player_views import (
     get_player_dashboard,
+    get_player_character_sheet,
     get_player_inventory,
     get_player_known_information,
     get_player_quest_journal,
@@ -165,3 +166,51 @@ def test_relationship_view_contains_only_records_involving_player():
 def test_player_read_model_rejects_uncreated_player():
     with pytest.raises(ValueError, match="not been created"):
         get_player_read_model(GameState())
+
+
+
+def test_player_character_sheet_projects_only_players_canonical_character_fields():
+    from app.domain.models import MartialArtRecord, TechniqueRecord
+
+    state = base_state()
+    player = state.player.model_copy(update={
+        "age": 22,
+        "origin": "강남",
+        "occupation": "무인",
+        "faction": "무소속",
+        "talent": "천재",
+        "constitution": {"type": "양맥"},
+        "yin_yang": "양",
+        "realm": "삼류",
+        "realm_stage": "초입",
+        "hp": 180,
+        "mp": 60,
+        "xp": {"STR": 15, "AGI": 20},
+        "insights": {"sword": 35},
+        "martial_arts": [MartialArtRecord(
+            martial_art_id="sword-art",
+            name="기초검법",
+            techniques=[TechniqueRecord(technique_id="cut", name="베기", kind="공격")],
+        )],
+        "injuries": [{"body_part": "왼팔", "severity": "경미"}],
+        "status_conditions": [{"condition_id": "tired", "name": "피로"}],
+        "life_status": "생존",
+    })
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
+    sheet = get_player_character_sheet(state)
+    assert sheet["identity"]["name"] == "주인공"
+    assert sheet["identity"]["age"] == 22
+    assert sheet["cultivation"]["realm"] == "삼류"
+    assert sheet["cultivation"]["hp"] == 180
+    assert sheet["growth"]["core_stat_xp"] == {"STR": 15, "AGI": 20}
+    assert sheet["growth"]["insights"] == {"sword": 35}
+    assert sheet["martial_arts"][0]["martial_art_id"] == "sword-art"
+    assert sheet["condition"]["injuries"][0]["body_part"] == "왼팔"
+    assert sheet["condition"]["status_conditions"][0]["condition_id"] == "tired"
+
+
+def test_player_read_model_includes_character_sheet_without_mutable_state_aliases():
+    state = base_state()
+    read_model = get_player_read_model(state)
+    read_model["character_sheet"]["growth"]["core_stats"]["STR"] = 999
+    assert state.player.core_stats["STR"] == 20
