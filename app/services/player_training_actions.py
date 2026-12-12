@@ -74,6 +74,8 @@ class PlayerTrainingActions:
                 for encounter in state.combat_encounters
             ):
                 raise ValueError("training cannot be performed during active combat")
+            if any(item.status == "이동중" for item in state.player_travels):
+                raise ValueError("training cannot be performed while traveling")
             if player.hp is not None and player.hp <= 0:
                 raise ValueError("an incapacitated player cannot train")
             if player.talent not in _TALENT_BASE_XP:

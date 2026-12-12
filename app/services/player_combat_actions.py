@@ -200,6 +200,8 @@ class PlayerCombatActions:
         def transition(state: GameState) -> GameState:
             if state.player is None:
                 raise ValueError("player character has not been created")
+            if any(item.status == "이동중" for item in state.player_travels):
+                raise ValueError("player cannot start combat while traveling")
             encounter = next((item for item in state.combat_encounters if item.encounter_id == encounter_id), None)
             if encounter is None or encounter.status != "진행중":
                 raise ValueError("active combat encounter not found")
