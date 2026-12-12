@@ -700,3 +700,19 @@ def test_character_allows_distinct_structured_status_conditions_and_legacy_unstr
         "legacy annotation",
     ])
     assert len(record.status_conditions) == 3
+
+
+
+def test_domain_package_exports_all_npc_goal_and_information_ledger_records():
+    from app.domain import (
+        InformationTransmissionPlanRecord,
+        InformationTransmissionRecord,
+        NpcGoalRecord,
+    )
+    from app.domain.npc_models import __all__
+
+    assert all(cls.__name__ in __all__ for cls in (
+        InformationTransmissionPlanRecord,
+        InformationTransmissionRecord,
+        NpcGoalRecord,
+    ))
