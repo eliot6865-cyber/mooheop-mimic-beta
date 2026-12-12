@@ -1823,7 +1823,9 @@ class GameState(CanonicalModel):
 
     @model_validator(mode="after")
     def validate_death_records(self) -> "GameState":
-        characters = {character.character_id: character for character in self.npcs}
+        all_characters = ([self.player] if self.player is not None else []) + self.npcs
+        characters = {character.character_id: character for character in all_characters}
+        npc_ids = {character.character_id for character in self.npcs}
         event_by_id = {event.event_id: event for event in self.events}
         death_ids = [death.death_id for death in self.deaths]
         deceased_ids = [death.character_id for death in self.deaths]
@@ -1838,7 +1840,7 @@ class GameState(CanonicalModel):
         for death in self.deaths:
             character = characters.get(death.character_id)
             event = event_by_id.get(death.event_id)
-            if character is None:
+            if death.character_id not in npc_ids or character is None:
                 raise ValueError(f"death {death.death_id} references an unknown NPC")
             if not isinstance(character.life_status, dict) or character.life_status.get("status") != "사망":
                 raise ValueError(f"death {death.death_id} is not reflected in NPC life status")
