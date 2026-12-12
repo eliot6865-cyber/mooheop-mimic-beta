@@ -864,6 +864,7 @@ class GameState(CanonicalModel):
                 or event.location != encounter.location_id
             ):
                 raise ValueError(f"combat action {action.action_id} has an invalid event reference")
+        routes_by_id = {route.route_id: route for route in self.travel_routes}
         for goal in self.npc_goals:
             if goal.npc_id not in npc_ids:
                 raise ValueError(f"NPC goal {goal.goal_id} references an unknown NPC")
