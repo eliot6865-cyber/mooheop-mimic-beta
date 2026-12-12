@@ -1453,7 +1453,7 @@ class GameState(CanonicalModel):
                 ):
                     raise ValueError(f"family {family.family_id} has an invalid succession event")
                 expected_head_id = succession.successor_id
-            if family.succession_history and family.head_id != expected_head_id:
+            if (family.succession_history or family.head_id is not None) and family.head_id != expected_head_id:
                 raise ValueError(f"family {family.family_id} head does not match its succession history")
 
         visiting: set[str] = set()
