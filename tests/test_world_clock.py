@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from app.domain.models import GameState
+from app.domain.models import CharacterRecord, GameState
 from app.services.world_clock import (
     advance_world_time_on_canonical_calendar,
     calendar_datetime_for_tick,
@@ -82,3 +82,23 @@ def test_world_time_rejects_preconditions_outside_requested_advance():
             elapsed_shijin=2,
             world_preconditions_by_tick={7: {"npc_ready": True}},
         )
+
+
+
+def test_canonical_world_clock_advances_character_age_and_records_birthday():
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player", name="주인공", age=0, birth_tick=0,
+        ),
+        world_tick_shijin=4379,
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert updated.player.age == 1
+    assert any(
+        event.event_type == "생일"
+        and event.related_entities == ["player"]
+        and event.result == "주인공 1세"
+        for event in updated.events
+    )
