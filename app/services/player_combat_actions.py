@@ -93,7 +93,6 @@ class PlayerCombatActions:
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 current_shijin=state.world_tick_shijin,
             )
-            return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=player.character_id) if quest_id else updated
 
         return self._session.apply(
             transition,
@@ -195,6 +194,7 @@ class PlayerCombatActions:
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 current_shijin=state.world_tick_shijin,
             )
+            return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=player.character_id) if quest_id else updated
 
         return self._session.apply(
             transition,
