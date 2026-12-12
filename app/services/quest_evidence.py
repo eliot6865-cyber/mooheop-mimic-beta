@@ -43,7 +43,7 @@ def _unsupported(reason: str) -> dict:
     return {"status": "미확정", "reason": reason, "evidence": []}
 
 
-def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
+def evaluate_quest_objective(state: GameState, quest_id: str, *, actor_id: str | None = None) -> dict:
     """Evaluate explicit event requirements without mutating state or adjudicating outcomes.
 
     A positive result means only that the recorded objective evidence is sufficient.
@@ -54,6 +54,9 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
     quest = next((item for item in state.quests if item.quest_id == quest_id), None)
     if quest is None:
         raise ValueError("unknown quest")
+
+    if actor_id is not None and (not isinstance(actor_id, str) or not actor_id.strip()):
+        return _unsupported("invalid_actor_scope")
 
     objective = quest.objective
     if not isinstance(objective, dict) or set(objective) != {"evidence_requirements"}:
@@ -82,20 +85,23 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
         entity_id = requirement.get("related_entity_id")
         minimum = requirement.get("minimum_count")
         result_equals = requirement.get("result_equals")
-        actor_id = requirement.get("actor_id")
+        required_actor_id = requirement.get("actor_id")
         if (
             not isinstance(event_type, str) or not event_type.strip()
             or not isinstance(entity_id, str) or not entity_id.strip()
             or isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 1
             or ("result_equals" in requirement and (not isinstance(result_equals, str) or not result_equals))
-            or ("actor_id" in requirement and (not isinstance(actor_id, str) or not actor_id.strip()))
+            or ("actor_id" in requirement and (not isinstance(required_actor_id, str) or not required_actor_id.strip()))
         ):
             return _unsupported("invalid_requirement_value")
-        key = (event_type, entity_id, minimum, result_equals, actor_id)
+        if actor_id is not None and required_actor_id not in (None, actor_id):
+            return _unsupported("actor_scope_conflict")
+        effective_actor_id = actor_id if actor_id is not None else required_actor_id
+        key = (event_type, entity_id, minimum, result_equals, effective_actor_id)
         if key in seen:
             return _unsupported("duplicate_requirement")
         seen.add(key)
-        normalized.append((event_type, entity_id, minimum, result_equals, actor_id))
+        normalized.append((event_type, entity_id, minimum, result_equals, effective_actor_id))
 
     evidence = []
     unmet = []
