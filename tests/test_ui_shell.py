@@ -297,3 +297,8 @@ def test_player_death_ui_offers_end_or_latest_predeath_verified_rollback():
     assert '"/api/v1/player/saves"' in script.text
     assert '/rollback' in script.text
     assert 'playerReadModel?.player_death?.is_dead' in script.text
+
+def test_player_death_disables_world_progress_and_all_quest_action_controls():
+    script = client.get("/static/app.js")
+    assert "advanceWorldTimeButton.disabled = true" in script.text
+    assert 'document.getElementById("quest-abandon-controls").hidden = true' in script.text

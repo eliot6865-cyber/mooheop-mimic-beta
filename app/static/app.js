@@ -236,11 +236,14 @@
   function renderPlayerPanel(index) {
     if (!playerReadModel && index !== 16 && index !== 28) return;
     const entry = playerPanelData[index];
+    if (advanceWorldTimeButton) advanceWorldTimeButton.disabled = false;
     if (playerGameEnded) {
       playerDataTitle.textContent = "플레이 종료";
       playerDataDescription.textContent = "이번 플레이는 종료되었습니다. 저장본 복원 없이 게임 진행은 재개되지 않습니다.";
       playerDataContent.textContent = "주인공 사망에 따라 플레이를 종료했습니다.";
       playerDeathControls.hidden = true;
+      if (advanceWorldTimeButton) advanceWorldTimeButton.disabled = true;
+      document.getElementById("quest-abandon-controls").hidden = true;
       [helpPanelControls, combatControls, trainingControls, playerRecoveryControls,
         playerTravelControls, playerOpportunityControls, questAcceptControls,
         questCompleteControls, questClaimControls, informationShareControls,
@@ -273,6 +276,8 @@
         questCompleteControls, questClaimControls, informationShareControls,
         currencyGiftControls, familyCreateControls].forEach(node => { if (node) node.hidden = true; });
       playerDeathControls.hidden = false;
+      if (advanceWorldTimeButton) advanceWorldTimeButton.disabled = true;
+      document.getElementById("quest-abandon-controls").hidden = true;
       playerDeathRestoreButton.disabled = playerDeathRestoreBusy;
       playerDataPanel.hidden = false;
       return;

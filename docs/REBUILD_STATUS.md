@@ -1292,3 +1292,10 @@
 - record_player_death 및 GameState 사망 검증, 플레이어 읽기 모델의 사망 선택 정보, 사망 이전 검증 저장본을 선택하는 UI 흐름을 추가했다. 클라이언트는 사망 원인을 제출하지 않는다.
 - 복원은 기존 계정별 append-only 롤백 경로를 재사용하며, 사망 상태 저장본·미검증 저장본은 선택 대상에서 제외한다.
 - 이번 변경의 코드 CI 검증 전에는 playable_beta=false를 유지한다. 다수 전투 엔진, 부상/상태 수명주기, 퀘스트 기여도 자동 산정, 잔여 도감/UI, 무료 영속 호스팅 운영 검증은 여전히 별도 미완료다.
+
+## 2026-12-13 주인공 사망 선택 기능 CI 검증
+
+- 코드 커밋 2ad0accdd7fd685df801da8fdb7160aad57a133e의 GitHub Actions run 48996334473: **1005 passed / 0 failed**.
+- Browser JavaScript syntax check, Docker image build, container startup 및 /health smoke test 통과.
+- 사망 확정 시 세계 시계 진행과 퀘스트 행동을 잠그고, 사망 이전의 검증 완료 저장본 롤백 또는 플레이 종료만 선택할 수 있도록 했다.
+- PR #1은 Draft + Open이며 병합하지 않았다. 공개 배포는 하지 않았다.
