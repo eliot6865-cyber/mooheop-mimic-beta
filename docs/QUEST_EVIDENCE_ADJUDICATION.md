@@ -25,7 +25,8 @@
       "event_type": "기연 발견",
       "related_entity_id": "opportunity-17",
       "minimum_count": 1,
-      "result_equals": "현장 발견"
+      "result_equals": "현장 발견",
+      "actor_id": "player-1"
     }
   ]
 }
@@ -36,6 +37,7 @@
 - `related_entity_id`: 사건의 `related_entities`에 정확히 포함되어야 하는 대상 ID.
 - `minimum_count`: 해당 조건을 만족하는 서로 다른 `event_id`의 최소 개수. 양의 정수만 허용.
 - `result_equals`: 선택 필드. 사건 `result`의 정확한 문자열 일치.
+- `actor_id`: 선택 필드. 참여자별 증거를 판정할 때 사용한다. 사건 `conditions`가 객체이고 `conditions.actor_id`가 정확히 일치하며, 같은 ID가 `related_entities`에도 있어야 한다. 대상/목격자 포함만으로 행위자를 추정하지 않는다.
 - 추가 키, 잘못된 타입, 빈 요구 조건, 중복 요구 조건은 지원하지 않으며 `미확정`으로 반환한다.
 - `objective`가 문자열/자유 서술/다른 객체 구조라면 자동 완료를 시도하지 않는다.
 
@@ -95,6 +97,7 @@
 - `app/services/quest_evidence.py`의 `evaluate_quest_objective`가 위 구조화 목표를 읽기 전용으로 평가한다.
 - `app/services/__init__.py`에서 평가기를 공개한다.
 - 평가기는 `충족` / `불충족` / `미확정`과 근거 event ID 및 미충족 요구 조건을 반환한다.
+- 요구 조건에 `actor_id`가 있으면 명시적 행위자 기록이 없는 사건은 제외한다. actor ID가 사건의 `related_entities`에도 없으면 제외한다.
 - 평가기는 GameState를 변경하지 않으며 퀘스트 상태, 참여자 상태, 보상, 기여도, 시간, AP/MP를 변경하지 않는다.
 - 이 결과는 퀘스트 수준 목표 증거만 말한다. EventRecord에 참여자 행위자를 명시적으로 연결하는 공통 계약이 아직 없으므로 어떤 참여자를 완료 처리할지 결정하지 않는다. 따라서 자동 참여 완료·퀘스트 최종화·보상 청구 API/UI에 연결하지 않았다.
 - 기존 전투/이동/거래 등 사건 생성기들이 모든 관련 사건에 퀘스트 ID를 기록하지 않으므로, 현재의 일반 사건을 소급해 퀘스트 증거로 인정하지 않는다. 관련 행동이 퀘스트와 명시적으로 연결되는 사건 계약을 갖출 때만 평가에 반영된다.
