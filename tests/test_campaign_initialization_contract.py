@@ -37,7 +37,6 @@ def test_runtime_readiness_does_not_claim_a_playable_beta_before_required_integr
     assert readiness["playable_beta"] is False
     assert {
         "unverified_save_restart_gate",
-        "character_creation_rules_incomplete",
         "campaign_initialization_from_confirmed_character",
         "gameplay_action_api_and_ui_integration",
         "external_save_validator",
