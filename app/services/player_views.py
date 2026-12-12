@@ -394,7 +394,7 @@ def get_player_opportunity_journal(state: GameState) -> list[dict[str, Any]]:
 def get_player_combat_preparation(state: GameState) -> dict[str, Any]:
     """Return active player combat context and only opponent information already known."""
     player_id = _require_player(state)
-    characters = {character.character_id: character for character in _characters(state)}
+    characters = {character.character_id: character for character in ([state.player] if state.player else []) + state.npcs}
     known_information = get_player_known_information(state)
     profiles = state.records_and_codex.get("public_npc_profiles", {})
     if not isinstance(profiles, dict):
