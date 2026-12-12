@@ -199,21 +199,17 @@ def create_unverified_save_record(
     )
 
 
-def restore_verified_game_state(
-    store: SQLiteSaveStore,
-    account_id: str,
-    save_id: str,
+def restore_verified_save_record(
+    record: SaveRecord,
     *,
     expected_rule_version: str,
     expected_world_version: str,
     expected_rules_hash: str,
     expected_validator_version: str | None = None,
 ):
-    """Return a deep GameState copy only from a matching externally verified save.
-
-    This does not run or impersonate the external validator and does not mutate
-    a running session. The caller must atomically install the returned state.
-    """
+    """Return a detached state only from a matching externally verified record."""
+    if not isinstance(record, SaveRecord):
+        raise TypeError("record must be a validated SaveRecord")
     for name, value in (
         ("expected_rule_version", expected_rule_version),
         ("expected_world_version", expected_world_version),
@@ -221,7 +217,6 @@ def restore_verified_game_state(
     ):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name} must be a non-empty string")
-    record = store.load(account_id, save_id)
     if record.validation_result != "검증 통과":
         raise ValueError("only externally verified saves can be restored")
     if record.rule_version != expected_rule_version:
@@ -238,5 +233,30 @@ def restore_verified_game_state(
     return record.state.model_copy(deep=True)
 
 
-__all__ = ["SQLiteSaveStore", "create_unverified_save_record", "restore_verified_game_state"]
+def restore_verified_game_state(
+    store: SQLiteSaveStore,
+    account_id: str,
+    save_id: str,
+    *,
+    expected_rule_version: str,
+    expected_world_version: str,
+    expected_rules_hash: str,
+    expected_validator_version: str | None = None,
+):
+    """Load and validate a verified snapshot without activating a running session."""
+    record = store.load(account_id, save_id)
+    return restore_verified_save_record(
+        record,
+        expected_rule_version=expected_rule_version,
+        expected_world_version=expected_world_version,
+        expected_rules_hash=expected_rules_hash,
+        expected_validator_version=expected_validator_version,
+    )
 
+
+__all__ = [
+    "SQLiteSaveStore",
+    "create_unverified_save_record",
+    "restore_verified_game_state",
+    "restore_verified_save_record",
+]
