@@ -634,3 +634,41 @@ def test_family_panel_has_authenticated_family_creation_control():
     assert 'id="family-create-form"' in html
     assert '"/api/v1/player/actions/create-family"' in javascript
     assert "playerReadModel.dashboard.world_clock.tick" in javascript
+
+def test_authenticated_save_metadata_is_available_after_restart_without_activating_snapshot(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    database = tmp_path / "save-ui.sqlite3"
+    first_process = AccountSessionRegistry(database)
+    first_process.get_or_create("kakao:1001").apply(
+        lambda state: state.model_copy(update={"world_state": {"private_marker": "hidden"}})
+    )
+    restarted = AccountSessionRegistry(database)
+    monkeypatch.setattr(main_module, "_account_sessions", restarted)
+    config = kakao_auth.load_config()
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    saves = client.get("/api/v1/player/saves")
+    assert saves.status_code == 200
+    payload = saves.json()
+    assert len(payload["saves"]) == 1
+    assert payload["saves"][0]["validation_result"] == "미검증"
+    assert payload["activation_available"] is False
+    assert "private_marker" not in saves.text
+    assert client.get("/api/v1/player/view").status_code == 503
+
+    unauthenticated = TestClient(app).get("/api/v1/player/saves")
+    assert unauthenticated.status_code == 401
