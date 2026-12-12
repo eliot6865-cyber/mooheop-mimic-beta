@@ -1,5 +1,7 @@
 # 구현 추적표
 
+전체 진행률의 고정 가중치·완료 판정·변경 이력은 [PROGRESS_LEDGER.md](PROGRESS_LEDGER.md)를 기준으로 한다. 세부 WBS 감사 전에는 단일 퍼센트를 산정하지 않는다.
+
 이 문서는 구현 위치와 진행 여부를 추적한다. 원본 규칙을 새로 정의하지 않는다. 전체 규칙 대조 결과는 docs/audits/CANONICAL_RULE_AUDIT.md를 기준으로 한다.
 
 | 영역 | 기준 문서 | 현재 상태 |
