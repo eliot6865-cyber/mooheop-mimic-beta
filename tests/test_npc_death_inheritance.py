@@ -355,3 +355,21 @@ def test_game_state_rejects_active_marriage_with_deceased_partner():
             **dead.model_dump(),
             "families": [tampered_family],
         })
+
+
+
+def test_game_state_rejects_widowhood_when_partner_death_record_is_removed():
+    state = death_fixture()
+    dead = record_npc_death(
+        state,
+        death_id="death-widowhood-ledger",
+        character_id="npc-head",
+        cause="노환",
+        event=death_event(state, event_id="widowhood-death-event"),
+        current_shijin=0,
+    )
+    with pytest.raises(ValueError, match="widowhood has no deceased partner"):
+        GameState.model_validate({
+            **dead.model_dump(),
+            "deaths": [],
+        })
