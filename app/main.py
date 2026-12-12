@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
+from app.services.account_runtime import AccountSessionRegistry
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -43,6 +44,27 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+# This registry is deliberately process-local until verified-save restoration
+# is connected. It never loads or activates an unverified persisted snapshot.
+_account_sessions = AccountSessionRegistry()
+
+
+def get_authenticated_game_session(request: Request):
+    """Resolve a GameSession only from the server-verified Kakao session cookie.
+
+    Intended for future protected player/action routes. No public player/session
+    route is exposed by this dependency on its own.
+    """
+    try:
+        config = load_config()
+    except KakaoAuthError as exc:
+        raise HTTPException(status_code=503, detail="Authentication is not configured") from exc
+    account_id = read_session_cookie(request.cookies.get(SESSION_COOKIE_NAME), config)
+    if account_id is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return _account_sessions.get_or_create(account_id)
 
 
 
