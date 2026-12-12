@@ -87,3 +87,10 @@
 - CI run `48994570228`, commit `244e641363e5e324a81c3189f7653bfa3d08225d`: **1000 passed / 0 failed**.
 - Browser JavaScript syntax check, Docker image build, container startup and `GET /health` smoke test passed.
 - Added read-model regression coverage for active combat context and privacy of opponent hidden stats/information.
+
+
+## 2026-12-13 세계 현황 패널 CI
+
+- CI run `48994838200`, commit `f9340fa58e0553a37ffa1faa3033d4088795e0e9`: **1001 passed / 0 failed**.
+- Browser JavaScript syntax, Docker image build, container startup and `GET /health` smoke test passed.
+- Updated legacy world-status panel regression to assert the public-only aggregate: world clock, player location, public NPC/faction directories and public rumors.
