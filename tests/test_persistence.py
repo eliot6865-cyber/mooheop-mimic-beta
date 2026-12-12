@@ -285,3 +285,50 @@ def test_sqlite_save_store_concurrent_duplicate_append_has_exactly_one_winner(tm
     persisted = store.list_saves("account-a")
     assert len(persisted) == 1
     assert persisted[0].save_id == "shared-save-id"
+
+
+def test_create_unverified_save_record_uses_canonical_clock_and_detached_state():
+    from app.domain.calendar import format_world_datetime
+    from app.services.persistence import create_unverified_save_record
+
+    state = GameState(
+        world_tick_shijin=3,
+        world_state={"marker": "source"},
+    )
+    record = create_unverified_save_record(
+        save_id="caller-supplied-save-id",
+        save_version=2,
+        created_at="2026-12-12T09:00:00+09:00",
+        rule_version="1.1",
+        world_version="2.0",
+        parent_save_id="prior-save",
+        change_summary={"reason": "test"},
+        state=state,
+    )
+
+    assert record.save_id == "caller-supplied-save-id"
+    assert record.save_version == 2
+    assert record.parent_save_id == "prior-save"
+    assert record.in_game_datetime == format_world_datetime(3)
+    assert record.validation_result == "미검증"
+    assert record.rules_hash is None
+    assert record.validator_version is None
+    assert record.state == state
+    assert record.state is not state
+
+    record.state.world_state["mutated"] = True
+    assert state.world_state == {"marker": "source"}
+
+
+def test_create_unverified_save_record_rejects_unvalidated_state_input():
+    from app.services.persistence import create_unverified_save_record
+
+    with pytest.raises(TypeError, match="validated GameState"):
+        create_unverified_save_record(
+            save_id="invalid-state",
+            save_version=1,
+            created_at="2026-12-12T00:00:00Z",
+            rule_version="1.1",
+            world_version="2.0",
+            state={"world_tick_shijin": 0},
+        )
