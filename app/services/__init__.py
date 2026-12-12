@@ -2,6 +2,8 @@
 
 from app.services.character_progression import (
     apply_core_stat_xp,
+    apply_calculated_max_hp,
+    apply_calculated_max_mp,
     apply_permanent_max_hp_change,
     apply_hp_recovery,
     apply_mp_recovery,
@@ -29,6 +31,8 @@ from app.services.npc_autonomy import (
 
 __all__ = [
     "apply_core_stat_xp",
+    "apply_calculated_max_hp",
+    "apply_calculated_max_mp",
     "apply_permanent_max_hp_change",
     "apply_hp_recovery",
     "apply_mp_recovery",
