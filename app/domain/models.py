@@ -252,6 +252,10 @@ class StatusConditionRecord(CanonicalModel):
             raise ValueError("a numeric status duration requires a round or shijin unit")
         if self.duration_unit in ("전투 라운드", "시진") and self.remaining_duration is None:
             raise ValueError("timed status conditions require an explicit remaining duration")
+        for key in ("hp_per_shijin", "mp_per_shijin"):
+            value = self.effects.get(key)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+                raise ValueError(f"{key} must be an explicit integer delta")
         if any(not item.strip() for item in self.treatment_conditions):
             raise ValueError("status treatment conditions cannot be blank")
         return self
