@@ -1494,8 +1494,14 @@ class GameState(CanonicalModel):
                 active_combatants.update(encounter.participant_ids)
                 for participant_id in encounter.participant_ids:
                     participant = character_by_id[participant_id]
-                    if participant.hp is None or participant.hp <= 0:
-                        raise ValueError("active combat participants must have positive HP")
+                    if participant.hp is None or (
+                        participant.hp <= 0
+                        and (
+                            participant_id == encounter.current_actor_id
+                            or encounter.ap_remaining[participant_id] > 0
+                        )
+                    ):
+                        raise ValueError("incapacitated combat participants cannot retain an active turn or AP")
         if active_combatants.intersection(active_travel_npc_ids):
             raise ValueError("an NPC cannot be moving during an active combat encounter")
         for action in self.combat_actions:
