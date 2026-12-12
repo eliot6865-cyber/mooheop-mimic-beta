@@ -154,3 +154,17 @@ def test_save_panel_lists_account_save_metadata_without_offering_restore():
     assert 'fetch("/api/v1/player/saves"' in script
     assert "JSON.stringify(result, null, 2)" in script
     assert "저장본 복원 검증 대기 · 저장 목록 확인 가능" in script
+
+def test_help_panel_opens_existing_combat_growth_martial_arts_and_map_panels():
+    page = client.get("/ui")
+    script = client.get("/static/app.js").text
+    assert page.status_code == 200
+    assert 'id="help-panel-controls"' in page.text
+    assert 'id="help-panel-links"' in page.text
+    assert '["전투 기록", 11]' in script
+    assert '["상세 능력치", 1]' in script
+    assert '["수련·성장", 17]' in script
+    assert '["무공", 3]' in script
+    assert '["지도·이동", 19]' in script
+    assert 'if (playerReadModel || index === 16 || index === 28)' in script
+    assert 'target.click()' in script
