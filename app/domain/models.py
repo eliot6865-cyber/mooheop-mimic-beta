@@ -1271,6 +1271,12 @@ class GameState(CanonicalModel):
             if message.delivered_at_shijin is not None:
                 if not message.sent or message.delivered_at_shijin < message.arrival_at_shijin:
                     raise ValueError(f"message {message.message_id} delivery timestamp/status is inconsistent")
+                for information_id in message.information_ids:
+                    info = information_by_id[information_id]
+                    if message.recipient_id not in info.known_by:
+                        raise ValueError(
+                            f"delivered message {message.message_id} recipient does not know information {information_id}"
+                        )
 
         for schedule in self.npc_schedules:
             if schedule.npc_id not in npc_ids:

@@ -1863,3 +1863,31 @@ def test_active_combat_blocks_direct_and_scheduled_npc_travel():
     assert updated.npc_schedules[0].status == "pending"
     assert updated.npc_travels == []
     assert updated.combat_encounters[0].status == "진행중"
+
+
+
+def test_game_state_rejects_delivered_message_without_recipient_knowledge():
+    info = InformationRecord(
+        information_id="delivered-info",
+        subject_id="subject-delivered",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="전달되었다고 기록된 비밀",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-delivered-but-unknown",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["delivered-info"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+        delivered_at_shijin=2,
+        sent=True,
+    )
+    with pytest.raises(ValidationError, match="recipient does not know information"):
+        npc_state(message=message, info=info)
