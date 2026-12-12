@@ -1066,3 +1066,79 @@ def test_player_message_projection_shows_only_outgoing_and_delivered_incoming_me
     assert "private-undelivered" not in str(messages)
     assert "third-party" not in str(messages)
     assert get_player_read_model(state)["messages"] == messages
+
+
+def test_public_character_and_faction_codex_exclude_private_character_and_faction_data():
+    state = base_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "records_and_codex": {
+            "public_npc_profiles": {
+                "npc": {
+                    "name": "NPC",
+                    "alias": "백의객",
+                    "reported_realm": "절정으로 알려짐",
+                    "appearance_grade": "수려",
+                    "public_profile": "공개된 인물 소개",
+                    "source": "정본 공개 명부",
+                    "hidden_stats": {"STR": 999},
+                    "private_schedule": "비공개",
+                },
+                "unknown-hidden-npc": {
+                    "name": "숨겨진 인물",
+                    "public_profile": "아직 존재하지 않는 인물",
+                },
+            },
+        },
+        "factions": {
+            "faction-a": {
+                "name": "정파 연합",
+                "type": "연합체",
+                "base": "낙양",
+                "role": "공개된 역할",
+                "source": "정본 공개 세력 명부",
+                "private_strength": 999999,
+                "secret_assets": ["hidden"],
+            },
+        },
+        "relationships": [
+            RelationshipRecord(
+                subject_id="player",
+                target_id="npc",
+                trust=40,
+                affection=20,
+                debt_or_favor={"status": "은혜"},
+                grudge=None,
+            ),
+            RelationshipRecord(
+                subject_id="npc",
+                target_id="player",
+                trust="비공개 내부 신뢰",
+                affection=90,
+                hostility="숨김",
+            ),
+        ],
+    })
+
+    read_model = get_player_read_model(state)
+    assert read_model["character_codex"] == [{
+        "character_id": "npc",
+        "name": "NPC",
+        "alias": "백의객",
+        "reported_realm": "절정으로 알려짐",
+        "appearance_grade": "수려",
+        "public_profile": "공개된 인물 소개",
+        "source": "정본 공개 명부",
+    }]
+    assert read_model["faction_codex"] == [{
+        "faction_id": "faction-a",
+        "name": "정파 연합",
+        "type": "연합체",
+        "base": "낙양",
+        "role": "공개된 역할",
+        "source": "정본 공개 세력 명부",
+    }]
+    assert len(read_model["relationships"]) == 1
+    assert read_model["relationships"][0]["subject_id"] == "player"
+    assert "hidden_stats" not in str(read_model["character_codex"])
+    assert "private_strength" not in str(read_model["faction_codex"])
