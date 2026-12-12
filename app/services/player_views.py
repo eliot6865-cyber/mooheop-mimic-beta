@@ -429,6 +429,59 @@ def _location_id_for_view(location: Any) -> str | None:
     return None
 
 
+
+def get_player_messages(state: GameState) -> list[dict[str, Any]]:
+    """Return only the player's own outgoing or physically delivered incoming messages.
+
+    Message payload references are expanded only when the player is the sender
+    or the incoming message has actually been delivered. Undelivered messages
+    to the player and all third-party messages remain hidden.
+    """
+    player_id = _require_player(state)
+    known_information = {
+        item["information_id"]: item
+        for item in get_player_known_information(state)
+    }
+    result = []
+    for message in state.npc_messages:
+        is_sender = message.sender_id == player_id
+        is_delivered_recipient = (
+            message.recipient_id == player_id
+            and message.sent
+            and message.delivered_at_shijin is not None
+        )
+        if not is_sender and not is_delivered_recipient:
+            continue
+        information = [
+            {
+                "information_id": information_id,
+                "summary": known_information[information_id]["summary"],
+                "confidence": known_information[information_id]["confidence"],
+                "visibility": known_information[information_id]["visibility"],
+            }
+            for information_id in message.information_ids
+            if information_id in known_information
+        ]
+        result.append({
+            "message_id": message.message_id,
+            "sender_id": message.sender_id,
+            "recipient_id": message.recipient_id,
+            "route_id": message.route_id,
+            "origin_location_id": message.origin_location_id,
+            "destination_location_id": message.destination_location_id,
+            "sent_at_shijin": message.sent_at_shijin,
+            "arrival_at_shijin": message.arrival_at_shijin,
+            "delivered_at_shijin": message.delivered_at_shijin,
+            "status": (
+                "전달 완료" if message.delivered_at_shijin is not None
+                else "전달 대기" if message.sent
+                else "발송 대기"
+            ),
+            "information": information,
+        })
+    return sorted(result, key=lambda item: (item["sent_at_shijin"], item["message_id"]))
+
+
 def get_player_read_model(state: GameState) -> dict[str, Any]:
     """Assemble the supported read-only player console from one validated state."""
     player_id = _require_player(state)
@@ -458,6 +511,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "relationships": get_player_relationships(state),
         "family_history": get_player_family_history(state),
         "known_information": get_player_known_information(state),
+        "messages": get_player_messages(state),
         "public_rumors": get_player_public_rumors(state),
         "opportunity_journal": get_player_opportunity_journal(state),
         "combat_history": get_player_combat_history(state),
@@ -481,6 +535,7 @@ __all__ = [
     "get_player_relationships",
     "get_player_family_history",
     "get_player_known_information",
+    "get_player_messages",
     "get_player_public_rumors",
     "get_player_opportunity_journal",
     "get_player_combat_history",
