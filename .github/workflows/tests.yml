@@ -39,5 +39,22 @@ jobs:
       - name: Build deployment container
         run: docker build --tag mooheop-mimic-beta:ci .
 
+      - name: Smoke test deployment container
+        run: |
+          docker run --detach --name wuxia-container-smoke -p 8000:8000 \
+            -e APP_SESSION_SECRET=ci-only-secret-for-container-smoke-test-123456 \
+            -e COOKIE_SECURE=false \
+            mooheop-mimic-beta:ci
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              docker rm --force wuxia-container-smoke
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs wuxia-container-smoke
+          docker rm --force wuxia-container-smoke
+          exit 1
+
       - name: Run tests
         run: .venv/bin/python -m pytest -q
