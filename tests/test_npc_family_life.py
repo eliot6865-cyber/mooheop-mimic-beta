@@ -219,6 +219,10 @@ def test_npc_marriage_rejects_direct_parent_child_kinship():
     )
     state = GameState.model_validate({
         **initial.model_dump(),
+        "npcs": [
+            item.model_copy(update={"birth_tick": 0}).model_dump()
+            for item in initial.npcs
+        ],
         "families": [family.model_dump()],
         "events": [birth_event.model_dump()],
     })
