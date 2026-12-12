@@ -2,6 +2,7 @@
 from decimal import Decimal, ROUND_CEILING
 from uuid import uuid4
 
+from app.domain.calendar import format_world_datetime
 from app.domain.models import EventRecord, GameState
 from app.domain.npc_models import PlayerTravelRecord, TravelRouteRecord, TravelSegmentRecord
 from app.services.encumbrance import calculate_encumbrance
@@ -51,6 +52,8 @@ class PlayerTravelActions:
                 raise ValueError("player cannot start travel during active combat")
 
             encumbrance = calculate_encumbrance(player, state.items)
+            if encumbrance.get("status") != "확정" or encumbrance.get("movement_speed_multiplier") is None:
+                raise ValueError("player carried weight is indeterminate; resolve unknown item weights before travel")
             multiplier = Decimal(str(encumbrance["movement_speed_multiplier"]))
             if not multiplier.is_finite() or multiplier <= 0:
                 raise ValueError("player movement speed multiplier is invalid")
@@ -98,7 +101,7 @@ class PlayerTravelActions:
             )
             event = EventRecord(
                 event_id=f"player-travel-start:{uuid4()}",
-                occurred_at=__import__("app.domain.calendar", fromlist=["format_world_datetime"]).format_world_datetime(state.world_tick_shijin),
+                occurred_at=format_world_datetime(state.world_tick_shijin),
                 location=origin,
                 cause="플레이어의 경로 이동 시작",
                 related_entities=[player.character_id, travel_id, *path],

@@ -1124,7 +1124,8 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
             "status": status,
         })
         if location != _location_id(player.location):
-            player = player.model_copy(update={"location": location})
+            location_value = {**player.location, "location_id": location} if isinstance(player.location, dict) else location
+            player = player.model_copy(update={"location": location_value})
         if status == "도착":
             event_id = f"player-travel-arrived:{travel.travel_id}"
             if any(event.event_id == event_id for event in updated_events):

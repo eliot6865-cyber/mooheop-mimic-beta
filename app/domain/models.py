@@ -5,7 +5,7 @@ missing state transitions, or connect persistence/authentication services.
 Unknown canonical payload shapes remain opaque until separately specified.
 """
 
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
@@ -1215,13 +1215,18 @@ class GameState(CanonicalModel):
             if len(original_segments) != len(travel.segments):
                 raise ValueError(f"player travel {travel.travel_id} segment count does not match its route chain")
             for original, adjusted in zip(original_segments, travel.segments):
+                expected_segment_time = max(
+                    1,
+                    int((Decimal(original.travel_time_shijin) / travel.speed_multiplier).to_integral_value(rounding=ROUND_CEILING)),
+                )
                 if (
                     original.origin_location_id != adjusted.origin_location_id
                     or original.destination_location_id != adjusted.destination_location_id
                     or original.distance_li != adjusted.distance_li
                     or original.travel_mode != adjusted.travel_mode
+                    or adjusted.travel_time_shijin != expected_segment_time
                 ):
-                    raise ValueError(f"player travel {travel.travel_id} segment does not match its canonical route")
+                    raise ValueError(f"player travel {travel.travel_id} segment does not match its canonical route/speed snapshot")
             synthetic_route = TravelRouteRecord(
                 route_id=travel.travel_id,
                 origin_location_id=travel.origin_location_id,
