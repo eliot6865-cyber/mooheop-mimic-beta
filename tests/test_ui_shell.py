@@ -152,5 +152,5 @@ def test_save_panel_lists_account_save_metadata_without_offering_restore():
     assert page.status_code == 200
     assert '16: ["save_records", "계정별 저장본과 검증 상태"]' in script
     assert 'fetch("/api/v1/player/saves"' in script
-    assert "activation_available" in script
+    assert "JSON.stringify(result, null, 2)" in script
     assert "저장본 복원 검증 대기 · 저장 목록 확인 가능" in script
