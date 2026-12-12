@@ -1,0 +1,78 @@
+import pytest
+
+from app.domain.models import CharacterRecord, InjuryRecord
+from app.services.injury_adjudication import adjudicate_combat_injury
+
+
+def character(injuries=None):
+    return CharacterRecord(
+        character_id="target",
+        name="대상",
+        hp=100,
+        max_hp=100,
+        injuries=injuries or [],
+    )
+
+
+def adjudicate(target, *, damage, critical=False, injury_roll=1, body_part_roll=1):
+    return adjudicate_combat_injury(
+        target,
+        damage=damage,
+        critical=critical,
+        injury_roll=injury_roll,
+        body_part_roll=body_part_roll,
+        action_id="action-1",
+        combat_event_id="combat-event-1",
+        occurred_at="서기 900년 1월 1일 자시",
+        occurred_at_shijin=0,
+        location="test-location",
+        attacker_id="attacker",
+        attacker_name="공격자",
+    )
+
+
+def test_severe_head_hit_records_injury_event_and_incapacitation():
+    updated, event = adjudicate(character(), damage=60, critical=True)
+    injury = InjuryRecord.model_validate(updated.injuries[0])
+    assert injury.body_part == "머리"
+    assert injury.severity == "위중"
+    assert injury.incapacitated is True
+    assert injury.cause_event_id == "combat-event-1"
+    assert event.event_type == "부상 발생"
+    assert event.conditions["injury_roll"] == 1
+    assert event.conditions["body_part_roll"] == 1
+
+
+def test_damage_below_threshold_does_not_create_injury():
+    updated, event = adjudicate(character(), damage=11)
+    assert updated.injuries == []
+    assert event is None
+
+
+def test_injury_roll_must_pass_damage_scaled_chance():
+    updated, event = adjudicate(character(), damage=20, injury_roll=99)
+    assert updated.injuries == []
+    assert event is None
+
+
+def test_repeated_hit_to_same_body_part_worsens_active_injury():
+    previous = {
+        "injury_id": "old-injury",
+        "name": "왼팔 중상 부상",
+        "severity": "중상",
+        "body_part": "왼팔",
+        "status": "진행중",
+    }
+    updated, event = adjudicate(
+        character([previous]), damage=15, body_part_roll=50,
+    )
+    injury = InjuryRecord.model_validate(updated.injuries[-1])
+    assert injury.body_part == "왼팔"
+    assert injury.severity == "중증"
+    assert event.conditions["severity"] == "중증"
+
+
+@pytest.mark.parametrize("roll", [0, 101, True, "1"])
+def test_invalid_d100_evidence_is_rejected(roll):
+    with pytest.raises(ValueError, match="D100"):
+        adjudicate(character(), damage=30, injury_roll=roll)
