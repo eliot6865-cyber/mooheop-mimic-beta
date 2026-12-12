@@ -44,7 +44,8 @@ def test_injury_treatment_requires_all_and_only_declared_conditions():
         begin(state, satisfied_conditions=["정골의 진찰"])
     with pytest.raises(ValueError, match="all and only"):
         begin(state, satisfied_conditions=["정골의 진찰", "고정 처치", "임의 약초"])
-    assert state.player.injuries[0]["status"] == "진행중"
+    from app.domain.models import InjuryRecord
+    assert InjuryRecord.model_validate(state.player.injuries[0]).status == "진행중"
     assert state.events == []
 
 
