@@ -803,6 +803,7 @@
         credentials: "same-origin",
         body: JSON.stringify({
           opportunity_id: String(new FormData(playerOpportunityForm).get("opportunity_id")).trim(),
+          quest_id: String(new FormData(playerOpportunityForm).get("quest_id") || "").trim() || null,
           expected_world_tick: playerReadModel.dashboard.world_clock.tick
         })
       });
@@ -841,6 +842,7 @@
     try {
       await submitPlayerTravel("/api/v1/player/actions/travel/start", {
         destination_location_id: String(new FormData(playerTravelForm).get("destination_location_id")).trim(),
+        quest_id: String(new FormData(playerTravelForm).get("quest_id") || "").trim() || null,
         expected_world_tick: playerReadModel.dashboard.world_clock.tick
       }, "이동을 시작했습니다. 세계 시계가 진행되면 현재 위치가 갱신됩니다.");
     } catch (error) {
