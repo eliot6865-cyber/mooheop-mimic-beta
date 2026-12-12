@@ -880,18 +880,32 @@ class GameState(CanonicalModel):
                 schedule = npc_schedules_by_id.get(goal.schedule_id)
                 if schedule is None or schedule.goal_id != goal.goal_id:
                     raise ValueError(f"NPC goal {goal.goal_id} references an unknown schedule")
+                execution = next(
+                    (item for item in self.schedule_executions if item.schedule_id == schedule.schedule_id),
+                    None,
+                )
                 if goal.status == "계획됨":
                     if schedule.status == "cancelled":
                         raise ValueError(f"planned NPC goal {goal.goal_id} cannot reference a cancelled schedule")
                     if schedule.status == "executed" and schedule.action_type != "travel":
                         raise ValueError(f"completed immediate NPC goal {goal.goal_id} must be marked complete")
                 else:
-                    if schedule.status != "executed":
+                    if schedule.status != "executed" or execution is None:
                         raise ValueError(f"completed NPC goal {goal.goal_id} requires an executed schedule")
                     if schedule.action_type == "travel":
                         travel = npc_travels_by_id.get(schedule.result_id)
-                        if travel is None or travel.status != "도착":
+                        route = routes_by_id.get(schedule.target_id)
+                        if travel is None or travel.status != "도착" or route is None:
                             raise ValueError(f"travel goal {goal.goal_id} cannot complete before arrival")
+                        expected_completion = travel.started_at_shijin + route.total_travel_time_shijin
+                        if goal.completed_at_shijin != expected_completion:
+                            raise ValueError(
+                                f"travel goal {goal.goal_id} completion time must match route arrival"
+                            )
+                    elif goal.completed_at_shijin != execution.executed_at_shijin:
+                        raise ValueError(
+                            f"NPC goal {goal.goal_id} completion time must match its schedule execution"
+                        )
 
         from app.services.rewards import calculate_contribution_score, distribute_integer_reward
 
