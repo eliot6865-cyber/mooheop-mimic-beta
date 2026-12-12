@@ -7,7 +7,7 @@ import secrets
 from uuid import uuid4
 
 from app.domain.calendar import format_world_datetime
-from app.domain.models import GameState
+from app.domain.models import GameState, PendingCombatAttackRecord
 from app.rules.calculations import calculate_evasion_threshold, is_evasion_success, is_hit
 from app.services.combat import (
     _movement_mastery,
@@ -16,7 +16,7 @@ from app.services.combat import (
     start_combat_encounter,
 )
 from app.services.encumbrance import calculate_encumbrance
-from app.rules.combat import calculate_combat_hit_threshold
+from app.rules.combat import (\n    calculate_combat_hit_threshold,\n    calculate_technique_mp_cost,\n    spend_action_resources,\n    validate_technique_ap_cost,\n)
 from app.services.session import GameSession
 
 
@@ -188,6 +188,120 @@ class PlayerCombatActions:
             transition,
             expected_world_tick=expected_world_tick,
         )
+
+
+    def take_npc_turn(self, *, encounter_id: str, expected_world_tick: int | None = None) -> GameState:
+        """Run a data-backed NPC attack, pausing on a hit for player defense."""
+        def transition(state: GameState) -> GameState:
+            if state.player is None:
+                raise ValueError("player character has not been created")
+            encounter = next((item for item in state.combat_encounters if item.encounter_id == encounter_id), None)
+            if encounter is None or encounter.status != "진행중":
+                raise ValueError("active combat encounter not found")
+            if encounter.pending_attack is not None:
+                raise ValueError("an incoming attack is already awaiting the player's response")
+            actor_id = encounter.current_actor_id
+            if actor_id == state.player.character_id:
+                raise ValueError("it is the player's turn")
+            npc = next((item for item in state.npcs if item.character_id == actor_id), None)
+            if npc is None or state.player.character_id not in encounter.participant_ids:
+                raise ValueError("current combat actor must be the opposing NPC")
+            candidates = []
+            for art_index, art in enumerate(npc.martial_arts):
+                if art.martial_realm_stars is None or art.overall_mastery_stars is None:
+                    continue
+                for technique_index, technique in enumerate(art.techniques):
+                    if technique.kind not in ("攻撃", "공격", "공격 초식"):
+                        continue
+                    if any(value is None for value in (technique.mastery_stars, technique.ap_cost, technique.mp_cost, technique.base_damage)):
+                        continue
+                    try:
+                        ap_cost = validate_technique_ap_cost(technique.ap_cost)
+                        mp_cost = calculate_technique_mp_cost(technique.mp_cost, art.overall_mastery_stars, art.overall_mastered)
+                        spend_action_resources(current_ap=encounter.ap_remaining[actor_id], current_mp=npc.mp, ap_cost=ap_cost, mp_cost=mp_cost)
+                    except ValueError:
+                        continue
+                    candidates.append((technique.base_damage, -art_index, -technique_index, art, technique))
+            if not candidates:
+                raise ValueError("NPC has no affordable attack technique with complete combat data")
+            _, _, _, art, technique = max(candidates, key=lambda item: item[:3])
+            load = calculate_encumbrance(npc, state.items)
+            attacker_agi = max(1, npc.core_stats["AGI"] - (load["agi_penalty"] or 0))
+            threshold = calculate_combat_hit_threshold(attacker_agi, npc.core_stats["SENSE"], art.overall_mastery_stars, art.overall_mastered, technique.mastery_stars, technique.mastered)
+            if technique.hit_modifier is not None:
+                threshold = max(1, min(99, threshold - technique.hit_modifier))
+            hit_roll = secrets.randbelow(100) + 1
+            token = str(uuid4())
+            action_id, event_id = f"npc-combat-action:{token}", f"npc-combat-event:{token}"
+            if not is_hit(hit_roll, threshold):
+                return resolve_attack_action(
+                    state, action_id=action_id, encounter_id=encounter_id, actor_id=actor_id,
+                    target_id=state.player.character_id, martial_art_id=art.martial_art_id,
+                    technique_id=technique.technique_id, hit_roll=hit_roll, critical_roll=None,
+                    evasion_selected=False, evasion_roll=None, event_id=event_id,
+                    occurred_at=format_world_datetime(state.world_tick_shijin), current_shijin=state.world_tick_shijin,
+                )
+            pending = PendingCombatAttackRecord(
+                action_id=action_id, actor_id=actor_id, target_id=state.player.character_id,
+                martial_art_id=art.martial_art_id, technique_id=technique.technique_id,
+                hit_roll=hit_roll, occurred_at_shijin=state.world_tick_shijin, event_id=event_id,
+            )
+            updated = encounter.model_copy(update={"pending_attack": pending})
+            return GameState.model_validate({**state.model_dump(), "combat_encounters": [
+                updated.model_dump() if item.encounter_id == encounter_id else item.model_dump()
+                for item in state.combat_encounters
+            ]})
+        return self._session.apply(transition, expected_world_tick=expected_world_tick)
+
+    def respond_to_npc_attack(self, *, encounter_id: str, response: str, expected_world_tick: int | None = None) -> GameState:
+        """Resolve an incoming NPC hit using the player's explicit choice."""
+        if response not in ("evade", "stand"):
+            raise ValueError("response must be 'evade' or 'stand'")
+        def transition(state: GameState) -> GameState:
+            if state.player is None:
+                raise ValueError("player character has not been created")
+            encounter = next((item for item in state.combat_encounters if item.encounter_id == encounter_id), None)
+            if encounter is None or encounter.status != "진행중" or encounter.pending_attack is None:
+                raise ValueError("no incoming NPC attack is awaiting a response")
+            pending = encounter.pending_attack
+            if pending.target_id != state.player.character_id or pending.actor_id != encounter.current_actor_id:
+                raise ValueError("pending attack is not directed at the active player")
+            npc = next((item for item in state.npcs if item.character_id == pending.actor_id), None)
+            art = next((item for item in npc.martial_arts if item.martial_art_id == pending.martial_art_id), None) if npc else None
+            technique = next((item for item in art.techniques if item.technique_id == pending.technique_id), None) if art else None
+            if npc is None or art is None or technique is None:
+                raise ValueError("pending NPC attack technique is no longer available")
+            selected = response == "evade"
+            evasion_roll = critical_roll = None
+            if selected:
+                stars, mastered = _movement_mastery(state.player)
+                if stars <= 0:
+                    raise ValueError("evasion requires a known movement martial art")
+                if encounter.ap_remaining[state.player.character_id] <= 0:
+                    raise ValueError("insufficient AP to evade")
+                load = calculate_encumbrance(state.player, state.items)
+                agi = max(1, state.player.core_stats["AGI"] - (load["agi_penalty"] or 0))
+                evasion_roll = secrets.randbelow(100) + 1
+                threshold = calculate_evasion_threshold(agi, state.player.core_stats["SENSE"], stars, mastered)
+                if not is_evasion_success(evasion_roll, threshold):
+                    critical_roll = secrets.randbelow(100) + 1
+            else:
+                critical_roll = secrets.randbelow(100) + 1
+            cleared = encounter.model_copy(update={"pending_attack": None})
+            ready = GameState.model_validate({**state.model_dump(), "combat_encounters": [
+                cleared.model_dump() if item.encounter_id == encounter_id else item.model_dump()
+                for item in state.combat_encounters
+            ]})
+            return resolve_attack_action(
+                ready, action_id=pending.action_id, encounter_id=encounter_id,
+                actor_id=pending.actor_id, target_id=pending.target_id,
+                martial_art_id=pending.martial_art_id, technique_id=pending.technique_id,
+                hit_roll=pending.hit_roll, critical_roll=critical_roll,
+                evasion_selected=selected, evasion_roll=evasion_roll,
+                event_id=pending.event_id, occurred_at=format_world_datetime(pending.occurred_at_shijin),
+                current_shijin=state.world_tick_shijin,
+            )
+        return self._session.apply(transition, expected_world_tick=expected_world_tick)
 
 
 __all__ = ["PlayerCombatActions"]

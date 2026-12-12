@@ -325,6 +325,25 @@ class CharacterRecord(CanonicalModel):
         return self
 
 
+class PendingCombatAttackRecord(CanonicalModel):
+    """An NPC hit awaiting the player's explicit defensive choice."""
+
+    action_id: str = Field(min_length=1)
+    actor_id: str = Field(min_length=1)
+    target_id: str = Field(min_length=1)
+    martial_art_id: str = Field(min_length=1)
+    technique_id: str = Field(min_length=1)
+    hit_roll: StrictInt = Field(ge=1, le=100)
+    occurred_at_shijin: StrictInt = Field(ge=0)
+    event_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_pending_attack(self) -> "PendingCombatAttackRecord":
+        if self.actor_id == self.target_id:
+            raise ValueError("pending combat attack actor and target must differ")
+        return self
+
+
 class CombatEncounterRecord(CanonicalModel):
     encounter_id: str = Field(min_length=1)
     participant_ids: list[str] = Field(min_length=2, max_length=2)
@@ -338,6 +357,7 @@ class CombatEncounterRecord(CanonicalModel):
     status: Literal["진행중", "종료"] = "진행중"
     winner_id: str | None = None
     active_defenses: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    pending_attack: PendingCombatAttackRecord | None = None
 
     @model_validator(mode="after")
     def validate_encounter(self) -> "CombatEncounterRecord":
@@ -353,6 +373,11 @@ class CombatEncounterRecord(CanonicalModel):
             for character_id, value in self.ap_remaining.items()
         ):
             raise ValueError("remaining combat AP must be within the round allowance")
+        if self.pending_attack is not None:
+            if self.status != "진행중" or self.pending_attack.actor_id != self.current_actor_id:
+                raise ValueError("pending attack must belong to the active combat actor")
+            if self.pending_attack.actor_id not in participants or self.pending_attack.target_id not in participants:
+                raise ValueError("pending attack participants must belong to the encounter")
         if not set(self.active_defenses).issubset(participants):
             raise ValueError("active defenses must belong to encounter participants")
         for defense in self.active_defenses.values():
