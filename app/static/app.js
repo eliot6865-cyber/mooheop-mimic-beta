@@ -39,7 +39,8 @@
   const playerDataTitle = document.getElementById("player-data-title");
   const playerDataDescription = document.getElementById("player-data-description");
   const playerDataContent = document.getElementById("player-data-content");
-  const refreshPlayerViewButton = document.getElementById("refresh-player-view");\n  const advanceWorldTimeButton = document.getElementById("advance-world-time");
+  const refreshPlayerViewButton = document.getElementById("refresh-player-view");
+  const advanceWorldTimeButton = document.getElementById("advance-world-time");
   const worldTimeActionResult = document.getElementById("world-time-action-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
