@@ -616,3 +616,51 @@ def test_player_travel_panel_exposes_destination_and_stop_controls():
     assert "/api/v1/player/actions/travel/stop" in script.text
     assert "expected_world_tick" in script.text
     assert "destination_location_id" in script.text
+
+
+
+def test_authenticated_player_travel_api_starts_and_stops_server_selected_route(monkeypatch):
+    from decimal import Decimal
+    from app.domain.models import CharacterRecord, GameState
+    from app.domain.npc_models import TravelRouteRecord, TravelSegmentRecord
+    from app.services.session import GameSession
+    import app.main as main_module
+
+    player = CharacterRecord(
+        character_id="player", name="주인공", talent="수재",
+        realm="삼류", realm_stage="초입", hp=100, max_hp=100,
+        mp=90, max_mp=90,
+        core_stats={"STR": 40, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+        location="origin",
+    )
+    route = TravelRouteRecord(
+        route_id="origin-destination", origin_location_id="origin",
+        destination_location_id="destination",
+        segments=[TravelSegmentRecord(
+            origin_location_id="origin", destination_location_id="destination",
+            distance_li=Decimal("20"), travel_time_shijin=2, travel_mode="육로",
+        )],
+    )
+    session = GameSession(GameState(player=player, travel_routes=[route]))
+    monkeypatch.setattr(main_module, "get_authenticated_game_session", lambda request: session)
+    client = TestClient(main_module.app)
+
+    forged = client.post("/api/v1/player/actions/travel/start", json={
+        "destination_location_id": "destination", "expected_world_tick": 0,
+        "travel_time_shijin": 1,
+    })
+    assert forged.status_code == 422
+    started = client.post("/api/v1/player/actions/travel/start", json={
+        "destination_location_id": "destination", "expected_world_tick": 0,
+    })
+    assert started.status_code == 200
+    assert started.json()["player"]["player_travel"][0]["status"] == "이동중"
+    duplicate = client.post("/api/v1/player/actions/travel/start", json={
+        "destination_location_id": "destination", "expected_world_tick": 0,
+    })
+    assert duplicate.status_code == 409
+    stopped = client.post("/api/v1/player/actions/travel/stop", json={
+        "expected_world_tick": 0,
+    })
+    assert stopped.status_code == 200
+    assert stopped.json()["player"]["player_travel"][0]["status"] == "중단"
