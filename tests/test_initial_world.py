@@ -132,3 +132,15 @@ def test_seeded_npc_quest_information_generates_acceptance_goals_only_for_known_
     assert by_name["천독노인"].character_id in accepting_npcs
     assert by_name["진무양"].character_id in accepting_npcs
     assert by_name["혜명대사"].character_id in accepting_npcs
+
+def test_player_quest_board_lists_public_hooks_without_rewards_or_npc_identity():
+    from app.services.player_views import get_player_read_model
+
+    seeded = initialize_canonical_world(_player_state())
+    board = get_player_read_model(seeded)["quest_board"]
+
+    assert len(board) == 8
+    assert all(item["status"] == "모집중" for item in board)
+    assert all(item["acceptance_mode"] in {"협력", "선점"} for item in board)
+    assert all(item["public_notices"] for item in board)
+    assert all("rewards" not in item and "related_entities" not in item for item in board)
