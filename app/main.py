@@ -30,6 +30,7 @@ from app.rules.economy import calculate_barter_value_delta_wen, calculate_market
 from app.rules.character import (
     classify_talent_roll,
     classify_constitution_rarity_roll,
+    classify_yin_yang_roll,
     simultaneous_meditation_method_limit,
     resolve_initial_core_stats,
 )
@@ -244,6 +245,8 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
     ]
     if weapon_affinity is not None:
         unresolved.remove("weapon_affinity")
+    if payload.yin_yang_roll is not None:
+        unresolved.remove("yin_yang")
     creation_field_status = {
         "talent": {
             "status": "resolved",
@@ -273,8 +276,12 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             ),
         },
         "yin_yang": {
-            "status": "raw_roll_only" if payload.yin_yang_roll is not None else "unresolved",
-            "detail": "D100 원시값만 확보했으며 음양 유형별 출현 구간·효과 규칙은 아직 적용하지 않았습니다.",
+            "status": "resolved_type_effect_unresolved" if payload.yin_yang_roll is not None else "unresolved",
+            "detail": (
+                "승인된 D100 가중 구간으로 음양 유형을 판정했습니다. 유형별 수치 효과는 확정된 근거가 없어 적용하지 않았습니다."
+                if payload.yin_yang_roll is not None
+                else "음양 성향 D100 판정이 필요합니다."
+            ),
         },
         "realm_and_substage": {
             "status": "unresolved",
@@ -316,12 +323,26 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             }
             if payload.constitution_roll is not None else None
         ),
+        "yin_yang_tendency": (
+            {
+                "roll": payload.yin_yang_roll,
+                "type": classify_yin_yang_roll(payload.yin_yang_roll).value,
+                "rarity": {
+                    "중화": "일반",
+                    "편음": "일반~희귀",
+                    "편양": "일반~희귀",
+                    "순음": "희귀~특수",
+                    "순양": "희귀~특수",
+                    "극음": "극희귀",
+                    "극양": "극희귀",
+                    "음양동체": "전설",
+                }[classify_yin_yang_roll(payload.yin_yang_roll).value],
+                "mechanical_effect": None,
+            }
+            if payload.yin_yang_roll is not None else None
+        ),
         "unclassified_rolls": {
             key: value for key, value in {
-                "yin_yang": (
-                    {"die": "D100", "roll": payload.yin_yang_roll}
-                    if payload.yin_yang_roll is not None else None
-                ),
             }.items() if value is not None
         },
         "hp_preview": {
