@@ -185,3 +185,14 @@
 - 이동 속도 배율은 계산·조회까지 연결했다. 플레이어 이동 행동 API 및 경로 이동 시간에 실제 적용하는 종단 연결은 미완료이며, 완료로 계산하지 않는다.
 - CI run 48975839673, commit 828e5456c21ad3246243873462c813faa5bcf553: **835 passed, 0 failed**; browser JavaScript syntax check passed.
 - PR #1 remains Draft and unmerged. No deployment performed.
+
+
+## 2026-12-12 체질 세부 유형 및 음양 무공 상성 1차 구현
+
+- 기존 D1000 체질 희귀도 판정은 보존하고 동일 원시 판정으로 세부 체질 17종을 분류한다. 추가 주사위는 발생시키지 않는다.
+- 무공 레코드에 선택형 음/양/중성 속성을 추가했다. 데이터에 속성이 없으면 기존 피해 계산을 그대로 사용한다.
+- 체질 희귀도별 상응 속성 피해 증가(+5~15%), 상극 속성 피해 감소(-5~-15%), 음양조화체의 양속성 공통 조화 보정(+5%)을 1대1 전투 최종 피해에 연결했다.
+- 구형 저장본의 subtype/attribute가 비어 있으면 미확인으로 처리해 기존 피해량을 유지한다.
+- 규칙 문서: docs/CONSTITUTION_YINYANG_COMPATIBILITY.md.
+- CI run 48976189032, commit 2121d0c89f7f98fee0f171288009e72714824226: **876 passed, 0 failed**; browser JavaScript syntax check passed.
+- 이전 시도 d8dae24b의 CI는 부동소수점 표현 테스트 1건 실패했다. 반올림을 명시해 후속 커밋에서 수정했고, 최종 CI는 성공했다.
