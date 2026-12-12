@@ -38,7 +38,7 @@ def death_fixture(*, include_heir=True, currency_wen=1200, include_item=True):
         child = CharacterRecord(
             character_id="npc-child",
             name="이청",
-            age=22,
+            age=0,
             birth_tick=0,
             hp=100,
             max_hp=100,
