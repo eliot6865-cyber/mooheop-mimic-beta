@@ -238,6 +238,47 @@ class GameSession:
             allow_clock_advance=True,
         )
 
+    def advance_time_with_action(
+        self,
+        elapsed_shijin: int,
+        action: Callable[[GameState], GameState],
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Advance canonical world time and apply one trusted player action atomically.
+
+        The world/NPC clock and the follow-up action are validated and persisted
+        as one transition. If either step fails, neither is committed.
+        """
+        if not callable(action):
+            raise TypeError("action must be callable")
+
+        def transition(state: GameState) -> GameState:
+            advanced = advance_world_time_on_canonical_calendar(
+                state,
+                elapsed_shijin=elapsed_shijin,
+                world_preconditions_by_tick={},
+            )
+            result = action(advanced)
+            if not isinstance(result, GameState):
+                raise TypeError("time action must return GameState")
+            return result
+
+        if self._save_store is not None:
+            return self._apply_and_save_transition(
+                transition,
+                store=self._save_store,
+                account_id=self._account_id,
+                record_factory=self._save_record_factory,
+                expected_world_tick=expected_world_tick,
+                allow_clock_advance=True,
+            )
+        return self._apply_transition(
+            transition,
+            expected_world_tick=expected_world_tick,
+            allow_clock_advance=True,
+        )
+
     def save_snapshot(
         self,
         store: SQLiteSaveStore,
