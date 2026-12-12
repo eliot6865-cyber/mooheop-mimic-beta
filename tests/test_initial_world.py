@@ -4,7 +4,7 @@ import pytest
 
 from app.domain.models import CharacterRecord, GameState
 from app.services.initial_world import FACTION_ROSTER, NPC_ROSTER, initialize_canonical_world
-from app.services.npc_autonomy import generate_npc_opportunity_goals
+from app.services.npc_autonomy import generate_npc_opportunity_goals, generate_npc_quest_goals
 from app.domain.calendar import format_world_datetime
 from app.services.player_views import get_player_known_information, get_player_opportunity_journal
 
@@ -117,3 +117,18 @@ def test_seeded_route_network_is_bidirectional_and_connects_campaign_starts():
     assert ("장안", "서역 교역로") in routes
     assert ("성도 서쪽 청성산 일대", "사천") in routes
     assert ("사천", "성도 서쪽 청성산 일대") in routes
+
+def test_seeded_npc_quest_information_generates_acceptance_goals_only_for_known_npcs():
+    seeded = initialize_canonical_world(_player_state())
+    by_name = {npc.name: npc for npc in seeded.npcs}
+    updated = generate_npc_quest_goals(seeded, current_shijin=0)
+
+    accepting_npcs = {
+        goal.npc_id for goal in updated.npc_goals if goal.action_type == "accept_quest"
+    }
+    assert by_name["소연화"].character_id in accepting_npcs
+    assert by_name["위청란"].character_id in accepting_npcs
+    assert by_name["아라한"].character_id in accepting_npcs
+    assert by_name["천독노인"].character_id in accepting_npcs
+    assert by_name["진무양"].character_id in accepting_npcs
+    assert by_name["혜명대사"].character_id in accepting_npcs
