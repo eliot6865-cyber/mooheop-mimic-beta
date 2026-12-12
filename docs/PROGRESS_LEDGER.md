@@ -693,3 +693,13 @@
 - 회귀 테스트 포함 CI run 49005977334 / commit 1e5a6de4d116420e9ff5efac931999520c28eda1: **1,062 passed / 0 failed**; browser JavaScript syntax, Docker build, container startup and /health smoke test passed.
 - 5단계 전투 진행률 89→90%, 전체 동일 가중 진행률 **86.2%**. 단계별 100/95/95/85/90/89/91/66/86/65. playable_beta=false 유지.
 - 부위별 출혈·내상·장기 손상, 시진별 악화, 치료 수단/API/UI, STR 기반 피해 연계, NPC-NPC 전체 피해 경로는 미완료.
+
+
+## 2026-12-13 구조화 상태 이상 전투 효과 적용
+
+- StatusConditionRecord.effects에 stat_penalties, ap_cost_increase, mp_cost_percent의 타입·범위를 검증한다. 기존 hp_per_shijin/mp_per_shijin tick은 그대로 유지한다.
+- 활성 상태 이상과 부상의 같은 능력치 페널티는 최댓값만 적용한다. AP 추가 비용은 전투 행동별 합산, MP 비용 증가는 합산 후 200% 상한 및 올림한다.
+- 공격/능동 방어/회피/상태 회복의 AP 비용과 공격/능동 방어의 MP 비용에 연결했다. 회복·만료된 상태는 다음 계산부터 효과가 사라진다.
+- CI run 49006582211 / commit 1cc09239985ea369356f85431b920d7f92576776: **1,066 passed / 0 failed**; browser JavaScript syntax, Docker build, container startup and /health smoke test passed.
+- 5단계 전투 진행률 90→91%, 전체 동일 가중 진행률 **86.3%**. 단계별 100/95/95/85/91/89/91/66/86/65. playable_beta=false 유지.
+- 상세 효과 계약: docs/STATUS_EFFECT_IMPLEMENTATION.md.
