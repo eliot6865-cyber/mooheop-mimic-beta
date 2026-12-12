@@ -16,6 +16,8 @@ from app.domain.npc_models import (
     TravelSegmentRecord,
 )
 from app.domain.models import (
+    InjuryRecord,
+    StatusConditionRecord,
     CharacterRecord,
     EventRecord,
     GameState,
@@ -42,6 +44,8 @@ __all__ = [
     "ScheduleExecutionRecord",
     "TravelRouteRecord",
     "TravelSegmentRecord",
+    "InjuryRecord",
+    "StatusConditionRecord",
     "CharacterRecord",
     "EventRecord",
     "GameState",
