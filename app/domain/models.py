@@ -569,6 +569,8 @@ class EventRecord(CanonicalModel):
     cause: Any = None
     related_entities: list[str] = Field(default_factory=list)
     event_type: str = Field(min_length=1)
+    quest_id: str | None = Field(default=None, min_length=1)
+    actor_id: str | None = Field(default=None, min_length=1)
     conditions: Any = None
     deadline: Any = None
     result: Any = None
