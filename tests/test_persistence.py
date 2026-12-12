@@ -344,3 +344,22 @@ def test_latest_save_is_account_scoped_and_returns_last_appended_snapshot(tmp_pa
     assert store.latest_save("account-a").validation_result == "검증 대기"
     assert store.latest_save("account-b").save_id == "b-only"
     assert store.latest_save("account-empty") is None
+
+
+def test_create_unverified_save_record_revalidates_mutable_game_state():
+    from app.services.persistence import create_unverified_save_record
+
+    state = GameState(world_tick_shijin=1)
+    # Pydantic models are mutable; a previously valid instance can be altered
+    # after construction unless the persistence boundary validates it again.
+    state.world_tick_shijin = -1
+
+    with pytest.raises(ValueError):
+        create_unverified_save_record(
+            save_id="mutated-state",
+            save_version=1,
+            created_at="2026-12-12T00:00:00Z",
+            rule_version="1.1",
+            world_version="2.0",
+            state=state,
+        )
