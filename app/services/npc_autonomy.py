@@ -18,6 +18,7 @@ from app.domain.npc_models import (
     InformationRecord,
     NpcMessageRecord,
     NpcTravelRecord,
+    PlayerTravelRecord,
     OpportunityAcquisitionRecord,
     OpportunityDiscoveryRecord,
     OpportunityRecord,
@@ -1104,6 +1105,71 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
     )
 
 
+def advance_player_travel(
+    state: GameState,
+    elapsed_shijin_delta: int,
+    *,
+    occurred_at: str | None = None,
+) -> GameState:
+    """Advance the single active player trip after the canonical world tick advances."""
+    if isinstance(elapsed_shijin_delta, bool) or not isinstance(elapsed_shijin_delta, int) or elapsed_shijin_delta < 0:
+        raise ValueError("elapsed_shijin_delta must be a non-negative integer")
+    if elapsed_shijin_delta == 0 or not any(item.status == "이동중" for item in state.player_travels):
+        return state
+    if state.player is None:
+        raise ValueError("active player travel requires a player character")
+    if not isinstance(occurred_at, str) or not occurred_at.strip():
+        raise ValueError("calendar timestamp is required for player travel progress")
+
+    updated_travels = []
+    updated_events = list(state.events)
+    player = state.player
+    for travel in state.player_travels:
+        if travel.status != "이동중":
+            updated_travels.append(travel)
+            continue
+        route = TravelRouteRecord(
+            route_id=travel.travel_id,
+            origin_location_id=travel.origin_location_id,
+            destination_location_id=travel.destination_location_id,
+            segments=travel.segments,
+        )
+        elapsed = min(
+            sum(segment.travel_time_shijin for segment in travel.segments),
+            travel.elapsed_shijin + elapsed_shijin_delta,
+        )
+        location, distance, route_status = calculate_travel_progress(route, elapsed)
+        status = "도착" if route_status == "도착" else "이동중"
+        updated = travel.model_copy(update={
+            "elapsed_shijin": elapsed,
+            "current_location_id": location,
+            "distance_traveled_li": distance,
+            "status": status,
+        })
+        updated_travels.append(updated)
+        if location != _location_id(player.location):
+            player = player.model_copy(update={"location": location})
+        if status == "도착":
+            event_id = f"player-travel-arrived:{travel.travel_id}"
+            if any(event.event_id == event_id for event in updated_events):
+                raise ValueError("duplicate player travel arrival event")
+            updated_events.append(EventRecord(
+                event_id=event_id,
+                occurred_at=occurred_at,
+                location=travel.destination_location_id,
+                cause="플레이어의 경로 이동 완료",
+                related_entities=[travel.player_id, travel.travel_id, *travel.route_ids],
+                event_type="플레이어 이동 도착",
+                result="도착",
+            ))
+    return _replace_state(
+        state,
+        player=player,
+        player_travels=updated_travels,
+        events=updated_events,
+    )
+
+
 def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState:
     """Deliver only sent messages whose physical route duration has elapsed."""
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin < 0:
@@ -1954,6 +2020,7 @@ def advance_world_time(
     updated = state
     for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
         updated = advance_npc_travels(updated, 1)
+        updated = advance_player_travel(updated, 1, occurred_at=occurred_at_by_tick.get(tick))
         updated = deliver_due_npc_messages(updated, tick)
         timestamp = occurred_at_by_tick.get(tick)
         updated = generate_npc_opportunity_goals(
@@ -2000,6 +2067,7 @@ def advance_world_time(
 __all__ = [
     "advance_npc_travel_record",
     "advance_npc_travels",
+    "advance_player_travel",
     "deliver_due_npc_messages",
     "record_opportunity_acquisition",
     "record_opportunity_discovery",
