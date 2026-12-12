@@ -189,7 +189,7 @@ def campaign_blueprint() -> dict:
         "player_character": "not_created",
         "starting_backgrounds": available_starting_backgrounds(),
         "starting_location": "selected_by_character_background",
-        "initial_world_state": "not_generated",
+        "initial_world_state": "seeded_on_first_campaign_creation",
         "external_validator": "not_connected",
     }
 
@@ -239,7 +239,7 @@ def initialize_campaign(payload: CampaignCreationRequest, request: Request) -> d
     seeded_state = session.snapshot()
     return {
         "created": True,
-        "persistence": "process_memory_only",
+        "persistence": "sqlite_autosave_unverified_restore_gated",
         "world_seed": seeded_state.world_state.get("initial_world_seed", {}),
         "player": session.read_player_view(),
     }
