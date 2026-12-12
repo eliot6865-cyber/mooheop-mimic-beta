@@ -72,6 +72,29 @@ def get_player_inventory(state: GameState) -> dict[str, list[dict[str, Any]]]:
     }
 
 
+def get_player_economy(state: GameState) -> dict[str, Any]:
+    """Return the player's balance and only ledger/trade records involving them."""
+    player_id = _require_player(state)
+    transactions = [
+        item for item in state.currency_transactions
+        if player_id in {item.from_character_id, item.to_character_id}
+    ]
+    trades = [
+        item for item in state.trades
+        if player_id in {item.buyer_id, item.seller_id}
+    ]
+    offers = [
+        item for item in state.trade_offers
+        if player_id in {item.buyer_id, item.seller_id}
+    ]
+    return {
+        "balance_wen": state.player.currency_wen,
+        "transactions": [_json(item) for item in transactions],
+        "completed_trades": [_json(item) for item in trades],
+        "trade_offers": [_json(item) for item in offers],
+    }
+
+
 def get_player_quest_journal(state: GameState) -> list[dict[str, Any]]:
     """Show only quests in which the player has a recorded participation."""
     player_id = _require_player(state)
@@ -203,6 +226,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "dashboard": get_player_dashboard(state),
         "character_sheet": get_player_character_sheet(state),
         "inventory": get_player_inventory(state),
+        "economy": get_player_economy(state),
         "quest_journal": get_player_quest_journal(state),
         "relationships": get_player_relationships(state),
         "known_information": get_player_known_information(state),
@@ -215,6 +239,7 @@ __all__ = [
     "get_player_dashboard",
     "get_player_character_sheet",
     "get_player_inventory",
+    "get_player_economy",
     "get_player_quest_journal",
     "get_player_relationships",
     "get_player_known_information",

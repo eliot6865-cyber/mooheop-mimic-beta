@@ -13,6 +13,7 @@ from app.domain.models import (
 from app.services.player_views import (
     get_player_dashboard,
     get_player_character_sheet,
+    get_player_economy,
     get_player_inventory,
     get_player_known_information,
     get_player_quest_journal,
@@ -214,3 +215,57 @@ def test_player_read_model_includes_character_sheet_without_mutable_state_aliase
     read_model = get_player_read_model(state)
     read_model["character_sheet"]["growth"]["core_stats"]["STR"] = 999
     assert state.player.core_stats["STR"] == 20
+
+
+
+def test_player_economy_contains_only_personal_currency_and_trade_records():
+    from app.domain.models import CurrencyTransactionRecord, TradeOfferRecord, TradeRecord
+
+    state = base_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "player": state.player.model_copy(update={"currency_wen": 8750}).model_dump(),
+        "events": [
+            EventRecord(event_id="pay-1", occurred_at="시각", related_entities=["player", "npc"],
+                        event_type="화폐 이동", result="지급"),
+            EventRecord(event_id="pay-2", occurred_at="시각", related_entities=["npc", "npc2"],
+                        event_type="화폐 이동", result="지급"),
+            EventRecord(event_id="offer", occurred_at="시각", related_entities=["player", "npc", "item"],
+                        event_type="거래 제안", result="대기"),
+            EventRecord(event_id="currency", occurred_at="시각", related_entities=["player", "npc", "item"],
+                        event_type="화폐 이동", result="거래 대금"),
+            EventRecord(event_id="item", occurred_at="시각", related_entities=["player", "npc", "item"],
+                        event_type="물품 이전", result="거래 물품"),
+        ],
+        "currency_transactions": [
+            CurrencyTransactionRecord(
+                transaction_id="tx-player", from_character_id="player", to_character_id="npc",
+                amount_wen=250, transaction_type="거래", occurred_at_shijin=0, event_id="pay-1",
+            ),
+            CurrencyTransactionRecord(
+                transaction_id="tx-other", from_character_id="npc", to_character_id="npc2",
+                amount_wen=100, transaction_type="증여", occurred_at_shijin=0, event_id="pay-2",
+            ),
+        ],
+        "trades": [
+            TradeRecord(
+                trade_id="trade-player", buyer_id="player", seller_id="npc", item_id="item",
+                quantity=1, amount_wen=250, location_id="장안", occurred_at_shijin=0,
+                currency_transaction_id="tx-player", currency_event_id="currency", item_event_id="item",
+            ),
+        ],
+        "trade_offers": [
+            TradeOfferRecord(
+                offer_id="offer-player", buyer_id="player", seller_id="npc", item_id="item",
+                amount_wen=250, location_id="장안", created_at_shijin=0,
+                buyer_agreed=True, seller_agreed=True, status="대기",
+                offer_event_id="offer", currency_transaction_id="tx-player",
+                currency_event_id="currency", item_event_id="item",
+            ),
+        ],
+    })
+    economy = get_player_economy(state)
+    assert economy["balance_wen"] == 8750
+    assert [item["transaction_id"] for item in economy["transactions"]] == ["tx-player"]
+    assert [item["trade_id"] for item in economy["completed_trades"]] == ["trade-player"]
+    assert [item["offer_id"] for item in economy["trade_offers"]] == ["offer-player"]
