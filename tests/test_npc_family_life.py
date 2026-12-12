@@ -17,7 +17,7 @@ def couple_state(*, age_a=20, age_b=20, affection_ab=80, affection_ba=80, locati
         character_id="npc-a",
         name="이안",
         age=age_a,
-        birth_tick=0,
+        birth_tick=None,
         hp=100,
         max_hp=100,
         location=location_a,
