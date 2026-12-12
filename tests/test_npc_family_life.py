@@ -391,4 +391,7 @@ def test_npc_divorced_pair_must_record_fresh_consent_before_remarriage():
         current_shijin=0,
         occurred_at="tick-0",
     )
-    assert len(eligible.npc_goals) == 1
+    assert len([
+        goal for goal in eligible.npc_goals
+        if goal.action_type == "marry" and goal.status in {"활성", "계획됨"}
+    ]) == 1
