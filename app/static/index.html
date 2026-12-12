@@ -110,6 +110,16 @@
         <h3 id="player-data-title">플레이어 데이터</h3>
         <p id="player-data-description">인증된 계정의 확인된 게임 기록만 표시합니다.</p>
         <pre id="player-data-content" class="preview-result"></pre>
+        <div id="information-share-controls" class="preview-card" hidden>
+          <h4>알고 있는 정보 전달</h4>
+          <p>현재 위치가 같은 인물에게 이미 알고 있는 사실을 정확히 전달합니다. 소문·왜곡·유출과 상대의 믿음 여부는 이 행동에서 임의로 판정하지 않습니다.</p>
+          <form id="information-share-form">
+            <label>상대 인물 ID <input id="information-share-recipient" name="recipient_id" type="text" minlength="1" maxlength="128" required></label>
+            <label>전달할 확인 정보 <select id="information-share-source" name="source_information_id" required></select></label>
+            <button type="submit" class="preview-submit">정확하게 전달</button>
+          </form>
+          <p id="information-share-result" class="pending-footnote" role="status">상대가 같은 장소에 있고 아직 해당 사실을 모르는 경우에만 전달됩니다.</p>
+        </div>
         <div id="quest-accept-controls" class="preview-card" hidden>
           <h4>퀘스트 수락</h4>
           <p>NPC나 사건에서 제시된 퀘스트 ID를 입력합니다. 수락 자격과 선점 상태는 서버의 현재 세션·세계 시계 기준으로 검증합니다.</p>
