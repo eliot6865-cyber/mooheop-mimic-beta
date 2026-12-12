@@ -89,9 +89,9 @@ class AccountSessionRegistry:
                 return session
             latest = self._store.latest_save(account)
             if latest is not None:
-                if self._expected_rules_hash is None:
+                if self._expected_rules_hash is None or self._expected_validator_version is None:
                     raise UnverifiedSaveOnRestart(
-                        "A durable save exists but is not externally verified or the active rules hash is not configured; activation is blocked"
+                        "A durable save exists but is not externally verified or the active rules hash/validator version is not configured; activation is blocked"
                     )
                 try:
                     restored = restore_verified_save_record(
@@ -173,8 +173,8 @@ class AccountSessionRegistry:
         *,
         expected_world_tick: int | None = None,
     ) -> GameSession:
-        if self._expected_rules_hash is None:
-            raise UnverifiedSaveOnRestart("active rules hash is not configured; verified activation is blocked")
+        if self._expected_rules_hash is None or self._expected_validator_version is None:
+            raise UnverifiedSaveOnRestart("active rules hash and validator version must be configured; verified activation is blocked")
         return self.activate_verified_save(
             account_id,
             save_id,
@@ -254,8 +254,8 @@ class AccountSessionRegistry:
         *,
         expected_world_tick: int | None = None,
     ) -> GameSession:
-        if self._expected_rules_hash is None:
-            raise UnverifiedSaveOnRestart("active rules hash is not configured; verified rollback is blocked")
+        if self._expected_rules_hash is None or self._expected_validator_version is None:
+            raise UnverifiedSaveOnRestart("active rules hash and validator version must be configured; verified rollback is blocked")
         return self.rollback_to_verified_save(
             account_id,
             save_id,
@@ -268,7 +268,7 @@ class AccountSessionRegistry:
 
     @property
     def verified_restore_configured(self) -> bool:
-        return self._expected_rules_hash is not None
+        return self._expected_rules_hash is not None and self._expected_validator_version is not None
 
     def account_count(self) -> int:
         with self._lock:
