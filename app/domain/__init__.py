@@ -2,6 +2,9 @@
 
 from app.domain.npc_models import (
     InformationRecord,
+    InformationTransmissionPlanRecord,
+    InformationTransmissionRecord,
+    NpcGoalRecord,
     NpcMessageRecord,
     NpcScheduleRecord,
     NpcTravelRecord,
@@ -27,6 +30,9 @@ from app.domain.models import (
 
 __all__ = [
     "InformationRecord",
+    "InformationTransmissionPlanRecord",
+    "InformationTransmissionRecord",
+    "NpcGoalRecord",
     "NpcMessageRecord",
     "NpcScheduleRecord",
     "NpcTravelRecord",
