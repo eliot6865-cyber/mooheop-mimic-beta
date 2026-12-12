@@ -642,9 +642,19 @@ def test_attacker_yin_yang_tendency_changes_damage_and_is_recorded_in_event():
     assert event.conditions[0]["attacker_yin_yang_affinity"]["damage_multiplier"] == 1.06
 
 def test_one_player_against_two_npcs_resolves_individual_turns_until_enemy_side_falls():
-    player = fighter("player", "甲", arts=[attacking_art()])
-    npc_a = fighter("npc-a", "乙", hp=1, arts=[attacking_art()])
-    npc_b = fighter("npc-b", "丙", hp=1, arts=[attacking_art()])
+    def unique_art(suffix):
+        art = attacking_art()
+        return art.model_copy(update={
+            "martial_art_id": f"art-sword-{suffix}",
+            "techniques": [
+                technique.model_copy(update={"technique_id": f"tech-slash-{suffix}"})
+                for technique in art.techniques
+            ],
+        })
+
+    player = fighter("player", "甲", arts=[unique_art("player")])
+    npc_a = fighter("npc-a", "乙", hp=1, arts=[unique_art("npc-a")])
+    npc_b = fighter("npc-b", "丙", hp=1, arts=[unique_art("npc-b")])
     state = GameState(player=player, npcs=[npc_a, npc_b], world_tick_shijin=1)
     state = start_combat_encounter(
         state, encounter_id="multi-fight",
@@ -660,7 +670,8 @@ def test_one_player_against_two_npcs_resolves_individual_turns_until_enemy_side_
         return resolve_attack_action(
             current, action_id=action_id, encounter_id="multi-fight",
             actor_id=actor_id, target_id=target_id,
-            martial_art_id="art-sword", technique_id="tech-slash",
+            martial_art_id=f"art-sword-{actor_id}",
+            technique_id=f"tech-slash-{actor_id}",
             hit_roll=100, critical_roll=100, evasion_selected=False, evasion_roll=None,
             event_id=event_id, occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
         )
