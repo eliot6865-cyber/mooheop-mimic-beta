@@ -367,3 +367,12 @@
 - 정본 D1000 체질 세부 유형, 음양 판정/전투 상성, 인증 GameSession 초안 저장, 서버 재굴림(서로 다른 필드 최대 2개), 확인 후 초기 세계 확정 경로가 코드·테스트·승인 문서로 이미 연결된 사실을 재감사했다.
 - 이에 런타임 준비도에서 오래된 `character_creation_rules_incomplete` blocker를 제거했다. 다른 플레이 가능성 차단 항목(퀘스트 목표/보상 자동 판정, 실제 인벤토리 사용, 외부 저장 검증, 검증본 활성화/롤백 등)은 유지한다. 베타를 플레이 가능하다고 표시하지 않는다.
 - 회귀 검증: GitHub Actions run `48985134764`, commit `3f5292aa101eb820d61cbf98925d9860ce224d55`: **931 passed, 0 failed**, 브라우저 JavaScript 문법 검사 통과.
+
+
+## 2026-12-12 인증 퀘스트 정본 물품 보상 수령 연결
+
+- 서버 측 `PlayerQuestActions.claim_canonical_item_reward`를 추가했다. 플레이어 본인 완료 참여, 퀘스트 완료, 전체 참여자 종결, 단일 공동 물품 보상 풀, 정본 보상 정의 및 실제 현재 위치를 확인한다.
+- 클라이언트는 quest_id와 expected_world_tick만 제출한다. 보상 ID/수량/수령자/위치/물품 ID/사건 ID/시각은 서버 상태와 정본 세계 시계에서 결정한다.
+- 인증 API `POST /api/v1/player/actions/claim-quest-item-reward` 및 퀘스트 패널 UI를 연결했다. 중복 청구·미완료·stale tick·추가 입력 위조를 거부한다.
+- GitHub Actions run `48985513797`, commit `73acc50851d31fffbc838b225b93b95ad45299ea`: **934 passed, 0 failed**, 브라우저 JavaScript 문법 검사 통과.
+- 자연어 퀘스트 목표 자동 판정과 원시 행동 증거 기반 기여도 점수 산출은 여전히 별도 미완료 경계다. 전체 진행률은 사용자 확인 기준 72%를 유지하고, 추가 CI/종단 검증 전에는 상향하지 않는다.
