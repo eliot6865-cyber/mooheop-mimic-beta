@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models import CharacterRecord, CombatEncounterRecord, EventRecord, GameState, QuestRecord, RewardDefinitionRecord
+from app.domain.models import CharacterRecord, CombatEncounterRecord, EventRecord, GameState, ItemRecord, QuestRecord, RewardDefinitionRecord, TradeOfferRecord
 from app.domain.npc_models import (
     InformationRecord,
     InformationTransmissionPlanRecord,
@@ -1206,6 +1206,113 @@ def test_unimplemented_npc_trade_schedule_cannot_be_marked_executed():
             ],
         )
 
+
+
+def test_npc_trade_schedule_cannot_settle_cancelled_offer():
+    offer = TradeOfferRecord(
+        offer_id="offer-cancelled",
+        buyer_id="player",
+        seller_id="npc-a",
+        item_id="item-trade",
+        amount_wen=1,
+        location_id="place-a",
+        created_at_shijin=0,
+        buyer_agreed=True,
+        seller_agreed=True,
+        status="취소",
+        offer_event_id="event-offer",
+        currency_transaction_id="tx-trade",
+        currency_event_id="event-payment",
+        item_event_id="event-transfer",
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-cancelled-trade",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="trade",
+        target_id="offer-cancelled",
+        precondition_key="trade_ready",
+        execution_id="execution-cancelled-trade",
+        event_id="event-schedule-trade",
+    )
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="主角", location="place-a"),
+        npcs=[CharacterRecord(character_id="npc-a", name="甲", location="place-a")],
+        items=[ItemRecord(
+            item_id="item-trade", category="잡화", name="물품", quantity=1,
+            weight="1", owner_id="npc-a", holder_id="npc-a",
+            current_location="place-a", acquisition_event_id="event-origin",
+        )],
+        events=[
+            EventRecord(event_id="event-origin", occurred_at="시각", event_type="물품 획득"),
+            EventRecord(
+                event_id="event-offer", occurred_at="시각", event_type="거래 제안",
+                related_entities=["offer-cancelled", "item-trade", "player", "npc-a"],
+            ),
+        ],
+        trade_offers=[offer],
+        npc_schedules=[schedule],
+    )
+    updated = execute_npc_schedule(
+        state,
+        schedule_id="schedule-cancelled-trade",
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"trade_ready": True},
+    )
+    assert updated == state
+    assert updated.npc_schedules[0].status == "pending"
+    assert updated.trades == []
+
+
+def test_trade_schedule_actor_must_be_a_trade_party():
+    offer = TradeOfferRecord(
+        offer_id="offer-other-parties",
+        buyer_id="player",
+        seller_id="npc-b",
+        item_id="item-trade",
+        amount_wen=1,
+        location_id="place-a",
+        created_at_shijin=0,
+        buyer_agreed=True,
+        seller_agreed=True,
+        offer_event_id="event-offer",
+        currency_transaction_id="tx-trade",
+        currency_event_id="event-payment",
+        item_event_id="event-transfer",
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-unrelated-trade",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="trade",
+        target_id="offer-other-parties",
+        precondition_key="trade_ready",
+        execution_id="execution-unrelated-trade",
+        event_id="event-schedule-trade",
+    )
+    with pytest.raises(ValidationError, match="actor is not a trade participant"):
+        GameState(
+            player=CharacterRecord(character_id="player", name="主角"),
+            npcs=[
+                CharacterRecord(character_id="npc-a", name="甲"),
+                CharacterRecord(character_id="npc-b", name="乙"),
+            ],
+            items=[ItemRecord(
+                item_id="item-trade", category="잡화", name="물품", quantity=1,
+                weight="1", owner_id="npc-b", holder_id="npc-b",
+                current_location="place-a", acquisition_event_id="event-origin",
+            )],
+            events=[
+                EventRecord(event_id="event-origin", occurred_at="시각", event_type="물품 획득"),
+                EventRecord(
+                    event_id="event-offer", occurred_at="시각", event_type="거래 제안",
+                    related_entities=["offer-other-parties", "item-trade", "player", "npc-b"],
+                ),
+            ],
+            trade_offers=[offer],
+            npc_schedules=[schedule],
+        )
 
 
 def test_game_state_rejects_active_travel_behind_world_clock():

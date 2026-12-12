@@ -1130,6 +1130,10 @@ def execute_npc_schedule(
         )
         if offer is None:
             raise ValueError("scheduled trade offer does not exist")
+        if offer.status != "대기":
+            return state
+        if npc.character_id not in {offer.buyer_id, offer.seller_id}:
+            raise ValueError("scheduled NPC must be a party to the agreed trade")
         if schedule.event_id in {offer.offer_event_id, offer.currency_event_id, offer.item_event_id}:
             raise ValueError("trade schedule event ID must be distinct from reserved offer events")
         settlement_input = GameState.model_validate({

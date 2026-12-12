@@ -1379,6 +1379,8 @@ class GameState(CanonicalModel):
                 trade = next((item for item in self.trades if item.trade_id == schedule.target_id), None)
                 if offer is None:
                     raise ValueError(f"trade schedule {schedule.schedule_id} references an unknown trade offer")
+                if schedule.npc_id not in {offer.buyer_id, offer.seller_id}:
+                    raise ValueError(f"trade schedule {schedule.schedule_id} actor is not a trade participant")
                 if schedule.status == "executed" and (offer.status != "체결" or trade is None):
                     raise ValueError(f"trade schedule {schedule.schedule_id} requires a completed trade result")
                 if schedule.status != "executed" and trade is not None:
