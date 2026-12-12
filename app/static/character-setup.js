@@ -119,31 +119,18 @@
     ].join("\n");
   });
 
-  const observer = new MutationObserver(() => {
-    const data = window.__startingBackgroundData;
-    if (data?.length && !direct.dataset.ready) {
-      populateSuggestions(data);
-      direct.dataset.ready = "true";
+  async function loadPresetSuggestions() {
+    try {
+      const response = await fetch("/api/v1/campaign/blueprint", { headers: { Accept: "application/json" } });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const items = payload.starting_backgrounds || [];
+      window.__startingBackgroundData = items;
+      populateSuggestions(items);
       fillFromPreset();
-      observer.disconnect();
+    } catch (_error) {
+      result.textContent = "프리셋 제안 목록을 불러오지 못했습니다. 직접 입력은 가능하지만 정합성 검토가 필요합니다.";
     }
-  });
-  observer.observe(select, { childList:true });
-  const originalFetch = window.fetch;
-  window.fetch = async (...args) => {
-    const response = await originalFetch(...args);
-    if (String(args[0]).includes("/api/v1/campaign/blueprint") && response.ok) {
-      const copy = response.clone();
-      copy.json().then(payload => {
-        window.__startingBackgroundData = payload.starting_backgrounds || [];
-        if (window.__startingBackgroundData.length && !direct.dataset.ready) {
-          populateSuggestions(window.__startingBackgroundData);
-          direct.dataset.ready = "true";
-          fillFromPreset();
-          observer.disconnect();
-        }
-      }).catch(() => {});
-    }
-    return response;
-  };
+  }
+  loadPresetSuggestions();
 })();
