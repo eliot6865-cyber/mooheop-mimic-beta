@@ -2399,5 +2399,10 @@ def test_game_state_rejects_npc_travel_record_detached_from_schedule():
         travel.model_copy(update={"route_id": "other-route"}).model_dump()
         for travel in started.npc_travels
     ]
+    other_route = route_record().model_copy(update={"route_id": "other-route"})
     with pytest.raises(ValueError, match="invalid travel event or record"):
-        GameState.model_validate({**started.model_dump(), "npc_travels": tampered_travels})
+        GameState.model_validate({
+            **started.model_dump(),
+            "travel_routes": [*started.travel_routes, other_route.model_dump()],
+            "npc_travels": tampered_travels,
+        })
