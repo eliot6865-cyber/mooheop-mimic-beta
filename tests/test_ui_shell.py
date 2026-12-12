@@ -273,3 +273,11 @@ def test_combat_preparation_panel_uses_player_scoped_active_encounter_projection
     script = client.get("/static/app.js").text
     assert '22: ["combat_preparation", "진행 중 전투·내 AP/HP/MP·활성 방어·확인된 상대 정보"]' in script
     assert "숨겨진 능력치·비밀 주사위는 노출하지 않습니다." in script
+
+
+def test_world_status_panel_shows_only_public_world_context():
+    script = client.get("/static/app.js").text
+    assert "world_clock: playerReadModel.dashboard.world_clock" in script
+    assert "public_factions: playerReadModel.faction_codex || []" in script
+    assert "public_npc_profiles: playerReadModel.character_codex || []" in script
+    assert "NPC 비공개 이동과 세력 내부 동향은 노출하지 않습니다." in script
