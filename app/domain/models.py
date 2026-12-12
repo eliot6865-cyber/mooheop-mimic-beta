@@ -263,6 +263,18 @@ class StatusConditionRecord(CanonicalModel):
             value = self.effects.get(key)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
                 raise ValueError(f"{key} must be an explicit integer delta")
+        penalties = self.effects.get("stat_penalties", {})
+        if not isinstance(penalties, dict):
+            raise ValueError("status stat penalties must be a mapping")
+        for stat, amount in penalties.items():
+            if stat not in {"STR", "AGI", "STA", "DUR", "SENSE"} or isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+                raise ValueError("status stat penalties must use non-negative integer core-stat values")
+        ap_cost_increase = self.effects.get("ap_cost_increase", 0)
+        if isinstance(ap_cost_increase, bool) or not isinstance(ap_cost_increase, int) or ap_cost_increase < 0:
+            raise ValueError("status AP cost increase must be a non-negative integer")
+        mp_cost_percent = self.effects.get("mp_cost_percent", 0)
+        if isinstance(mp_cost_percent, bool) or not isinstance(mp_cost_percent, int) or not 0 <= mp_cost_percent <= 200:
+            raise ValueError("status MP cost percent must be from 0 to 200")
         if any(not item.strip() for item in self.treatment_conditions):
             raise ValueError("status treatment conditions cannot be blank")
         return self
