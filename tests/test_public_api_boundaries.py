@@ -421,4 +421,4 @@ def test_information_panel_has_authenticated_exact_sharing_controls():
     assert 'id="information-share-controls" class="preview-card" hidden' in html
     assert 'id="information-share-form"' in html
     assert '"/api/v1/player/actions/share-information"' in javascript
-    assert "playerReadModel.known_information" in javascript
+    assert "playerReadModel?.known_information" in javascript
