@@ -1,7 +1,6 @@
 # Campaign API integration
 
-The API now exposes a canonical campaign-start blueprint, an honest runtime-readiness
-report, and a non-committing character-roll preview.
+The API exposes a canonical campaign-start blueprint, authenticated first-character creation, an honest runtime-readiness report, and non-committing character-roll previews.
 
 ## Endpoints
 
@@ -10,21 +9,16 @@ report, and a non-committing character-roll preview.
   explicit not-created/not-generated statuses.
 - `GET /api/v1/runtime/readiness`: distinguishes an available HTTP API from a
   playable game session and lists the remaining hard integration blockers.
+- `POST /api/v1/campaign/initialize`: requires the signed Kakao account session, accepts only one of the eight approved starting backgrounds plus player identity fields, generates supported rolls server-side, and initializes that account's first player state once.
 - `POST /api/v1/character/roll-preview`: accepts caller-supplied D100 values,
   resolves the approved talent bands and five independent core stats, and
   returns a preview only. It never generates random numbers or mutates a save.
 
 ## Deliberate boundary
 
-The campaign blueprint is not a generated campaign. Character constitution,
-yin-yang, weapon affinity, cultivation realm, HP/MP, meridians/dantian, origin,
-and starting location remain unresolved in the current creation contract.
-The endpoint therefore cannot create or persist a character.
+The campaign creation endpoint uses the existing canonical `create_initial_campaign` service and the account selected from the verified Kakao cookie; callers cannot choose an account ID or submit arbitrary factions/locations. The five starting entity IDs are generated as UUIDv4 by the existing service. Repeated creation for the same active account is rejected.
 
-The API does not create a global in-memory session, trust a caller-supplied
-account identifier, or claim an external validator ran. Authenticated account
-identity, full campaign initialization, external save validation, and verified
-save activation/rollback must exist before the beta can be described as playable.
+The current `AccountSessionRegistry` is process-local. The endpoint explicitly reports `process_memory_only`; it does not claim durable persistence or survive a server restart. Initial NPC/faction/quest/opportunity world seeding, unresolved constitution/yin-yang effects, durable action commits, external save validation, verified-save activation, and rollback remain blockers. `playable_beta` must remain false until those boundaries are actually connected.
 
 
 ## 무기 적성 캐릭터 생성 미리보기 (2026-12-12)
@@ -55,3 +49,14 @@ save activation/rollback must exist before the beta can be described as playable
 - 동일 계정에서 여러 작업자가 같은 저장 ID를 동시에 추가하려 해도 정확히 하나만 성공하고 나머지는 중복 저장으로 거부되는지 검증한다.
 - SQLite의 즉시 쓰기 트랜잭션과 복합 기본키가 동시 요청에서도 append-only 규칙을 지키는지 확인한다.
 - 이 테스트는 저장소 수준의 경합 무결성만 검증하며, 계정 인증·세션 소유권을 제공하지 않는다.
+
+
+## Authenticated first-character creation (2026-12-12)
+
+- Added `POST /api/v1/campaign/initialize`, protected by the existing signed Kakao session cookie.
+- The endpoint accepts only an approved `background_id`, player name, age, and gender. It rejects extra fields, unknown backgrounds, unauthenticated calls, and a second initialization for the same account.
+- Server-side secure randomness supplies the already-approved talent, five core-stat, weapon-affinity, constitution-rarity, and yin-yang rolls. Existing rules and the existing starting-package service produce the validated GameState; no new trait effects or combat values are invented.
+- The 29-panel UI now exposes the first-character form only to an authenticated account that has no player character, then loads the read-only player projection after creation.
+- Current session storage is explicitly process-local and is reported as such; this is not durable save/restore or a playable-beta declaration.
+- Regression coverage: authenticated creation, authentication gate, approved-background validation, one-time creation, UUIDv4 uniqueness, and UI/API contract.
+- GitHub Actions run `48963880957`: **785 passed, 0 failed**.
