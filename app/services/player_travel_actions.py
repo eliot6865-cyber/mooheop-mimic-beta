@@ -106,7 +106,7 @@ class PlayerTravelActions:
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 location=origin,
                 cause="플레이어의 경로 이동 시작",
-                related_entities=[player.character_id, travel_id, *path],
+                related_entities=[player.character_id, travel_id, *path, destination_location_id],
                 event_type="플레이어 이동 시작",
                 conditions=[{
                     "origin_location_id": origin,
