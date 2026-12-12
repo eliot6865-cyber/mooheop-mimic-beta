@@ -53,4 +53,7 @@
 | 날짜 | 기준 | 변경 | 근거 |
 |---|---|---|---|
 | 2026-12-12 | 최초 기준 | 10단계 10%씩 고정. 전체 진행률은 세부 WBS 감사 전까지 미산정. 과거 46.1%는 역사적 값, 55%는 미검증 추정치로 분리. | 기준 커밋 `a0b3bcf`, 구현 추적표 및 관련 명세 |
+
+| 2026-12-12 | 시작 엔터티 UUIDv4 | 시작 캐릭터·무공·사건·무기/의복 ID를 호출자 입력에서 서버 내부 UUIDv4 자동 발급으로 전환하고, 다섯 ID의 UUIDv4 형식·상호 고유성 테스트를 추가. 생성 API·저장 연결은 여전히 미완료. | `app/services/character_creation.py`, `tests/test_character_creation.py`, CI run `48963273051`: 783 passed, 0 failed (commit `12a780f`) |
+
 | 2026-12-12 | 시작 배경 패키지 | 기존 캠페인 초기 상태 작업 패키지 안에 8개 배경·초기 수치·물품·기초 무학 생성 서비스와 선택 UI를 추가. 공개 생성 API·ID 정책·세계 초기 데이터·외부 검증은 미완료로 유지. | `docs/STARTING_BACKGROUND_RULE.md`, `app/services/character_creation.py`, CI run `48962367178`: 782 passed, 0 failed, 0 warnings (커밋 `9790b50`) |
