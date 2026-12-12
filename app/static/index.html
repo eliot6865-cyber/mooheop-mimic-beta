@@ -53,7 +53,7 @@
         <p class="pending-footnote">캐릭터 생성과 초기 세계 상태가 확정되기 전에는 실제 플레이 데이터를 표시하지 않습니다.</p>
         <div class="preview-card">
           <h3>캐릭터 능력치 판정 미리보기</h3>
-          <p>직접 굴린 D100 결과를 입력합니다. 서버가 주사위를 대신 굴리거나 캐릭터를 저장하지 않습니다.</p>
+          <p>직접 굴린 결과를 입력하거나 서버에서 보안 난수로 D100을 굴려 미리볼 수 있습니다. 아직 캐릭터 생성·저장은 진행하지 않습니다.</p>
           <form id="character-roll-preview-form">
             <div class="roll-grid">
               <label>재능 D100 <input name="talent_roll" type="number" min="1" max="100" required value="50"></label>
@@ -65,7 +65,7 @@
               <label>무기 종류 <input name="weapon_type" type="text" required maxlength="40" placeholder="예: 검"></label>
               <label>무기 적성 D100 <input name="weapon_affinity_roll" type="number" min="1" max="100" required value="50"></label>
             </div>
-            <button type="submit" class="preview-submit">판정 미리보기</button>
+            <div class="preview-actions"><button type="button" id="random-character-roll" class="preview-submit">서버 D100 굴리기</button><button type="submit" class="preview-submit">입력값 판정 미리보기</button></div>
           </form>
           <pre id="character-roll-preview-result" class="preview-result" aria-live="polite">결과가 여기에 표시됩니다. 미리보기는 저장되지 않습니다.</pre>
         </div>

@@ -186,3 +186,42 @@ def test_barter_compare_api_rejects_empty_nonpositive_and_boolean_values():
     ):
         response = client.post("/api/v1/economy/barter-compare", json=payload)
         assert response.status_code == 422
+
+
+
+def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkeypatch):
+    import app.main as main
+
+    generated = iter([99, 0, 24, 49, 74, 99, 59])
+    monkeypatch.setattr(main.secrets, "randbelow", lambda upper: next(generated))
+    response = client.post(
+        "/api/v1/character/roll-preview/random",
+        json={"weapon_type": "검"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["roll_source"] == "server_secure_random"
+    assert payload["committed"] is False
+    assert payload["preview_only"] is True
+    assert payload["talent"]["roll"] == 100
+    assert payload["talent"]["grade"] == "무학의 기재"
+    assert {key: value["roll"] for key, value in payload["core_stats"].items()} == {
+        "STR": 1, "AGI": 25, "STA": 50, "DUR": 75, "SENSE": 100,
+    }
+    assert payload["weapon_affinity"]["roll"] == 60
+    assert "constitution" in payload["unresolved_creation_fields"]
+
+
+def test_random_character_roll_preview_requires_weapon_type_and_rejects_extra_fields():
+    missing = client.post("/api/v1/character/roll-preview/random", json={})
+    extra = client.post(
+        "/api/v1/character/roll-preview/random",
+        json={"weapon_type": "검", "commit": True},
+    )
+    blank = client.post(
+        "/api/v1/character/roll-preview/random",
+        json={"weapon_type": "   "},
+    )
+    assert missing.status_code == 422
+    assert extra.status_code == 422
+    assert blank.status_code == 422

@@ -1,6 +1,7 @@
 """FastAPI entry point for the canonical wuxia RPG beta."""
 
 from pathlib import Path
+import secrets
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException
@@ -45,6 +46,20 @@ class BarterCompareRequest(BaseModel):
 
     offered_values_wen: list[Annotated[StrictInt, Field(gt=0)]] = Field(min_length=1)
     requested_values_wen: list[Annotated[StrictInt, Field(gt=0)]] = Field(min_length=1)
+
+
+class RandomCharacterRollPreviewRequest(BaseModel):
+    """Requests secure server-generated D100 results for supported fields only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    weapon_type: str = Field(min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def validate_weapon_type(self):
+        if not self.weapon_type.strip():
+            raise ValueError("weapon_type cannot be blank")
+        return self
 
 
 class CharacterRollPreviewRequest(BaseModel):
@@ -188,6 +203,25 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
         "weapon_affinity": weapon_affinity,
         "unresolved_creation_fields": unresolved,
     }
+
+
+@app.post("/api/v1/character/roll-preview/random", tags=["character"])
+def preview_random_character_rolls(payload: RandomCharacterRollPreviewRequest) -> dict:
+    """Roll only the already-defined D100 fields; this is still preview-only."""
+    generated = CharacterRollPreviewRequest(
+        talent_roll=secrets.randbelow(100) + 1,
+        core_stat_rolls={
+            stat: secrets.randbelow(100) + 1
+            for stat in ("STR", "AGI", "STA", "DUR", "SENSE")
+        },
+        weapon_type=payload.weapon_type,
+        weapon_affinity_roll=secrets.randbelow(100) + 1,
+    )
+    result = preview_character_rolls(generated)
+    result["roll_source"] = "server_secure_random"
+    result["committed"] = False
+    result["preview_only"] = True
+    return result
 
 
 @app.get("/", tags=["service"])

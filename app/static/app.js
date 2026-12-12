@@ -158,6 +158,47 @@
   const previewForm = document.getElementById("character-roll-preview-form");
   const previewResult = document.getElementById("character-roll-preview-result");
 
+  const randomRollButton = document.getElementById("random-character-roll");
+  randomRollButton.addEventListener("click", async () => {
+    const weaponType = String(new FormData(previewForm).get("weapon_type") || "").trim();
+    if (!weaponType) {
+      previewForm.elements.namedItem("weapon_type").setCustomValidity("무기 종류를 먼저 입력해 주세요.");
+      previewForm.elements.namedItem("weapon_type").reportValidity();
+      previewForm.elements.namedItem("weapon_type").setCustomValidity("");
+      return;
+    }
+    randomRollButton.disabled = true;
+    previewResult.textContent = "서버에서 D100 주사위를 굴리는 중...";
+    try {
+      const response = await fetch("/api/v1/character/roll-preview/random", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ weapon_type: weaponType })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      const rolls = {
+        talent_roll: result.talent.roll,
+        STR: result.core_stats.STR.roll,
+        AGI: result.core_stats.AGI.roll,
+        STA: result.core_stats.STA.roll,
+        DUR: result.core_stats.DUR.roll,
+        SENSE: result.core_stats.SENSE.roll,
+        weapon_affinity_roll: result.weapon_affinity.roll
+      };
+      Object.entries(rolls).forEach(([name, value]) => {
+        previewForm.elements.namedItem(name).value = value;
+      });
+      previewResult.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      previewResult.textContent = `주사위 판정 실패: ${error.message}`;
+    } finally {
+      randomRollButton.disabled = false;
+    }
+  });
+
   previewForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!previewForm.reportValidity()) return;
