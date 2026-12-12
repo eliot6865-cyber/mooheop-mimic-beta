@@ -165,6 +165,10 @@ def test_npc_death_succeeds_family_head_and_inherits_items_and_currency():
     assert result.deaths[0].inherited_by == "npc-child"
     assert family.head_id == "npc-child"
     assert family.succession_history[-1].successor_id == "npc-child"
+    assert family.marriages[0].status == "사별"
+    assert family.marriages[0].ended_at_shijin == 0
+    assert family.marriages[0].ended_event_id == "death-head:widowhood:marriage-head-spouse"
+    assert any(event.event_type == "사별" for event in result.events)
     assert item.owner_id == "npc-child"
     assert item.holder_id == "npc-child"
     assert heir.currency_wen == 1200
@@ -300,3 +304,54 @@ def test_npc_death_stops_active_travel_and_dead_traveler_never_moves_again():
     assert later.npc_travels[0].status == "중단"
     assert later.npc_travels[0].elapsed_shijin == 0
     assert next(npc for npc in later.npcs if npc.character_id == "traveler").location == "장안"
+
+
+
+def test_game_state_rejects_widowhood_without_deceased_partner():
+    state = death_fixture()
+    marriage = state.families[0].marriages[0]
+    from app.services.family import end_marriage
+    with pytest.raises(ValueError, match="widowhood requires a recorded death"):
+        end_marriage(
+            state,
+            family_id="family-head",
+            marriage_id=marriage.marriage_id,
+            status="사별",
+            event=EventRecord(
+                event_id="false-widowhood",
+                occurred_at=format_world_datetime(0),
+                location="장원",
+                cause="사별",
+                related_entities=marriage.partner_ids,
+                event_type="사별",
+                result="사별",
+            ),
+            current_shijin=0,
+        )
+
+
+def test_game_state_rejects_active_marriage_with_deceased_partner():
+    state = death_fixture()
+    dead = record_npc_death(
+        state,
+        death_id="death-active-marriage",
+        character_id="npc-head",
+        cause="노환",
+        event=death_event(state, event_id="active-marriage-death"),
+        current_shijin=0,
+    )
+    family = dead.families[0]
+    tampered_family = family.model_copy(update={
+        "marriages": [
+            family.marriages[0].model_copy(update={
+                "status": "혼인",
+                "ended_at_shijin": None,
+                "ended_event_id": None,
+            })
+        ]
+    }).model_dump()
+    with pytest.raises(ValueError, match="active marriage includes a deceased partner"):
+        GameState.model_validate({
+            **dead.model_dump(),
+            "families": [tampered_family],
+        })
