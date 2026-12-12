@@ -434,3 +434,41 @@ def test_advance_time_and_save_persists_canonical_world_clock_atomically(tmp_pat
     assert updated.world_state["last_known_datetime"] == "서기 900년 1월 2일 축시"
     assert store.load("account-a", "clock-save").state == updated
     assert store.load("account-a", "clock-save").validation_result == "미검증"
+
+
+def test_apply_and_save_cannot_claim_external_validation_without_validator(tmp_path):
+    from app.domain.calendar import format_world_datetime
+
+    store = SQLiteSaveStore(tmp_path / "apply-and-save-validation.sqlite3")
+    session = GameSession(GameState(world_state={"stable": True}))
+
+    def falsely_verified(state):
+        return SaveRecord(
+            save_id="unverified-claim",
+            save_version=1,
+            created_at="2026-12-12T00:00:00Z",
+            in_game_datetime=format_world_datetime(state.world_tick_shijin),
+            rule_version="1.1",
+            world_version="2.0",
+            rules_hash="sha256:invented",
+            validator_version="validator-unknown",
+            validation_execution_id="not-run",
+            last_validated_at="2026-12-12T00:00:00Z",
+            validation_result="검증 통과",
+            state=state,
+        )
+
+    with pytest.raises(ValueError, match="cannot claim an external validation result"):
+        session.apply_and_save(
+            lambda state: GameState.model_validate({
+                **state.model_dump(),
+                "world_state": {"changed": True},
+            }),
+            store=store,
+            account_id="account-a",
+            record_factory=falsely_verified,
+            expected_world_tick=0,
+        )
+
+    assert session.snapshot().world_state == {"stable": True}
+    assert store.list_saves("account-a") == []
