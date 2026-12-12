@@ -39,13 +39,13 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert "authenticated_account_identity" not in payload["blockers"]
     assert "player_read_api_session_binding" not in payload["blockers"]
     assert "unverified_save_restart_gate" in payload["blockers"]
-    assert "character_creation_rules_incomplete" in payload["blockers"]
+    assert "character_creation_rules_incomplete" not in payload["blockers"]
     assert "gameplay_action_api_and_ui_integration" in payload["blockers"]
     assert "external_save_validator" in payload["blockers"]
     assert "verified_save_activation_and_rollback" in payload["blockers"]
     assert set(payload["blockers"]) == set(payload["blocker_messages"])
     assert all(payload["blocker_messages"].values())
-    assert "생성 API" in payload["blocker_messages"]["character_creation_rules_incomplete"]
+    assert "character_creation_rules_incomplete" not in payload["blocker_messages"]
     assert "NPC 10명" in payload["blocker_messages"]["campaign_initialization_from_confirmed_character"]
     assert "퀘스트" in payload["blocker_messages"]["campaign_initialization_from_confirmed_character"]
 
