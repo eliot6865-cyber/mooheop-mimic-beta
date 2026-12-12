@@ -1351,6 +1351,7 @@ def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState
     routes_by_id = {route.route_id: route for route in state.travel_routes}
     updated_information = list(state.information)
     updated_messages = []
+    updated_events = list(state.events)
     for message in state.npc_messages:
         if not message.sent or message.delivered_at_shijin is not None or message.arrival_at_shijin > current_shijin:
             updated_messages.append(message)
@@ -1374,6 +1375,23 @@ def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState
                 index = next(i for i, item in enumerate(updated_information) if item.information_id == information_id)
                 updated_information[index] = replacement
                 info_by_id[information_id] = replacement
+        delivery_event_id = f"npc-message-delivered:{message.message_id}"
+        if any(event.event_id == delivery_event_id for event in updated_events):
+            raise ValueError("duplicate NPC message delivery event")
+        updated_events.append(EventRecord(
+            event_id=delivery_event_id,
+            occurred_at=format_world_datetime(current_shijin),
+            location=message.destination_location_id,
+            cause="정본 경로를 통한 NPC 서신 도착",
+            related_entities=[
+                message.sender_id,
+                message.recipient_id,
+                message.message_id,
+                message.route_id,
+            ],
+            event_type="서신 도착",
+            result="전달 완료",
+        ))
         updated_messages.append(
             NpcMessageRecord(
                 **{
@@ -1386,6 +1404,7 @@ def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState
         state,
         information=updated_information,
         npc_messages=updated_messages,
+        events=updated_events,
     )
 
 
