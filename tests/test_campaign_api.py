@@ -19,6 +19,13 @@ def test_campaign_blueprint_exposes_only_canonical_start_facts():
         "secondary_capital": "낙양",
     }
     assert payload["player_character"] == "not_created"
+    assert payload["starting_location"] == "selected_by_character_background"
+    assert len(payload["starting_backgrounds"]) == 8
+    assert {item["background_id"] for item in payload["starting_backgrounds"]} == {
+        "shaolin_outer_disciple", "wudang_outer_disciple", "huashan_outer_disciple",
+        "qingcheng_outer_disciple", "family_branch", "escort_guard",
+        "merchant_guard", "wandering_martial_artist",
+    }
     assert payload["initial_world_state"] == "not_generated"
 
 
