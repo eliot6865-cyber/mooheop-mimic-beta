@@ -22,3 +22,12 @@
 ## 테스트
 
 `tests/test_session.py`에서 성공 전이, 실패 원자성, 잘못된 반환, 낙관적 세계 시계, canonical world clock, 검증 저장본 복원 게이트를 확인한다.
+
+
+## Trusted player service package surface
+
+- `app.services` exports `GameSession`, all existing session-bound `Player*Actions` adapters, and the read-only player projection functions.
+- The adapters bind actions to the player in a trusted in-memory session; callers cannot choose an arbitrary actor ID for player-bound operations.
+- The package export is an internal Python service boundary only. It does not add public HTTP routes, authenticate callers, select account sessions, or make the in-memory session durable.
+- Authentication, account/session ownership, durable action commits, external validation, and verified restore activation remain explicit readiness blockers.
+- `tests/test_public_service_exports.py` guards the package import surface and keeps the read projections discoverable without weakening the HTTP boundary.
