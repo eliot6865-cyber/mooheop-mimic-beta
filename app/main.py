@@ -3,7 +3,7 @@
 from pathlib import Path
 import os
 import secrets
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
@@ -19,6 +19,7 @@ from app.services.player_quest_actions import PlayerQuestActions
 from app.services.player_information_actions import PlayerInformationActions
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_family_actions import PlayerFamilyActions
+from app.services.player_progression_actions import PlayerProgressionActions
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -216,6 +217,16 @@ class AdvanceTimeRequest(BaseModel):
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
+class PlayerRecoveryRequest(BaseModel):
+    """A player-selected canonical recovery activity and elapsed world time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    activity: Literal["rest", "sleep", "meditation"]
+    elapsed_shijin: Annotated[StrictInt, Field(gt=0)]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
 class CharacterRollPreviewRequest(BaseModel):
     """Accepts explicit raw roll results; it never rolls for clients."""
 
@@ -355,6 +366,30 @@ def advance_player_time(payload: AdvanceTimeRequest, request: Request) -> dict:
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     return {
         "advanced": True,
+        "elapsed_shijin": payload.elapsed_shijin,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
+
+
+@app.post("/api/v1/player/actions/recover", tags=["player-actions"])
+def recover_player(payload: PlayerRecoveryRequest, request: Request) -> dict:
+    """Advance canonical time and apply the player's chosen recovery activity atomically."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        PlayerProgressionActions(session).recover(
+            payload.activity,
+            payload.elapsed_shijin,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "recovered": True,
+        "activity": payload.activity,
         "elapsed_shijin": payload.elapsed_shijin,
         "persistence": "sqlite_autosave_unverified_restore_gated",
         "player": session.read_player_view(),
