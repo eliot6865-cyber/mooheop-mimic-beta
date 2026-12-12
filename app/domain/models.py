@@ -836,6 +836,7 @@ class GameState(CanonicalModel):
                 raise ValueError(f"combat encounter {encounter.encounter_id} starts ahead of the world clock")
             if any(participant_id not in character_id_set for participant_id in encounter.participant_ids):
                 raise ValueError(f"combat encounter {encounter.encounter_id} references an unknown participant")
+        combat_ap_usage: dict[tuple[str, int, str], int] = {}
         for action in self.combat_actions:
             encounter = encounters_by_id.get(action.encounter_id)
             if encounter is None:
@@ -882,6 +883,15 @@ class GameState(CanonicalModel):
                         if travel is None or travel.status != "도착":
                             raise ValueError(f"travel goal {goal.goal_id} cannot complete before arrival")
 
+        from app.services.rewards import distribute_integer_reward
+
+        completed_contributions_by_quest: dict[str, dict[str, Any]] = {}
+        for participation in self.quest_participations:
+            if participation.status == "완료":
+                completed_contributions_by_quest.setdefault(participation.quest_id, {})[
+                    participation.character_id
+                ] = participation.contribution
+
         for claim in self.quest_reward_claims:
             if claim.quest_id not in quests_by_id:
                 raise ValueError("quest reward claim references an unknown quest")
@@ -889,6 +899,12 @@ class GameState(CanonicalModel):
                 raise ValueError("quest reward claim references an unknown character")
             if quests_by_id[claim.quest_id].status != "완료":
                 raise ValueError("quest reward claim requires a completed quest")
+            allocation = distribute_integer_reward(
+                claim.total_amount_wen,
+                completed_contributions_by_quest.get(claim.quest_id, {}),
+            )
+            if claim.amount_wen != allocation.get(claim.character_id, 0):
+                raise ValueError("quest currency claim does not match its contribution allocation")
             if claim.claimed_at_shijin > self.world_tick_shijin:
                 raise ValueError("quest reward claim is ahead of the world clock")
             if claim.transaction_id is not None and claim.transaction_id not in currency_transaction_ids:
@@ -918,6 +934,12 @@ class GameState(CanonicalModel):
             participant = next((p for p in self.quest_participations if p.quest_id == claim.quest_id and p.character_id == claim.character_id), None)
             if participant is None or participant.status != "완료":
                 raise ValueError("quest item reward claim requires a completed participant")
+            item_allocation = distribute_integer_reward(
+                claim.total_quantity,
+                completed_contributions_by_quest.get(claim.quest_id, {}),
+            )
+            if claim.quantity != item_allocation.get(claim.character_id, 0):
+                raise ValueError("quest item claim does not match its contribution allocation")
             if claim.reward_definition_id not in reward_definition_ids:
                 raise ValueError("quest item reward claim references an unknown reward definition")
             if claim.claimed_at_shijin > self.world_tick_shijin:
@@ -1141,6 +1163,17 @@ class GameState(CanonicalModel):
                 raise ValueError(f"combat action {action.action_id} spends more AP than its actor's round allowance")
             if action.defender_ap_spent > encounter.ap_per_round[action.target_id]:
                 raise ValueError(f"combat action {action.action_id} spends more AP than its target's round allowance")
+            for participant_id, spent in (
+                (action.actor_id, action.ap_spent),
+                (action.target_id, action.defender_ap_spent),
+            ):
+                key = (action.encounter_id, action.round_number, participant_id)
+                combat_ap_usage[key] = combat_ap_usage.get(key, 0) + spent
+                if combat_ap_usage[key] > encounter.ap_per_round[participant_id]:
+                    raise ValueError(
+                        f"combat actions exceed cumulative AP for {participant_id} "
+                        f"in encounter round {action.round_number}"
+                    )
             event = events_by_id.get(action.event_id)
             if event is None or event.event_type != "전투 행동" or not {
                 action.action_id, action.encounter_id, action.actor_id, action.target_id
