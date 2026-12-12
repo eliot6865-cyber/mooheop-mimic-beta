@@ -24,6 +24,7 @@ from app.rules.combat import (
 )
 from app.services.session import GameSession
 from app.services.quest_evidence import attach_quest_evidence_context
+from app.services.injury_adjudication import calculate_injury_stat_penalties
 
 
 class PlayerCombatActions:
@@ -155,10 +156,14 @@ class PlayerCombatActions:
 
             player_load = calculate_encumbrance(player, state.items)
             target_load = calculate_encumbrance(target, state.items)
-            attacker_agi = max(1, player.core_stats["AGI"] - (player_load["agi_penalty"] or 0))
-            defender_agi = max(1, target.core_stats["AGI"] - (target_load["agi_penalty"] or 0))
+            player_injury = calculate_injury_stat_penalties(player)
+            target_injury = calculate_injury_stat_penalties(target)
+            attacker_agi = max(1, player.core_stats["AGI"] - (player_load["agi_penalty"] or 0) - player_injury.get("AGI", 0))
+            defender_agi = max(1, target.core_stats["AGI"] - (target_load["agi_penalty"] or 0) - target_injury.get("AGI", 0))
+            attacker_sense = max(1, player.core_stats["SENSE"] - player_injury.get("SENSE", 0))
+            defender_sense = max(1, target.core_stats["SENSE"] - target_injury.get("SENSE", 0))
             hit_threshold = calculate_combat_hit_threshold(
-                attacker_agi, player.core_stats["SENSE"],
+                attacker_agi, attacker_sense,
                 art.overall_mastery_stars, art.overall_mastered,
                 technique.mastery_stars, technique.mastered,
             )
@@ -175,7 +180,7 @@ class PlayerCombatActions:
                 evasion_roll = secrets.randbelow(100) + 1
                 evasion_threshold = calculate_evasion_threshold(
                     defender_agi,
-                    target.core_stats["SENSE"],
+                    defender_sense,
                     movement_stars,
                     movement_mastered,
                 )
@@ -293,9 +298,11 @@ class PlayerCombatActions:
                     raise ValueError("NPC has no affordable attack technique with complete combat data")
                 _, _, _, art, technique = max(candidates, key=lambda item: item[:3])
                 load = calculate_encumbrance(npc, working_state.items)
-                attacker_agi = max(1, npc.core_stats["AGI"] - (load["agi_penalty"] or 0))
+                npc_injury = calculate_injury_stat_penalties(npc)
+                attacker_agi = max(1, npc.core_stats["AGI"] - (load["agi_penalty"] or 0) - npc_injury.get("AGI", 0))
+                attacker_sense = max(1, npc.core_stats["SENSE"] - npc_injury.get("SENSE", 0))
                 threshold = calculate_combat_hit_threshold(
-                    attacker_agi, npc.core_stats["SENSE"],
+                    attacker_agi, attacker_sense,
                     art.overall_mastery_stars, art.overall_mastered,
                     technique.mastery_stars, technique.mastered,
                 )
@@ -362,9 +369,11 @@ class PlayerCombatActions:
                 if encounter.ap_remaining[state.player.character_id] <= 0:
                     raise ValueError("insufficient AP to evade")
                 load = calculate_encumbrance(state.player, state.items)
-                agi = max(1, state.player.core_stats["AGI"] - (load["agi_penalty"] or 0))
+                player_injury = calculate_injury_stat_penalties(state.player)
+                agi = max(1, state.player.core_stats["AGI"] - (load["agi_penalty"] or 0) - player_injury.get("AGI", 0))
+                sense = max(1, state.player.core_stats["SENSE"] - player_injury.get("SENSE", 0))
                 evasion_roll = secrets.randbelow(100) + 1
-                threshold = calculate_evasion_threshold(agi, state.player.core_stats["SENSE"], stars, mastered)
+                threshold = calculate_evasion_threshold(agi, sense, stars, mastered)
                 if not is_evasion_success(evasion_roll, threshold):
                     critical_roll = secrets.randbelow(100) + 1
             else:
