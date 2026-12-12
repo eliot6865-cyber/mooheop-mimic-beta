@@ -2933,3 +2933,151 @@ def test_completed_travel_npc_goal_timestamp_must_match_route_arrival():
             **arrived.model_dump(),
             "npc_goals": [tampered.model_dump()],
         })
+
+
+def test_npc_travels_to_publicly_known_opportunity_and_acquires_after_arrival():
+    from app.domain.calendar import format_world_datetime
+
+    opportunity = OpportunityRecord(
+        opportunity_id="known-opportunity",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="known-opportunity-info",
+        subject_id="known-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="기연의 위치가 공개되었다",
+        known_by=["npc-a"],
+    )
+    state = npc_state(opportunity=opportunity, info=public_info, npc_location="place-a")
+
+    planned_state = generate_npc_opportunity_goals(
+        state,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+    )
+    travel_goal = planned_state.npc_goals[0]
+    assert travel_goal.action_type == "travel"
+    assert travel_goal.target_id == "route-ab"
+
+    scheduled_state = plan_npc_goal_schedules(planned_state, current_shijin=0)
+    travel_schedule = next(
+        schedule for schedule in scheduled_state.npc_schedules
+        if schedule.goal_id == travel_goal.goal_id
+    )
+    started = execute_npc_schedule(
+        scheduled_state,
+        schedule_id=travel_schedule.schedule_id,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+        world_preconditions={},
+    )
+    assert started.npc_travels[0].status == "이동중"
+
+    arrived = advance_npc_travels(started, 2)
+    assert arrived.npcs[0].location == "place-b"
+    assert next(goal for goal in arrived.npc_goals if goal.goal_id == travel_goal.goal_id).status == "완료"
+
+    local_goal_state = generate_npc_opportunity_goals(
+        arrived,
+        current_shijin=2,
+        occurred_at=format_world_datetime(2),
+    )
+    acquisition_goal = next(
+        goal for goal in local_goal_state.npc_goals
+        if goal.action_type == "acquire"
+    )
+    acquisition_scheduled = plan_npc_goal_schedules(local_goal_state, current_shijin=2)
+    acquisition_schedule = next(
+        schedule for schedule in acquisition_scheduled.npc_schedules
+        if schedule.goal_id == acquisition_goal.goal_id
+    )
+    acquired = execute_npc_schedule(
+        acquisition_scheduled,
+        schedule_id=acquisition_schedule.schedule_id,
+        current_shijin=2,
+        occurred_at=format_world_datetime(2),
+        world_preconditions={},
+    )
+    result = next(item for item in acquired.opportunities if item.opportunity_id == "known-opportunity")
+    assert result.acquisition is not None
+    assert result.acquisition.character_id == "npc-a"
+
+
+def test_npc_private_opportunity_information_causes_travel_then_local_discovery():
+    from app.domain.calendar import format_world_datetime
+
+    opportunity = OpportunityRecord(
+        opportunity_id="private-known-opportunity",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    private_info = InformationRecord(
+        information_id="private-known-opportunity-info",
+        subject_id="private-known-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="NPC만 아는 기연 위치",
+        known_by=["npc-a"],
+    )
+    state = npc_state(opportunity=opportunity, info=private_info, npc_location="place-a")
+    planned_state = generate_npc_opportunity_goals(
+        state,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+    )
+    assert planned_state.npc_goals[0].action_type == "travel"
+
+    scheduled_state = plan_npc_goal_schedules(planned_state, current_shijin=0)
+    schedule = next(item for item in scheduled_state.npc_schedules if item.action_type == "travel")
+    started = execute_npc_schedule(
+        scheduled_state,
+        schedule_id=schedule.schedule_id,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+        world_preconditions={},
+    )
+    arrived = advance_npc_travels(started, 2)
+    local = generate_npc_opportunity_goals(
+        arrived,
+        current_shijin=2,
+        occurred_at=format_world_datetime(2),
+    )
+
+    assert any(goal.action_type == "discover" for goal in local.npc_goals)
+    assert not any(goal.action_type == "acquire" for goal in local.npc_goals)
+
+
+def test_npc_does_not_travel_if_known_opportunity_expires_before_route_arrival():
+    opportunity = OpportunityRecord(
+        opportunity_id="too-late-opportunity",
+        location_id="place-b",
+        available_from_shijin=0,
+        expires_at_shijin=2,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="too-late-opportunity-info",
+        subject_id="too-late-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="곧 만료되는 기연 위치",
+        known_by=["npc-a"],
+    )
+    state = npc_state(opportunity=opportunity, info=public_info, npc_location="place-a")
+
+    unchanged = generate_npc_opportunity_goals(
+        state,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+
+    assert unchanged.npc_goals == []
+    assert unchanged.events == state.events
