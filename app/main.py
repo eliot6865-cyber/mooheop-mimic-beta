@@ -72,6 +72,8 @@ class CharacterRollPreviewRequest(BaseModel):
     core_stat_rolls: dict[str, StrictInt]
     weapon_type: str | None = None
     weapon_affinity_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
+    constitution_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
+    yin_yang_roll: Annotated[StrictInt, Field(ge=1, le=100)] | None = None
 
     @model_validator(mode="after")
     def validate_weapon_affinity_input(self):
@@ -202,6 +204,12 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             for stat, roll in payload.core_stat_rolls.items()
         },
         "weapon_affinity": weapon_affinity,
+        "unclassified_d100_rolls": {
+            key: value for key, value in {
+                "constitution": payload.constitution_roll,
+                "yin_yang": payload.yin_yang_roll,
+            }.items() if value is not None
+        },
         "hp_preview": {
             "sta_component": core_stats["STA"] * 2,
             "base_before_unresolved_bonuses": calculate_max_hp(
@@ -228,6 +236,8 @@ def preview_random_character_rolls(payload: RandomCharacterRollPreviewRequest) -
         },
         weapon_type=payload.weapon_type,
         weapon_affinity_roll=secrets.randbelow(100) + 1,
+        constitution_roll=secrets.randbelow(100) + 1,
+        yin_yang_roll=secrets.randbelow(100) + 1,
     )
     result = preview_character_rolls(generated)
     result["roll_source"] = "server_secure_random"

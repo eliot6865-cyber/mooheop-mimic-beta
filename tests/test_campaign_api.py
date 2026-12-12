@@ -200,7 +200,7 @@ def test_barter_compare_api_rejects_empty_nonpositive_and_boolean_values():
 def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkeypatch):
     import app.main as main
 
-    generated = iter([99, 0, 24, 49, 74, 99, 59])
+    generated = iter([99, 0, 24, 49, 74, 99, 59, 34, 79])
     monkeypatch.setattr(main.secrets, "randbelow", lambda upper: next(generated))
     response = client.post(
         "/api/v1/character/roll-preview/random",
@@ -217,6 +217,7 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
         "STR": 1, "AGI": 25, "STA": 50, "DUR": 75, "SENSE": 100,
     }
     assert payload["weapon_affinity"]["roll"] == 60
+    assert payload["unclassified_d100_rolls"] == {"constitution": 35, "yin_yang": 80}
     assert "constitution" in payload["unresolved_creation_fields"]
 
 
@@ -264,3 +265,30 @@ def test_character_preview_reports_only_hp_formula_components_not_final_hp():
     assert hp["final_max_hp"] is None
     assert hp["preview_only"] is True
     assert "realm_bonus" in hp["unresolved_components"]
+
+
+def test_character_preview_preserves_raw_constitution_and_yin_yang_rolls_without_classifying_them():
+    response = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+            "constitution_roll": 1,
+            "yin_yang_roll": 100,
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["unclassified_d100_rolls"] == {"constitution": 1, "yin_yang": 100}
+    assert "constitution" in payload["unresolved_creation_fields"]
+    assert "yin_yang" in payload["unresolved_creation_fields"]
+
+
+def test_character_preview_rejects_invalid_constitution_and_yin_yang_rolls():
+    base = {
+        "talent_roll": 50,
+        "core_stat_rolls": {"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+    }
+    for field, value in (("constitution_roll", 0), ("yin_yang_roll", 101), ("constitution_roll", True)):
+        response = client.post("/api/v1/character/roll-preview", json={**base, field: value})
+        assert response.status_code == 422

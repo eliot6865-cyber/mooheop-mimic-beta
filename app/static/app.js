@@ -189,6 +189,12 @@
         `미확정 보정: ${result.hp_preview.unresolved_components.join(", ")}`
       );
     }
+    if (result.unclassified_d100_rolls && Object.keys(result.unclassified_d100_rolls).length) {
+      lines.push("", "분류 규칙 미확정 D100 원시 판정");
+      Object.entries(result.unclassified_d100_rolls).forEach(([key, roll]) => {
+        lines.push(`- ${key}: D100 ${roll} (등급·효과 미판정)`);
+      });
+    }
     lines.push("", "아직 확정되지 않은 생성 항목");
     result.unresolved_creation_fields.forEach((field) => lines.push(`- ${field}`));
     if (result.roll_source === "server_secure_random") {
@@ -226,7 +232,9 @@
         STA: result.core_stats.STA.roll,
         DUR: result.core_stats.DUR.roll,
         SENSE: result.core_stats.SENSE.roll,
-        weapon_affinity_roll: result.weapon_affinity.roll
+        weapon_affinity_roll: result.weapon_affinity.roll,
+        constitution_roll: result.unclassified_d100_rolls.constitution,
+        yin_yang_roll: result.unclassified_d100_rolls.yin_yang
       };
       Object.entries(rolls).forEach(([name, value]) => {
         previewForm.elements.namedItem(name).value = value;
@@ -253,7 +261,9 @@
         SENSE: Number(values.get("SENSE"))
       },
       weapon_type: String(values.get("weapon_type")).trim(),
-      weapon_affinity_roll: Number(values.get("weapon_affinity_roll"))
+      weapon_affinity_roll: Number(values.get("weapon_affinity_roll")),
+      constitution_roll: Number(values.get("constitution_roll")),
+      yin_yang_roll: Number(values.get("yin_yang_roll"))
     };
     previewResult.textContent = "판정 중...";
     try {
