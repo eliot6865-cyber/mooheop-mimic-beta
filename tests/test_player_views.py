@@ -2,6 +2,7 @@ import pytest
 
 from app.domain.models import (
     CharacterRecord,
+    CombatEncounterRecord,
     EventRecord,
     GameState,
     InformationRecord,
@@ -1142,3 +1143,82 @@ def test_public_character_and_faction_codex_exclude_private_character_and_factio
     assert read_model["relationships"][0]["subject_id"] == "player"
     assert "hidden_stats" not in str(read_model["character_codex"])
     assert "private_strength" not in str(read_model["faction_codex"])
+
+
+def test_combat_preparation_shows_active_player_encounter_and_only_known_opponent_information():
+    state = base_state()
+    player = state.player.model_copy(update={
+        "hp": 100,
+        "max_hp": 100,
+        "mp": 80,
+        "max_mp": 80,
+        "core_stats": {"STR": 40, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+    })
+    npc = state.npcs[0].model_copy(update={
+        "hp": 999,
+        "max_hp": 999,
+        "mp": 999,
+        "max_mp": 999,
+        "core_stats": {"STR": 999, "AGI": 999, "STA": 999, "DUR": 999, "SENSE": 999},
+    })
+    source_event = EventRecord(
+        event_id="opponent-known-source",
+        occurred_at="서기 900년 1월 1일 자시",
+        related_entities=["player", "npc"],
+        event_type="정보 수집",
+        result="확인",
+    )
+    encounter = CombatEncounterRecord(
+        encounter_id="active-fight",
+        participant_ids=["player", "npc"],
+        turn_order=["player", "npc"],
+        ap_per_round={"player": 2, "npc": 2},
+        ap_remaining={"player": 1, "npc": 2},
+        current_actor_id="player",
+        round_number=1,
+        location_id="장안",
+        started_at_shijin=0,
+        active_defenses={
+            "player": {"damage_reduction_percent": 30, "attacks_remaining": 2},
+        },
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "player": player,
+        "npcs": [npc, state.npcs[1]],
+        "events": [source_event],
+        "information": [
+            InformationRecord(
+                information_id="known-opponent-style",
+                subject_id="npc",
+                source_event_id=source_event.event_id,
+                confidence="소문",
+                visibility="비공개",
+                summary="상대는 검술을 익혔다는 소문",
+                known_by=["player"],
+            ),
+            InformationRecord(
+                information_id="hidden-opponent-secret",
+                subject_id="npc",
+                source_event_id=source_event.event_id,
+                confidence="확인",
+                visibility="비공개",
+                summary="주인공이 모르는 비밀",
+                known_by=["npc"],
+            ),
+        ],
+        "combat_encounters": [encounter],
+    })
+
+    preparation = get_player_read_model(state)["combat_preparation"]
+    active = preparation["active_encounters"][0]
+    assert active["encounter_id"] == "active-fight"
+    assert active["is_player_turn"] is True
+    assert active["player_ap_remaining"] == 1
+    assert active["player_active_defense"] == {
+        "damage_reduction_percent": 30,
+        "attacks_remaining": 2,
+    }
+    assert active["opponents"][0]["known_information"][0]["summary"] == "상대는 검술을 익혔다는 소문"
+    assert "hidden-opponent-secret" not in str(preparation)
+    assert "999" not in str(preparation)
