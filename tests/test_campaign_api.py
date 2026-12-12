@@ -38,7 +38,7 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert payload["playable_beta"] is False
     assert "authenticated_account_identity" not in payload["blockers"]
     assert "player_read_api_session_binding" not in payload["blockers"]
-    assert "durable_session_action_commits" in payload["blockers"]
+    assert "unverified_save_restart_gate" in payload["blockers"]
     assert "character_creation_rules_incomplete" in payload["blockers"]
     assert "gameplay_action_api_and_ui_integration" in payload["blockers"]
     assert "external_save_validator" in payload["blockers"]
