@@ -141,3 +141,10 @@
 - 컨테이너 감독자 app.services.runtime는 시작 전 및 기본 300초마다 별도 Python validator process를 실행한다. 실패 시 오류를 기록하고 재시도하며, 미검증 저장본의 활성화 금지 규칙을 유지한다.
 - CI run 48992755342 / commit 6e902f4386069b3cedd4bfc67f3d1173ab79fc0f: **993 passed / 0 failed**, JS syntax, Docker build, container /health smoke test 통과.
 - sidecar는 GameState schema/내부 정합성/정본 해시/버전/parent chain 검사다. 제3자 의미 검증이나 서사적 진실성 보증으로 과장하지 않는다.
+
+
+## NPC 퀘스트 이동의 저장·검증·재시작 통합 검증 (2026-12-13)
+
+- AccountSessionRegistry에 계정별 NPC 퀘스트 이동 시나리오를 연결해, NPC 이동 시작/도착 사건과 actor-scoped 완료 판정이 자동 저장되는지 검증한다.
+- 최신 미검증 스냅샷을 별도 validator 프로세스로 attestation하고, 새 AccountSessionRegistry 인스턴스가 활성 규칙 해시·검증기 버전과 일치하는 최신 검증 저장본만 복원하는지 검증한다.
+- CI run 48993960883: **998 passed / 0 failed**; Docker build, container startup, /health smoke test 통과.
