@@ -199,6 +199,10 @@ def end_marriage(
         raise ValueError("unknown marriage")
     if marriage.status != "혼인":
         raise ValueError("marriage is already ended")
+    if status == "사별" and not any(
+        death.character_id in marriage.partner_ids for death in state.deaths
+    ):
+        raise ValueError("widowhood requires a recorded death of one marriage partner")
     event_type = "혼인 해소" if status == "해소" else "사별"
     _event_for(
         state, event, event_type=event_type,
