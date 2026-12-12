@@ -538,7 +538,7 @@ def test_start_combat_automatic_initiative_records_the_evidence():
     assert started.combat_encounters[0].turn_order == ["npc-a", "player"]
     assert started.events[-1].conditions["initiative"]["method"] == "능력 우세"
     assert started.events[-1].conditions["initiative"]["scores"] == {"player": 20, "npc-a": 35}
-defensive_art():
+def defensive_art():
     return MartialArtRecord(
         martial_art_id="art-guard", name="철포삼", category="호신",
         overall_mastery_stars=2, overall_mastered=False,
@@ -571,7 +571,8 @@ def test_active_defense_reduces_damage_and_expires_after_declared_hits():
     from app.services.combat import activate_active_defense
     state = combat_state()
     player = state.player.model_copy(update={"martial_arts": [attacking_art(), defensive_art()]})
-    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
+    npc = state.npcs[0].model_copy(update={"martial_arts": [attacking_art()]})
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump(), "npcs": [npc.model_dump()]})
     state = start(state)
     state = activate_active_defense(
         state, encounter_id="fight-1", character_id="player",
