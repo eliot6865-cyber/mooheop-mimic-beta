@@ -7,7 +7,7 @@ import app.main as main
 
 def test_random_character_preview_uses_only_supported_rolls_and_never_commits(monkeypatch):
     """Server rolls confirmed fields while preserving unresolved raw values."""
-    rolls = iter([0, 54, 55, 84, 85, 95, 96, 98, 99])
+    rolls = iter([0, 54, 55, 84, 85, 95, 96, 998, 99])
     monkeypatch.setattr(main.secrets, "randbelow", lambda upper: next(rolls))
 
     response = TestClient(main.app).post(
@@ -38,9 +38,9 @@ def test_random_character_preview_uses_only_supported_rolls_and_never_commits(mo
     }
     assert result["weapon_affinity"]["roll"] == 97
     assert result["weapon_affinity"]["grade"] == "천부적"
-    assert result["unclassified_d100_rolls"] == {
-        "constitution": 99,
-        "yin_yang": 100,
+    assert result["unclassified_rolls"] == {
+        "constitution": {"die": "D1000", "roll": 999},
+        "yin_yang": {"die": "D100", "roll": 100},
     }
     assert result["creation_field_status"]["constitution"]["status"] == "raw_roll_only"
     assert result["creation_field_status"]["yin_yang"]["status"] == "raw_roll_only"
@@ -56,3 +56,26 @@ def test_random_character_preview_rejects_blank_weapon_type():
     )
 
     assert response.status_code == 422
+
+
+def test_preview_accepts_d1000_constitution_rarity_and_keeps_it_unclassified():
+    response = TestClient(app).post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {
+                "STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50,
+            },
+            "constitution_roll": 964,
+            "yin_yang_roll": 50,
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["unclassified_rolls"]["constitution"] == {
+        "die": "D1000",
+        "roll": 964,
+    }
+    assert result["creation_field_status"]["constitution"]["status"] == "raw_roll_only"
+    assert result["hp_preview"]["final_max_hp"] is None
