@@ -474,7 +474,7 @@ def test_player_quest_journal_excludes_other_characters_reward_claims():
         "quest_participations": [
             QuestParticipationRecord(
                 quest_id="shared-quest", character_id="player",
-                accepted_at_shijin=0, status="완료",
+                accepted_at_shijin=0, status="완료", contribution={"investigation": 100},
             ),
             QuestParticipationRecord(
                 quest_id="shared-quest", character_id="npc",
