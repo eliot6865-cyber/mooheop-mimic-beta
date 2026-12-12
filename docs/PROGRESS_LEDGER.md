@@ -301,3 +301,11 @@
 - 인증 API: POST /api/v1/player/actions/travel/start 및 /stop. 지도·이동 패널에서 목적지 선택, 이동 시작, 현재 위치에서 중단을 제공한다. 읽기 모델에는 플레이어 본인 이동 기록과 정본 경로망 등록 지역을 제공한다.
 - 회귀 테스트는 이동 시작·중간 위치·도착·도착 사건·중단·중복 시작·stale tick·잘못된 목적지·클라이언트 이동시간 위조 거부·UI 연결을 검증한다.
 - CI run 48980969465, commit c0398fafb7111f0404c0b674e24b691261795eff: **917 passed, 0 failed**; browser JavaScript syntax check passed.
+
+
+
+## 2026-12-12 플레이어 이동 인증 API 통합 검증
+
+- 이동 시작/중단 인증 API에 대한 통합 테스트를 추가했다. 클라이언트 이동 시진 위조는 422, 중복 이동은 409, 정상 시작·중단은 200을 확인한다.
+- CI run 48981071070, commit cb6bae9295a0c03c7e8464e6a29fa3de23518f54: **918 passed, 0 failed**; browser JavaScript syntax check passed.
+- 상세 설계·상태 불변식·API 계약은 docs/PLAYER_TRAVEL_IMPLEMENTATION.md에 기록한다.
