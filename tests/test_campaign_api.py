@@ -227,9 +227,10 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
     assert payload["constitution_rarity"] == {
         "roll": 35, "rarity": "일반", "subtype": None, "mechanical_effect": None,
     }
-    assert payload["unclassified_rolls"] == {
-        "yin_yang": {"die": "D100", "roll": 80},
+    assert payload["yin_yang_tendency"] == {
+        "roll": 80, "type": "순음", "rarity": "희귀~특수", "mechanical_effect": None,
     }
+    assert payload["unclassified_rolls"] == {}
     assert "constitution" in payload["unresolved_creation_fields"]
 
 
@@ -294,11 +295,11 @@ def test_character_preview_classifies_constitution_rarity_but_preserves_unknown_
     assert payload["constitution_rarity"] == {
         "roll": 1, "rarity": "일반", "subtype": None, "mechanical_effect": None,
     }
-    assert payload["unclassified_rolls"] == {
-        "yin_yang": {"die": "D100", "roll": 100},
+    assert payload["yin_yang_tendency"] == {
+        "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": None,
     }
+    assert payload["unclassified_rolls"] == {}
     assert "constitution" in payload["unresolved_creation_fields"]
-    assert "yin_yang" in payload["unresolved_creation_fields"]
 
 
 def test_character_preview_rejects_invalid_constitution_and_yin_yang_rolls():
@@ -330,7 +331,7 @@ def test_character_preview_reports_resolution_status_without_promoting_raw_rolls
     assert status["core_stats"]["status"] == "resolved"
     assert status["weapon_affinity"]["status"] == "resolved"
     assert status["constitution"]["status"] == "rarity_classified_subtype_unresolved"
-    assert status["yin_yang"]["status"] == "raw_roll_only"
+    assert status["yin_yang"]["status"] == "resolved_type_effect_unresolved"
     assert status["realm_and_substage"]["status"] == "unresolved"
     assert status["hp_and_mp"]["status"] == "partial"
     assert status["meridians_and_dantian"]["status"] == "unresolved"
