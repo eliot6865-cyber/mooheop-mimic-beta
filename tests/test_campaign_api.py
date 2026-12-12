@@ -614,7 +614,8 @@ def test_player_travel_panel_exposes_destination_and_stop_controls():
     assert 'id="player-travel-controls"' in page.text
     assert 'id="player-travel-form"' in page.text
     assert 'id="player-travel-stop"' in page.text
-    assert "/api/v1/player/actions/opportunities/acquire" in script.text
+    assert "/api/v1/player/actions/opportunities/${action}" in script.text
+    assert 'name="opportunity_action" value="acquire"' in page.text
     assert "/api/v1/player/actions/travel/start" in script.text
     assert "/api/v1/player/actions/travel/stop" in script.text
     assert "expected_world_tick" in script.text
