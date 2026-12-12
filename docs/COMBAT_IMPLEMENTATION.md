@@ -353,3 +353,10 @@
 - 다리 부상의 AGI 페널티는 공격 명중/회피에, 머리 부상의 SENSE 페널티는 명중/회피에, 몸통 부상의 DUR 페널티는 방어 계산에 반영한다.
 - 팔 부상의 STR 페널티는 기록되지만 현재 기본 피해 공식은 STR에 의존하지 않으므로 임의의 피해 배율로 바꾸지 않는다.
 - 세부 계약과 테스트는 docs/INJURY_IMPLEMENTATION.md 및 tests/test_injury_adjudication.py 참조.
+
+
+## 구조화 상태 이상 AP/MP/능력치 효과
+
+- 상태 이상 effects.stat_penalties는 활성 부상과 같은 능력치끼리 최댓값을 적용한다. AGI/SENSE/DUR는 명중·회피·방어 계산에 연결한다.
+- effects.ap_cost_increase는 공격/능동 방어/회피/상태 회복 행동 비용에 합산 적용한다. effects.mp_cost_percent는 공격/능동 방어 MP 비용에 합산 적용하고 총 200% 상한 및 올림 계산을 사용한다.
+- 상태가 회복·만료되어 제거되면 다음 계산부터 효과가 사라진다. 세부 계약은 docs/STATUS_EFFECT_IMPLEMENTATION.md 참조.
