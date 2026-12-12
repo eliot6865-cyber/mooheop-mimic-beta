@@ -19,7 +19,7 @@ The API exposes a canonical campaign-start blueprint, authenticated first-charac
 
 The campaign creation endpoint uses the existing canonical `create_initial_campaign` service and the account selected from the verified Kakao cookie; callers cannot choose an account ID or submit arbitrary factions/locations. The five starting entity IDs are generated as UUIDv4 by the existing service. Repeated creation for the same active account is rejected.
 
-The current `AccountSessionRegistry` is process-local. The endpoint explicitly reports `process_memory_only`; it does not claim durable persistence or survive a server restart. Initial NPC/faction/quest/opportunity world seeding, unresolved constitution/yin-yang effects, durable action commits, external save validation, verified-save activation, and rollback remain blockers. `playable_beta` must remain false until those boundaries are actually connected.
+The authenticated `AccountSessionRegistry` binds each account to an append-only SQLite autosave session. Campaign creation and canonical world-time actions are persisted before the in-memory state is committed. API responses report `sqlite_autosave_unverified_restore_gated`. A process restart with an unverified save is deliberately blocked with HTTP 503; the application never activates an unverified snapshot. Individual quest/opportunity records, unresolved constitution/yin-yang effects, external save validation, verified-save activation, and rollback remain blockers. `playable_beta` remains false until the remaining boundaries are connected and tested.
 
 
 ## 무기 적성 캐릭터 생성 미리보기 (2026-12-12)
@@ -84,3 +84,12 @@ The current `AccountSessionRegistry` is process-local. The endpoint explicitly r
 - Individual quest/opportunity records are intentionally not fabricated: the canon describes their general rules but does not provide named instances, exact locations, prerequisites, deadlines, or rewards.
 - Regression coverage: `tests/test_initial_world.py` and authenticated campaign creation assertions.
 - CI run `48965521485`: **789 passed, 0 failed**, including browser JavaScript syntax checks.
+
+
+## 계정별 SQLite 자동 저장 통합 (2026-12-12)
+
+- 인증된 Kakao account_id별 GameSession에 SQLiteSaveStore를 주입한다.
+- 최초 캐릭터 생성과 세계 시계 진행은 persist-before-activate로 자동 저장한다.
+- 자동 저장본은 UUIDv4 save_id, 계정별 증가 save_version, 직전 저장본 parent_save_id를 가지며 상태는 항상 `미검증`이다.
+- 재시작 후 미검증 저장본이 존재하면 새 빈 세션 생성 및 자동 복원을 모두 차단한다. 외부 검증기 연결 전까지 HTTP 503으로 안전하게 중단한다.
+- 배포 시 영속 쓰기 디스크와 단일 worker가 필요하다. ephemeral disk 또는 multi-worker 운영은 아직 지원하지 않는다.
