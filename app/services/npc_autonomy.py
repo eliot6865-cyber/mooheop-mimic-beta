@@ -742,15 +742,6 @@ def generate_npc_opportunity_goals(
                     and arrival_tick >= opportunity.expires_at_shijin
                 ):
                     continue
-                active_travel_goal = any(
-                    goal.npc_id == npc.character_id
-                    and goal.action_type == "travel"
-                    and goal.target_id == route.route_id
-                    and goal.status in {"활성", "계획됨"}
-                    for goal in new_goals
-                )
-                if active_travel_goal:
-                    continue
                 revision = 1 + sum(
                     1 for goal in new_goals
                     if goal.npc_id == npc.character_id
