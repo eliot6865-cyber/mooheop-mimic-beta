@@ -114,6 +114,71 @@ class SQLiteSaveStore:
         finally:
             connection.close()
 
+    def save_if_latest(
+        self,
+        account_id: str,
+        expected_latest_save_id: str | None,
+        record: SaveRecord,
+    ) -> None:
+        """Atomically append only if the account's latest save is still the expected parent."""
+        account = self._validate_account_id(account_id)
+        if expected_latest_save_id is not None and (
+            not isinstance(expected_latest_save_id, str) or not expected_latest_save_id.strip()
+        ):
+            raise ValueError("expected_latest_save_id must be non-empty or None")
+        validated = SaveRecord.model_validate(record.model_dump())
+        if validated.parent_save_id != expected_latest_save_id:
+            raise ValueError("new save parent must equal expected latest save ID")
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT payload_json, save_id FROM saves
+                WHERE account_id = ?
+                ORDER BY rowid DESC
+                LIMIT 1
+                """,
+                (account,),
+            ).fetchone()
+            if row is None:
+                if expected_latest_save_id is not None or validated.save_version != 1:
+                    raise ValueError("account latest save changed before append")
+            else:
+                latest = SaveRecord.model_validate_json(row["payload_json"])
+                if latest.save_id != expected_latest_save_id:
+                    raise ValueError("account latest save changed before append")
+                if validated.save_version != latest.save_version + 1:
+                    raise ValueError("new save version must immediately follow the latest save")
+            connection.execute(
+                """
+                INSERT INTO saves (
+                    account_id, save_id, save_version, parent_save_id,
+                    rollback_save_id, validation_result, payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    account,
+                    validated.save_id,
+                    validated.save_version,
+                    validated.parent_save_id,
+                    validated.rollback_save_id,
+                    validated.validation_result,
+                    validated.model_dump_json(),
+                ),
+            )
+            connection.commit()
+        except sqlite3.IntegrityError as exc:
+            connection.rollback()
+            raise ValueError(
+                "save ID already exists or parent/rollback save is missing in this account"
+            ) from exc
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def load(self, account_id: str, save_id: str) -> SaveRecord:
         """Load one full snapshot without activating it as the current game state."""
         account = self._validate_account_id(account_id)
