@@ -274,3 +274,11 @@
 - 완료·실패·취소 퀘스트, 이미 수락/진행/완료한 참여, 전투·무력화·이동 중 NPC는 새 목표 생성 대상에서 제외한다.
 - 기존 목표 점수기와 quest_open 실행 검증을 사용하므로 선점 예약·재개방 및 퀘스트 상태는 기존 수락 서비스에서 다시 검사한다. 정보·의뢰·보상·위치를 새로 만들어내지 않는다.
 - 회귀 테스트는 세계 시계 자동 목표 생성/수락, 정보 미보유 NPC 제외, 반복 호출 멱등성을 확인한다.
+
+
+## Campaign start roster integration (2026-12-12)
+
+- The initial world seed now inserts the ten canonical public NPC profiles and 21 canonical faction/political-power records into the first campaign state.
+- NPC public reputation is kept separate from actual character stats; no hidden ability scores, schedules, goals, or private relationships are inferred.
+- The canon currently does not enumerate specific quest/opportunity records with exact names, places, prerequisites, and rewards. Those records remain unseeded rather than fabricated; NPC discovery/acquisition automation requires those concrete canonical records.
+- CI run `48965521485`: 789 passed, 0 failed.
