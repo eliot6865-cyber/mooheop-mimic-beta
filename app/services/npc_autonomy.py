@@ -618,7 +618,7 @@ def _matching_npc_opportunity_quest_id(
 ) -> str | None:
     """Return one unambiguous active quest whose structured evidence matches this action."""
     actionable_events = {
-        "travel": {"기연 발견", "기연 획득", "NPC 이동 시작"},
+        "travel": {"기연 발견", "기연 획득", "NPC 이동 시작", "NPC 이동 도착"},
         "discover": {"기연 발견", "기연 획득"},
         "acquire": {"기연 획득"},
         "marry": {"혼인"},
@@ -656,6 +656,7 @@ def _matching_npc_opportunity_quest_id(
                 "기연 획득": "획득",
                 "기연 발견": "발견",
                 "NPC 이동 시작": "이동중",
+                "NPC 이동 도착": "도착",
                 "혼인": "혼인 성립",
             }[event_type]
             if requirement.get("result_equals") not in (None, expected_result):
@@ -1180,7 +1181,13 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
     routes = {route.route_id: route for route in state.travel_routes}
     npc_by_id = {npc.character_id: npc for npc in state.npcs}
     updated_travels = []
+    arrived_quest_travels = []
     updated_npcs = list(state.npcs)
+    schedules_by_travel_id = {
+        schedule.result_id: schedule
+        for schedule in state.npc_schedules
+        if schedule.action_type == "travel" and schedule.result_id is not None
+    }
     for travel in state.npc_travels:
         route = routes.get(travel.route_id)
         if route is None:
@@ -1188,6 +1195,25 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
         was_moving = travel.status == "이동중"
         updated = advance_npc_travel_record(travel, route, elapsed_shijin_delta)
         updated_travels.append(updated)
+        if was_moving and updated.status == "도착":
+            schedule = schedules_by_travel_id.get(updated.travel_id)
+            if schedule is not None and schedule.quest_id is not None:
+                arrival_event_id = f"npc-travel-arrived:{updated.travel_id}"
+                if any(event.event_id == arrival_event_id for event in state.events):
+                    raise ValueError("duplicate NPC travel arrival event")
+                arrival_tick = updated.started_at_shijin + route.total_travel_time_shijin
+                arrival_event = EventRecord(
+                    event_id=arrival_event_id,
+                    occurred_at=format_world_datetime(arrival_tick),
+                    location=route.destination_location_id,
+                    cause="NPC의 정본 경로 이동 완료",
+                    related_entities=[updated.npc_id, updated.travel_id, route.route_id, route.destination_location_id],
+                    event_type="NPC 이동 도착",
+                    result="도착",
+                    quest_id=schedule.quest_id,
+                    actor_id=updated.npc_id,
+                )
+                arrived_quest_travels.append((updated, arrival_event, schedule))
         # Historical arrived/stopped records must never rewind an NPC's later location.
         if was_moving and updated.current_location_id != _location_id(npc_by_id[updated.npc_id].location):
             index = next(i for i, npc in enumerate(updated_npcs) if npc.character_id == updated.npc_id)
@@ -1212,6 +1238,7 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
     player = state.player
     player_travels = list(state.player_travels)
     updated_events = list(state.events)
+    updated_events.extend(event for _, event, _ in arrived_quest_travels)
     for index, travel in enumerate(player_travels):
         if travel.status != "이동중":
             continue
@@ -1252,7 +1279,7 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
                 event_type="플레이어 이동 도착",
                 result="도착",
             ))
-    return _replace_state(
+    updated_state = _replace_state(
         state,
         player=player,
         player_travels=player_travels,
@@ -1262,6 +1289,53 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
         npc_goals=updated_goals,
         world_tick_shijin=new_tick,
     )
+    for travel, arrival_event, schedule in arrived_quest_travels:
+        adjudication = evaluate_quest_objective(
+            updated_state, schedule.quest_id, actor_id=travel.npc_id,
+        )
+        if adjudication.get("status") != "충족":
+            continue
+        participant = next((
+            item for item in updated_state.quest_participations
+            if item.quest_id == schedule.quest_id
+            and item.character_id == travel.npc_id
+        ), None)
+        if participant is None or participant.status not in {"수락", "진행중"}:
+            continue
+        updated_state = update_quest_participation(
+            updated_state,
+            quest_id=schedule.quest_id,
+            character_id=travel.npc_id,
+            status="완료",
+            current_shijin=new_tick,
+        )
+        participants = [
+            item for item in updated_state.quest_participations
+            if item.quest_id == schedule.quest_id
+        ]
+        if (
+            participants
+            and all(item.status not in {"수락", "진행중"} for item in participants)
+            and any(item.status == "완료" for item in participants)
+        ):
+            completion_event = EventRecord(
+                event_id=f"quest-completed:npc:travel:{travel.travel_id}",
+                occurred_at=arrival_event.occurred_at,
+                cause="NPC의 정본 이동 도착 증거 충족",
+                related_entities=[schedule.quest_id, travel.npc_id],
+                event_type="퀘스트 결과",
+                result="완료",
+                quest_id=schedule.quest_id,
+                actor_id=travel.npc_id,
+            )
+            updated_state = finalize_quest(
+                updated_state,
+                quest_id=schedule.quest_id,
+                outcome="완료",
+                event=completion_event,
+                current_shijin=new_tick,
+            )
+    return updated_state
 
 
 
