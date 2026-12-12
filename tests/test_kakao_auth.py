@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+import app.main as main_module
 from app.services import kakao_auth
 
 
@@ -50,8 +51,8 @@ def test_callback_rejects_missing_or_mismatched_state(client, monkeypatch):
 
 def test_callback_creates_signed_account_cookie_without_persisting_provider_token(client, monkeypatch):
     configure_auth(monkeypatch)
-    monkeypatch.setattr(kakao_auth, "exchange_authorization_code", lambda code, config: "temporary-access-token")
-    monkeypatch.setattr(kakao_auth, "fetch_kakao_account_id", lambda token: "kakao:123456789")
+    monkeypatch.setattr(main_module, "exchange_authorization_code", lambda code, config: "temporary-access-token")
+    monkeypatch.setattr(main_module, "fetch_kakao_account_id", lambda token: "kakao:123456789")
 
     login = client.get("/api/v1/auth/kakao/login", follow_redirects=False)
     state = parse_qs(urlparse(login.headers["location"]).query)["state"][0]
