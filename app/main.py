@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 from app.rules.economy import calculate_barter_value_delta_wen, calculate_market_price_wen
 from app.rules.character import (
     classify_talent_roll,
+    classify_constitution_rarity_roll,
     simultaneous_meditation_method_limit,
     resolve_initial_core_stats,
 )
@@ -261,8 +262,15 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             ),
         },
         "constitution": {
-            "status": "raw_roll_only" if payload.constitution_roll is not None else "unresolved",
-            "detail": "D1000 체질 희귀도 원시값만 확보했으며 체질 종류·효과 분류는 아직 적용하지 않았습니다.",
+            "status": (
+                "rarity_classified_subtype_unresolved"
+                if payload.constitution_roll is not None else "unresolved"
+            ),
+            "detail": (
+                "승인된 D1000 가중 구간으로 희귀도를 판정했습니다. 체질 세부 유형과 실제 효과는 별도 근거가 없어 적용하지 않았습니다."
+                if payload.constitution_roll is not None
+                else "체질 D1000 판정이 필요합니다."
+            ),
         },
         "yin_yang": {
             "status": "raw_roll_only" if payload.yin_yang_roll is not None else "unresolved",
@@ -299,12 +307,17 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             for stat, roll in payload.core_stat_rolls.items()
         },
         "weapon_affinity": weapon_affinity,
+        "constitution_rarity": (
+            {
+                "roll": payload.constitution_roll,
+                "rarity": classify_constitution_rarity_roll(payload.constitution_roll).value,
+                "subtype": None,
+                "mechanical_effect": None,
+            }
+            if payload.constitution_roll is not None else None
+        ),
         "unclassified_rolls": {
             key: value for key, value in {
-                "constitution": (
-                    {"die": "D1000", "roll": payload.constitution_roll}
-                    if payload.constitution_roll is not None else None
-                ),
                 "yin_yang": (
                     {"die": "D100", "roll": payload.yin_yang_roll}
                     if payload.yin_yang_roll is not None else None
