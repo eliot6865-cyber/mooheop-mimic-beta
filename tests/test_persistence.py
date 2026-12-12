@@ -232,3 +232,35 @@ def test_sqlite_save_store_reinstalls_append_only_triggers_on_reopen(tmp_path):
         connection.close()
 
     assert reopened_store.load("account-a", "survives-reopen").save_id == "survives-reopen"
+
+
+def test_sqlite_save_store_concurrent_duplicate_append_has_exactly_one_winner(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    store = SQLiteSaveStore(tmp_path / "concurrent-saves.sqlite3")
+    workers = 8
+    start = Barrier(workers)
+
+    def append_same_id(index):
+        start.wait(timeout=10)
+        try:
+            store.save(
+                "account-a",
+                save_record(f"shared-save-id").model_copy(
+                    update={"validation_result": f"attempt-{index}"}
+                ),
+            )
+            return "saved"
+        except ValueError as exc:
+            assert "save ID already exists" in str(exc)
+            return "duplicate"
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        outcomes = list(executor.map(append_same_id, range(workers)))
+
+    assert outcomes.count("saved") == 1
+    assert outcomes.count("duplicate") == workers - 1
+    persisted = store.list_saves("account-a")
+    assert len(persisted) == 1
+    assert persisted[0].save_id == "shared-save-id"
