@@ -208,6 +208,7 @@ def end_marriage(
         **marriage.model_dump(),
         "status": status,
         "ended_at_shijin": current_shijin,
+        "ended_event_id": event.event_id,
     })
     changed = FamilyRecord.model_validate({
         **family.model_dump(),
