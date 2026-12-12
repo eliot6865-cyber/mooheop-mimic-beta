@@ -47,3 +47,13 @@
 
 - `python -m app.services.save_validator --database /data/wuxia_saves.sqlite3 --all-latest`는 별도 프로세스에서 모든 계정의 최신 미검증 저장본을 검사한다.
 - 자동 테스트는 성공 attestation append, stale 저장본 거부, 잘못된 규칙 해시/버전 거부, batch 계정 처리 및 재시작 복원을 확인한다.
+
+
+## 2026-12-13 컨테이너 감독자 통합 CI
+
+- CI run `48992755342`, commit `6e902f4386069b3cedd4bfc67f3d1173ab79fc0f`: **993 passed, 0 failed**.
+- 브라우저 JavaScript 구문 검사 통과.
+- Docker 이미지 빌드 통과.
+- 컨테이너 시작 감독자의 초기 sidecar 호출 및 API 프로세스 기동 후 `GET /health` smoke test 통과.
+- 전체 Python 테스트에 NPC 혼인 퀘스트 연결, NPC 이동 도착 완료 판정, 검증 저장본 롤백 성공·거부, sidecar 주기 감독자 실행 테스트가 포함됐다.
+- 이 CI는 무료 호스팅 제공자의 영속 디스크, OAuth 비밀값, 실제 공개 URL, 실제 운영 계정의 지속성까지 검증하지 않는다.
