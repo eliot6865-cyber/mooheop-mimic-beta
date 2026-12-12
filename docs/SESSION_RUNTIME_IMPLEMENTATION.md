@@ -74,3 +74,12 @@
 - `POST /api/v1/player/actions/advance-time` binds to the same authenticated session, requires the current expected world tick, and delegates to canonical `GameSession.advance_time` so NPC/world schedules run through the existing clock pipeline.
 - This HTTP runtime still uses process memory. These routes do not enable SQLite automatic persistence, verified restore, or rollback activation.
 - Regression coverage is in `tests/test_kakao_auth.py` and `tests/test_campaign_api.py`; CI run `48964281116`: 787 passed, 0 failed.
+
+
+## 현재 검증 저장본 활성화·롤백 연결 (2026-12-12)
+
+- 인증 계정 레지스트리는 최신 저장본이 외부 검증 통과 상태이고 정본 규칙 버전·월드 버전·자동 계산한 규칙 해시·설정된 검증기 버전이 일치할 때 재시작 후 자동 활성화한다.
+- 정확한 저장본 활성화 API와 롤백 API를 연결했다. 롤백은 새 append-only SaveRecord를 먼저 저장하고 나서 세션 상태를 교체하며, 이전 저장본은 수정하지 않는다.
+- 저장 패널은 검증 통과/롤백 완료 상태에만 활성화 및 롤백 버튼을 표시한다.
+- 외부 검증기 실행과 실제 attestation 제출, 배포 환경 변수 설정은 미완료다. 따라서 기본 환경에서는 자동 복원과 롤백을 차단한다.
+- CI run `48990393222`: 976 passed, Docker build 및 JS syntax 검사 통과.
