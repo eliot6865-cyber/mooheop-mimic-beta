@@ -43,7 +43,7 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert "gameplay_action_api_and_ui_integration" in payload["blockers"]
     assert "정본 공동 물품 보상 수령" in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
     assert "다수 인원 전투" not in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
-    assert "퀘스트 기여도 자동 산정" not in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
+    assert "실제 전투 원장 기반 퀘스트 기여도 자동 산정" in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
     assert "부상·상태 이상" in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
     assert "막기·흘리기·반격" in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
     assert "save_validator_sidecar_execution_schedule" in payload["blockers"]
