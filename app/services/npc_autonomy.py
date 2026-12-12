@@ -187,7 +187,13 @@ def generate_npc_marriage_goals(
     }
     new_goals = list(state.npc_goals)
     new_events = []
-    engaged_npcs = set()
+    engaged_npcs = {
+        character_id
+        for goal in state.npc_goals
+        if goal.action_type == "marry" and goal.status in {"활성", "계획됨"}
+        for character_id in (goal.npc_id, goal.target_id)
+        if character_id is not None
+    }
     npcs = sorted(state.npcs, key=lambda item: item.character_id)
     for index, first in enumerate(npcs):
         for second in npcs[index + 1:]:
