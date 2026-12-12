@@ -76,8 +76,8 @@ def calculate_encumbrance(
         counted_ids.append(item.item_id)
 
     base = {
-        "capacity_kg": str(capacity.normalize()),
-        "carried_weight_kg": str(carried.normalize()),
+        "capacity_kg": format(capacity.normalize(), "f"),
+        "carried_weight_kg": format(carried.normalize(), "f"),
         "counted_item_ids": counted_ids,
         "unknown_weight_item_ids": unknown_ids,
     }
