@@ -62,6 +62,21 @@ class SuccessionRecord(LifeModel):
             raise ValueError("predecessor and successor must differ")
         return self
 
+class DeathRecord(LifeModel):
+    death_id: str = Field(min_length=1)
+    character_id: str = Field(min_length=1)
+    cause: str = Field(min_length=1)
+    occurred_at_shijin: StrictInt = Field(ge=0)
+    event_id: str = Field(min_length=1)
+    inherited_by: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_death(self):
+        if self.inherited_by == self.character_id:
+            raise ValueError("a deceased character cannot inherit their own estate")
+        return self
+
+
 class FamilyRecord(LifeModel):
     family_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
@@ -91,4 +106,4 @@ class FamilyRecord(LifeModel):
             raise ValueError("family head must be a family member")
         return self
 
-__all__ = ["FamilyRecord", "MarriageRecord", "ParentChildRecord", "SuccessionRecord"]
+__all__ = ["DeathRecord", "FamilyRecord", "MarriageRecord", "ParentChildRecord", "SuccessionRecord"]
