@@ -536,3 +536,71 @@ def test_restore_latest_verified_save_rejects_empty_account_without_mutation(tmp
 
     assert session.snapshot().world_tick_shijin == 2
     assert session.snapshot().world_state == {"active": True}
+
+
+def test_account_bound_session_persists_every_action_and_canonical_clock_advance(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "account-bound-session.sqlite3")
+    save_ids = iter(["action-save", "clock-save"])
+    session = GameSession(
+        GameState(world_state={"phase": "start"}),
+        save_store=store,
+        account_id="authenticated-account",
+        save_record_factory=lambda state: _pending_save_record(next(save_ids), state),
+    )
+
+    after_action = session.apply(
+        lambda state: GameState.model_validate({
+            **state.model_dump(),
+            "world_state": {"phase": "action"},
+        }),
+        expected_world_tick=0,
+    )
+    after_clock = session.advance_time(1, expected_world_tick=0)
+
+    saves = store.list_saves("authenticated-account")
+    assert [record.save_id for record in saves] == ["action-save", "clock-save"]
+    assert saves[0].state == after_action
+    assert saves[1].state == after_clock
+    assert session.snapshot() == after_clock
+    assert after_clock.world_tick_shijin == 1
+
+
+def test_account_bound_session_requires_complete_persistence_context(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "partial-session-config.sqlite3")
+
+    with pytest.raises(ValueError, match="must be configured together"):
+        GameSession(GameState(), save_store=store)
+
+    with pytest.raises(ValueError, match="must be configured together"):
+        GameSession(GameState(), account_id="account-a")
+
+    with pytest.raises(ValueError, match="authenticated account identity"):
+        GameSession(
+            GameState(),
+            save_store=store,
+            account_id=" ",
+            save_record_factory=lambda state: _pending_save_record("unused", state),
+        )
+
+
+def test_account_bound_session_keeps_live_state_when_automatic_save_fails(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "account-bound-save-failure.sqlite3")
+    initial = GameState(world_state={"stable": True})
+    store.save("account-a", _pending_save_record("duplicate-id", initial))
+    session = GameSession(
+        initial,
+        save_store=store,
+        account_id="account-a",
+        save_record_factory=lambda state: _pending_save_record("duplicate-id", state),
+    )
+
+    with pytest.raises(ValueError, match="save ID already exists"):
+        session.apply(
+            lambda state: GameState.model_validate({
+                **state.model_dump(),
+                "world_state": {"must-not-commit": True},
+            }),
+            expected_world_tick=0,
+        )
+
+    assert session.snapshot() == initial
