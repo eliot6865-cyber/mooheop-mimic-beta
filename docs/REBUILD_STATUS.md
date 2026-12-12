@@ -1138,4 +1138,5 @@
 - 공통 시작 경지는 삼류 초입. 초기 경맥·단전 용량은 각 10, MP는 기존 공식으로 90. HP는 기존 공식과 독립 STA D100 결과를 사용한다.
 - 캐릭터·물품·사건을 한 GameState로 검증 생성하고, 시작 물품의 소유자/보유자/취득 사건을 연결한다.
 - 시작 배경 선택 UI와 캠페인 blueprint 조회를 연결했다. 아직 캐릭터 생성/확정/저장 UI가 아니며, ID 정책·인증된 생성 API·재굴림 초안 저장·세계 초기 데이터·외부 검증은 미완료다.
-- 테스트 전용 의존성에 httpx2를 추가해 Starlette TestClient의 deprecated httpx fallback 경고를 제거하도록 변경했다. 기존 httpx는 직접 사용하는 테스트 호환성을 위해 유지했다.
+- 테스트 전용 의존성에 httpx2를 추가하고 Starlette deprecation warning을 pytest error로 승격해, TestClient의 deprecated httpx fallback 경고가 사라진 것을 확인했다. 기존 httpx는 직접 사용하는 테스트 호환성을 위해 유지했다.
+- 최신 CI run `48962367178`, 커밋 `9790b50ce8d859eed67f7bc33ffb53245448e1e8`: **782 passed, 0 failed, 0 warnings**.
