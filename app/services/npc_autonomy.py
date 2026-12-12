@@ -44,18 +44,13 @@ def _location_id(location) -> str | None:
 
 
 def _shortest_route_path(
-    routes: list[TravelRouteRecord],
+    adjacency: dict[str, list[TravelRouteRecord]],
     origin_location_id: str,
     destination_location_id: str,
 ) -> tuple[str, ...] | None:
     """Choose the fastest existing route chain with deterministic tie breaks."""
     if origin_location_id == destination_location_id:
         return ()
-    adjacency = {}
-    for route in routes:
-        adjacency.setdefault(route.origin_location_id, []).append(route)
-    for options in adjacency.values():
-        options.sort(key=lambda item: item.route_id)
 
     initial = (0, Decimal("0"), ())
     best = {origin_location_id: initial}
@@ -301,6 +296,11 @@ def generate_npc_opportunity_goals(
     existing_goal_ids = {goal.goal_id for goal in state.npc_goals}
     existing_event_ids = {event.event_id for event in state.events}
     routes_by_id = {route.route_id: route for route in state.travel_routes}
+    routes_by_origin = {}
+    for route in state.travel_routes:
+        routes_by_origin.setdefault(route.origin_location_id, []).append(route)
+    for options in routes_by_origin.values():
+        options.sort(key=lambda item: item.route_id)
     new_goals = list(state.npc_goals)
     new_events = []
     for npc in sorted(state.npcs, key=lambda item: item.character_id):
@@ -339,7 +339,7 @@ def generate_npc_opportunity_goals(
                 if not (discovered or knows_information):
                     continue
                 route_path = _shortest_route_path(
-                    state.travel_routes,
+                    routes_by_origin,
                     npc_location,
                     opportunity.location_id,
                 )
