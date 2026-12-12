@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
-from app.rules.economy import calculate_market_price_wen
+from app.rules.economy import calculate_barter_value_delta_wen, calculate_market_price_wen
 from app.rules.character import (
     classify_talent_roll,
     simultaneous_meditation_method_limit,
@@ -36,6 +36,15 @@ class MarketQuoteRequest(BaseModel):
     supply_index: Annotated[StrictInt, Field(ge=0, le=100)]
     demand_index: Annotated[StrictInt, Field(ge=0, le=100)]
     regional_price_index_percent: Annotated[StrictInt, Field(ge=50, le=150)] = 100
+
+
+class BarterCompareRequest(BaseModel):
+    """Explicit valuations for a non-binding barter comparison."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    offered_values_wen: list[Annotated[StrictInt, Field(gt=0)]] = Field(min_length=1)
+    requested_values_wen: list[Annotated[StrictInt, Field(gt=0)]] = Field(min_length=1)
 
 
 class CharacterRollPreviewRequest(BaseModel):
@@ -117,6 +126,21 @@ def market_quote(payload: MarketQuoteRequest) -> dict:
         "supply_index": payload.supply_index,
         "demand_index": payload.demand_index,
         "regional_price_index_percent": payload.regional_price_index_percent,
+        "reference_only": True,
+    }
+
+
+@app.post("/api/v1/economy/barter-compare", tags=["economy"])
+def barter_compare(payload: BarterCompareRequest) -> dict:
+    """Compare caller-supplied values without accepting or settling an exchange."""
+    delta = calculate_barter_value_delta_wen(
+        offered_values_wen=payload.offered_values_wen,
+        requested_values_wen=payload.requested_values_wen,
+    )
+    return {
+        "offered_total_wen": sum(payload.offered_values_wen),
+        "requested_total_wen": sum(payload.requested_values_wen),
+        "offered_minus_requested_wen": delta,
         "reference_only": True,
     }
 

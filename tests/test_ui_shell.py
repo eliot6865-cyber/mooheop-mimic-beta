@@ -58,3 +58,11 @@ def test_market_panel_shows_reference_quote_form_and_uses_quote_api():
     script = client.get("/static/app.js").text
     assert 'marketTool.hidden = index !== 18' in script
     assert 'fetch("/api/v1/economy/market-quote"' in script
+
+
+def test_market_panel_exposes_barter_value_comparison():
+    response = client.get("/ui")
+    assert 'id="barter-compare-form"' in response.text
+    assert 'name="offered_values"' in response.text
+    script = client.get("/static/app.js").text
+    assert 'fetch("/api/v1/economy/barter-compare"' in script

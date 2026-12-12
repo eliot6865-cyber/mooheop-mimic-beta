@@ -120,6 +120,41 @@
     }
   });
 
+  const barterForm = document.getElementById("barter-compare-form");
+  const barterResult = document.getElementById("barter-compare-result");
+
+  barterForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!barterForm.reportValidity()) return;
+    const values = new FormData(barterForm);
+    const parseValues = (raw) => {
+      const parts = String(raw).split(",").map((part) => part.trim());
+      if (parts.some((part) => !/^[1-9][0-9]*$/.test(part))) return null;
+      return parts.map(Number);
+    };
+    const offered = parseValues(values.get("offered_values"));
+    const requested = parseValues(values.get("requested_values"));
+    if (!offered || !requested) {
+      barterResult.textContent = "각 물품 가치는 1 이상의 정수로 입력하고 쉼표로 구분해 주세요.";
+      return;
+    }
+    barterResult.textContent = "물물교환 가치 비교 중...";
+    try {
+      const response = await fetch("/api/v1/economy/barter-compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ offered_values_wen: offered, requested_values_wen: requested })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      barterResult.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      barterResult.textContent = `비교 실패: ${error.message}`;
+    }
+  });
+
   const previewForm = document.getElementById("character-roll-preview-form");
   const previewResult = document.getElementById("character-roll-preview-result");
 

@@ -88,6 +88,17 @@
           <button type="submit" class="preview-submit">참고 시세 계산</button>
         </form>
         <pre id="market-quote-result" class="preview-result" aria-live="polite">기준 시세가 여기에 표시됩니다.</pre>
+        <div class="tool-divider"></div>
+        <h3>물물교환 가치 비교</h3>
+        <p>서로 제공할 물품의 합의된 참고 가치를 쉼표로 구분해 입력합니다. 차액만 계산하며 거래 성립 여부는 판단하지 않습니다.</p>
+        <form id="barter-compare-form">
+          <div class="roll-grid">
+            <label>내가 제공할 가치 (문, 쉼표 구분) <input name="offered_values" type="text" inputmode="numeric" required placeholder="4000, 3000"></label>
+            <label>상대가 제공할 가치 (문, 쉼표 구분) <input name="requested_values" type="text" inputmode="numeric" required placeholder="5000"></label>
+          </div>
+          <button type="submit" class="preview-submit">물물교환 가치 비교</button>
+        </form>
+        <pre id="barter-compare-result" class="preview-result" aria-live="polite">가치 차액이 여기에 표시됩니다.</pre>
       </section>
     </main>
   </div>

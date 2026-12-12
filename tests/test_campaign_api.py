@@ -159,3 +159,27 @@ def test_market_quote_api_rejects_invalid_or_extra_fields():
         },
     )
     assert extra.status_code == 422
+
+
+def test_barter_compare_api_returns_value_delta_without_settling_trade():
+    response = client.post(
+        "/api/v1/economy/barter-compare",
+        json={"offered_values_wen": [4000, 3000], "requested_values_wen": [5000]},
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "offered_total_wen": 7000,
+        "requested_total_wen": 5000,
+        "offered_minus_requested_wen": 2000,
+        "reference_only": True,
+    }
+
+
+def test_barter_compare_api_rejects_empty_nonpositive_and_boolean_values():
+    for payload in (
+        {"offered_values_wen": [], "requested_values_wen": [100]},
+        {"offered_values_wen": [100], "requested_values_wen": [0]},
+        {"offered_values_wen": [True], "requested_values_wen": [100]},
+    ):
+        response = client.post("/api/v1/economy/barter-compare", json=payload)
+        assert response.status_code == 422
