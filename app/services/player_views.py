@@ -84,7 +84,8 @@ def get_player_inventory(state: GameState) -> dict[str, list[dict[str, Any]]]:
     relevant_item_ids.update(
         item_id
         for event in state.events
-        if player_id in event.related_entities or player_id in event.witnesses
+        if event.event_type == "물품 소유·보유 상태 변경"
+        and (player_id in event.related_entities or player_id in event.witnesses)
         for item_id in event.related_entities
         if item_id in items_by_id
     )
