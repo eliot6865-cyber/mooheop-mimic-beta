@@ -39,7 +39,7 @@
   const playerDataTitle = document.getElementById("player-data-title");
   const playerDataDescription = document.getElementById("player-data-description");
   const playerDataContent = document.getElementById("player-data-content");
-  const advanceWorldTimeButton = document.getElementById("advance-world-time");
+  const refreshPlayerViewButton = document.getElementById("refresh-player-view");\n  const advanceWorldTimeButton = document.getElementById("advance-world-time");
   const worldTimeActionResult = document.getElementById("world-time-action-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
@@ -227,6 +227,29 @@
       campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
     } finally {
       campaignCreateSubmit.disabled = false;
+    }
+  });
+
+  refreshPlayerViewButton.addEventListener("click", async () => {
+    refreshPlayerViewButton.disabled = true;
+    worldTimeActionResult.textContent = "계정의 최신 플레이 상태를 조회하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/player/view", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin"
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result;
+      worldTimeActionResult.textContent =
+        `플레이 상태를 새로 불러왔습니다. 현재: ${playerReadModel.dashboard.world_clock.datetime}`;
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      worldTimeActionResult.textContent = `새로고침 실패: ${error.message}`;
+    } finally {
+      refreshPlayerViewButton.disabled = false;
     }
   });
 
