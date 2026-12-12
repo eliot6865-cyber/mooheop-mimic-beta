@@ -1078,9 +1078,13 @@ class GameState(CanonicalModel):
             if plan.mode == "유출" and source.visibility != "비공개":
                 raise ValueError("information leak plans require private source information")
             plan_event = events_by_id.get(plan.plan_event_id)
-            if plan_event is None or plan_event.event_type != "정보 전달 계획" or not {
-                plan.plan_id, plan.sender_id, plan.recipient_id, plan.source_information_id
-            }.issubset(set(plan_event.related_entities)):
+            if plan_event is None or (
+                plan_event.event_type != "정보 전달 계획"
+                or plan_event.result != plan.mode
+                or not {
+                    plan.plan_id, plan.sender_id, plan.recipient_id, plan.source_information_id
+                }.issubset(set(plan_event.related_entities))
+            ):
                 raise ValueError(f"information plan {plan.plan_id} has an invalid plan event")
             transmission = transmissions_by_id.get(plan.transmission_id)
             if plan.status == "전달":
@@ -1121,13 +1125,17 @@ class GameState(CanonicalModel):
             if transmission.occurred_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"information transmission {transmission.transmission_id} is ahead of the world clock")
             event = events_by_id.get(transmission.event_id)
-            if event is None or event.event_type != "정보 전달" or not {
-                transmission.transmission_id,
-                transmission.source_information_id,
-                transmission.resulting_information_id,
-                transmission.sender_id,
-                transmission.recipient_id,
-            }.issubset(set(event.related_entities)):
+            if event is None or (
+                event.event_type != "정보 전달"
+                or event.result != f"{transmission.sender_id} → {transmission.recipient_id}: {transmission.mode}"
+                or not {
+                    transmission.transmission_id,
+                    transmission.source_information_id,
+                    transmission.resulting_information_id,
+                    transmission.sender_id,
+                    transmission.recipient_id,
+                }.issubset(set(event.related_entities))
+            ):
                 raise ValueError(f"information transmission {transmission.transmission_id} has an invalid event")
             if transmission.mode == "정확전달":
                 if result_info.information_id != source_info.information_id or transmission.recipient_id not in source_info.known_by:
@@ -1414,8 +1422,23 @@ class GameState(CanonicalModel):
                 plan = next((item for item in self.information_transmission_plans if item.plan_id == schedule.target_id), None)
                 if plan is None:
                     raise ValueError(f"information schedule {schedule.schedule_id} references an unknown plan")
-                if schedule.status == "executed" and plan.status != "전달":
-                    raise ValueError(f"information schedule {schedule.schedule_id} requires a delivered plan")
+                if schedule.npc_id != plan.sender_id:
+                    raise ValueError(f"information schedule {schedule.schedule_id} actor does not match its plan sender")
+                if schedule.status == "executed":
+                    if plan.status != "전달":
+                        raise ValueError(f"information schedule {schedule.schedule_id} requires a delivered plan")
+                    execution = next(
+                        item for item in self.schedule_executions
+                        if item.schedule_id == schedule.schedule_id
+                    )
+                    execution_event = events_by_id[schedule.event_id]
+                    if (
+                        execution_event.event_type != "NPC 정보 전달 실행"
+                        or execution_event.result != plan.mode
+                        or not {schedule.npc_id, plan.plan_id}.issubset(set(execution_event.related_entities))
+                        or execution.executed_at_shijin < plan.created_at_shijin
+                    ):
+                        raise ValueError(f"information schedule {schedule.schedule_id} has an invalid execution event")
                 if schedule.status != "executed" and plan.status == "전달":
                     raise ValueError(f"information schedule {schedule.schedule_id} cannot remain pending after delivery")
             if schedule.action_type == "trade":

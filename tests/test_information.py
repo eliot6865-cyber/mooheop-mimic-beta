@@ -198,6 +198,80 @@ def test_npc_information_goal_waits_until_recipient_is_at_the_same_location():
 
 
 
+
+
+def test_information_plan_and_transmission_events_must_match_their_modes():
+    planned = create_information_transmission_plan(
+        information_state(visibility="공개"),
+        plan_id="plan-event-mode",
+        transmission_id="trans-event-mode",
+        sender_id="npc-a",
+        recipient_id="npc-b",
+        source_information_id="info-source",
+        mode="소문",
+        plan_event_id="event-plan-mode",
+        transmission_event_id="event-send-mode",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+        resulting_information_id="info-event-mode",
+        transmitted_summary="전달된 소문",
+    )
+    altered_plan_events = [
+        event.model_copy(update={"result": "왜곡"}).model_dump()
+        if event.event_id == "event-plan-mode" else event.model_dump()
+        for event in planned.events
+    ]
+    with pytest.raises(ValidationError, match="invalid plan event"):
+        GameState.model_validate({**planned.model_dump(), "events": altered_plan_events})
+
+    delivered = transmit_information(
+        planned, transmission_id="trans-event-mode",
+        source_information_id="info-source", sender_id="npc-a",
+        recipient_id="npc-b", mode="소문", event_id="event-send-mode",
+        occurred_at="서기 900년 1월 1일 축시", current_shijin=2,
+        resulting_information_id="info-event-mode",
+        transmitted_summary="전달된 소문",
+    )
+    altered_send_events = [
+        event.model_copy(update={"result": "npc-a → npc-b: 왜곡"}).model_dump()
+        if event.event_id == "event-send-mode" else event.model_dump()
+        for event in delivered.events
+    ]
+    with pytest.raises(ValidationError, match="invalid event"):
+        GameState.model_validate({**delivered.model_dump(), "events": altered_send_events})
+
+
+def test_npc_information_schedule_execution_event_must_match_planned_mode():
+    state = information_state(visibility="공개")
+    planned = create_information_transmission_plan(
+        state, plan_id="plan-schedule-event", transmission_id="trans-schedule-event",
+        sender_id="npc-a", recipient_id="npc-b", source_information_id="info-source",
+        mode="소문", plan_event_id="event-plan-schedule",
+        transmission_event_id="event-send-schedule",
+        occurred_at="서기 900년 1월 1일 축시", current_shijin=2,
+        resulting_information_id="info-schedule-event",
+        transmitted_summary="일정 실행 소문",
+    )
+    goal = NpcGoalRecord(
+        goal_id="goal-schedule-event", npc_id="npc-a", goal_type="정보 전달",
+        description="정보 전달", priority=70, urgency=50, created_at_shijin=2,
+        action_type="share_information", target_id="plan-schedule-event",
+        precondition_key="information_ready", source_event_id="event-plan-schedule",
+    )
+    planned = GameState.model_validate({**planned.model_dump(), "npc_goals": [goal.model_dump()]})
+    executed = advance_world_time_on_canonical_calendar(
+        planned, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    schedule = next(item for item in executed.npc_schedules if item.action_type == "share_information")
+    tampered_events = [
+        event.model_copy(update={"result": "왜곡"}).model_dump()
+        if event.event_id == schedule.event_id else event.model_dump()
+        for event in executed.events
+    ]
+    with pytest.raises(ValidationError, match="invalid execution event"):
+        GameState.model_validate({**executed.model_dump(), "events": tampered_events})
+
+
 def test_pending_information_plan_generates_and_executes_npc_goal_automatically():
     state = information_state(visibility="공개")
     planned = create_information_transmission_plan(
