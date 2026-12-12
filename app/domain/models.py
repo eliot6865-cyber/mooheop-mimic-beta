@@ -184,7 +184,9 @@ class CharacterRecord(CanonicalModel):
     realm: Literal["삼류", "이류", "일류", "절정", "초절정", "화경", "현경", "생사경"] | None = None
     realm_stage: Literal["초입", "완숙", "극의"] | None = None
     hp: StrictInt | None = Field(default=None, ge=0)
+    max_hp: StrictInt | None = Field(default=None, gt=0)
     mp: StrictInt | None = Field(default=None, ge=0)
+    max_mp: StrictInt | None = Field(default=None, gt=0)
     currency_wen: StrictInt = Field(default=0, ge=0)
     core_stats: dict[str, StrictInt] = Field(default_factory=dict)
     xp: dict[str, StrictInt] = Field(default_factory=dict)
@@ -275,6 +277,13 @@ class CharacterRecord(CanonicalModel):
             raise ValueError("structured status condition IDs must be unique per character")
         return value
 
+    @model_validator(mode="after")
+    def validate_current_resource_limits(self) -> "CharacterRecord":
+        if self.hp is not None and self.max_hp is not None and self.hp > self.max_hp:
+            raise ValueError("current HP cannot exceed maximum HP")
+        if self.mp is not None and self.max_mp is not None and self.mp > self.max_mp:
+            raise ValueError("current MP cannot exceed maximum MP")
+        return self
 
 
 class CombatEncounterRecord(CanonicalModel):
