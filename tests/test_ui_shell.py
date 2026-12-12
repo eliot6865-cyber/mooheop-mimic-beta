@@ -79,3 +79,13 @@ def test_ui_connects_kakao_account_and_authenticated_player_read_model():
     assert 'fetch("/api/v1/player/view"' in script.text
     assert "renderPlayerPanel" in script.text
     assert "playerReadModel = await playerResponse.json()" in script.text
+
+
+def test_ui_exposes_server_loaded_starting_background_selector():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert 'id="starting-background"' in page.text
+    assert 'id="starting-background-details"' in page.text
+    assert 'fetch("/api/v1/campaign/blueprint"' in script.text
+    assert "renderStartingBackground" in script.text
+    assert "starting_backgrounds" in script.text
