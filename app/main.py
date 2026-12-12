@@ -4,8 +4,24 @@ from pathlib import Path
 import secrets
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
+
+from app.services.kakao_auth import (
+    KakaoAuthError,
+    OAUTH_STATE_COOKIE_NAME,
+    OAUTH_STATE_MAX_AGE_SECONDS,
+    SESSION_COOKIE_NAME,
+    SESSION_MAX_AGE_SECONDS,
+    build_authorization_url,
+    create_oauth_state,
+    exchange_authorization_code,
+    fetch_kakao_account_id,
+    issue_session_cookie,
+    load_config,
+    read_session_cookie,
+    verify_oauth_state,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
@@ -299,6 +315,83 @@ def preview_random_character_rolls(payload: RandomCharacterRollPreviewRequest) -
     result["committed"] = False
     result["preview_only"] = True
     return result
+
+
+@app.get("/api/v1/auth/kakao/login", tags=["auth"])
+def kakao_login():
+    """Start Kakao OAuth; the signed state cookie protects the callback from CSRF."""
+    try:
+        config = load_config()
+    except KakaoAuthError as exc:
+        raise HTTPException(status_code=503, detail="Kakao login is not configured") from exc
+    state = create_oauth_state(config)
+    response = RedirectResponse(build_authorization_url(config, state), status_code=302)
+    response.set_cookie(
+        OAUTH_STATE_COOKIE_NAME,
+        state,
+        max_age=OAUTH_STATE_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=config.cookie_secure,
+        samesite="lax",
+        path="/api/v1/auth/kakao",
+    )
+    return response
+
+
+@app.get("/api/v1/auth/kakao/callback", tags=["auth"])
+def kakao_callback(request: Request):
+    """Exchange the one-time authorization code and establish a local account session."""
+    try:
+        config = load_config()
+    except KakaoAuthError as exc:
+        raise HTTPException(status_code=503, detail="Kakao login is not configured") from exc
+    state = request.query_params.get("state")
+    cookie_state = request.cookies.get(OAUTH_STATE_COOKIE_NAME)
+    if not verify_oauth_state(state, cookie_state, config):
+        raise HTTPException(status_code=400, detail="Invalid or expired Kakao login state")
+    if request.query_params.get("error"):
+        raise HTTPException(status_code=401, detail="Kakao login was not completed")
+    code = request.query_params.get("code")
+    if not code:
+        raise HTTPException(status_code=400, detail="Kakao authorization code is missing")
+    try:
+        access_token = exchange_authorization_code(code, config)
+        account_id = fetch_kakao_account_id(access_token)
+    except KakaoAuthError as exc:
+        raise HTTPException(status_code=502, detail="Kakao authentication could not be completed") from exc
+    response = RedirectResponse("/ui", status_code=303)
+    response.set_cookie(
+        SESSION_COOKIE_NAME,
+        issue_session_cookie(account_id, config),
+        max_age=SESSION_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=config.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    response.delete_cookie(OAUTH_STATE_COOKIE_NAME, path="/api/v1/auth/kakao")
+    return response
+
+
+@app.get("/api/v1/auth/me", tags=["auth"])
+def authenticated_account(request: Request) -> dict:
+    """Return the authenticated local account identity without exposing Kakao tokens."""
+    try:
+        config = load_config()
+    except KakaoAuthError as exc:
+        raise HTTPException(status_code=503, detail="Authentication is not configured") from exc
+    account_id = read_session_cookie(request.cookies.get(SESSION_COOKIE_NAME), config)
+    if account_id is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return {"authenticated": True, "account_id": account_id, "provider": "kakao"}
+
+
+@app.post("/api/v1/auth/logout", tags=["auth"])
+def logout():
+    """Clear the local signed session cookie."""
+    response = Response(status_code=204)
+    response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+    return response
 
 
 @app.get("/", tags=["service"])
