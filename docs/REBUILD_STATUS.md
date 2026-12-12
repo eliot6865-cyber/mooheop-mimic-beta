@@ -1400,3 +1400,12 @@
 - 전투 기록은 각 구성원의 상세 CombatActionRecord를 보존하고, 집단별·라운드별 요약은 읽기 전용으로 산출한다. 플레이어가 참여한 전투에서는 같은 전투 안의 NPC 간 행동도 상세 기록에 포함한다.
 - GitHub Actions run 48999651751 / commit ab135fe37a9c9a7323a417568846d184125fc545: **1029 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
 - 남은 전투 범위는 부상/상태 수명주기, 전술·방어·반격의 잔여 연결과 전체 베타 통합이다.
+
+
+## 2026-12-13 최신 구현 및 readiness 정정
+
+- 다수 전투는 1대2 개별 행동과 1대3 이상 핵심 적 개별/일반 적 전술 집단, 집단 initiative block, 구성원별 개별 공격 연속 처리, 플레이어 방어 응답 대기, 상세 행동 원장/파생 집단 요약까지 구현했다. 선공 D100 근접 점수 보정 테스트를 포함한다.
+- 퀘스트 기여도 자동 산정은 실제 퀘스트 귀속 CombatActionRecord 피해 및 신뢰된 사건 근거를 사용하며 최종화/보상 미리보기/청구 경로에서 재검증한다.
+- /api/v1/runtime/readiness의 설명을 실제 구현과 일치시켰다. 다수 전투와 퀘스트 기여도는 완료된 범위로 설명하고, 부상·상태 이상 전체 수명주기, 막기·흘리기·반격, 잔여 인벤토리 상호작용은 미완료 차단 항목으로 남긴다.
+- 코드 변경 CI run 49001185240 / commit b045701435e0503d3dce69cc9d7aaecae8ac95c0: **1,030 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test 통과.
+- 단계별 관리 진행률은 docs/PROGRESS_LEDGER.md 최신 감사 기준 **86.0%**. playable_beta=false 유지. PR #1 Draft + Open, 사용자 승인 없이 병합/공개 배포하지 않는다.
