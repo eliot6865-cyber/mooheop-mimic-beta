@@ -34,15 +34,15 @@ def test_player_can_discover_only_while_present_and_within_availability_window()
 
 
 def test_player_discovery_rejects_wrong_location_duplicate_expiry_and_stale_tick():
-    for session, expected_message in [
-        (opportunity_session(location="elsewhere"), "physically present"),
-        (opportunity_session(available=1), "not available"),
-        (opportunity_session(expiry=1, tick=1), "expired"),
-        (opportunity_session(precondition="unknown"), "unsupported discovery precondition"),
+    for session, expected_message, expected_tick in [
+        (opportunity_session(location="elsewhere"), "physically present", 0),
+        (opportunity_session(available=1), "not available", 0),
+        (opportunity_session(expiry=1, tick=1), "expired", 1),
+        (opportunity_session(precondition="unknown"), "unsupported discovery precondition", 0),
     ]:
         before = session.snapshot()
         with pytest.raises(ValueError, match=expected_message):
-            PlayerOpportunityActions(session).discover("cache", expected_world_tick=0)
+            PlayerOpportunityActions(session).discover("cache", expected_world_tick=expected_tick)
         assert session.snapshot() == before
 
     session = opportunity_session()
