@@ -576,3 +576,11 @@
 - Browser JavaScript syntax check, Docker image build, container startup 및 /health smoke test 통과.
 - 사망 확정 시 세계 시계 진행과 퀘스트 행동을 잠그고, 사망 이전의 검증 완료 저장본 롤백 또는 플레이 종료만 선택할 수 있도록 했다.
 - PR #1은 Draft + Open이며 병합하지 않았다. 공개 배포는 하지 않았다.
+
+## 2026-12-13 상세 전투 로그와 전투 요약 동시 제공
+
+- 플레이어 전투 기록은 전투별 요약(summaries), encounter 원본(encounters), 라운드별 상세 행동(actions)을 함께 제공한다.
+- 요약에는 참가자, 장소, 시작 시각, 진행 라운드, 진행/승패, 행동 수, 플레이어가 가한/받은 피해 합계를 표시한다.
+- 상세 행동 원장은 기존 주사위·AP/MP·초식·피해·회피 결과를 보존한다. 요약은 이 원장을 집계한 읽기 전용 값이며 원본 기록을 대체하지 않는다.
+- 다른 NPC끼리의 전투는 계속 플레이어 기록에서 제외한다.
+- CI run 48996481783: **1006 passed / 0 failed**; JS syntax, Docker image build, container startup and /health smoke test 통과.

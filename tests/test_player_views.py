@@ -739,6 +739,19 @@ def test_player_combat_history_excludes_encounters_without_player_participation(
         "player-encounter"
     ]
     assert history["actions"] == []
+    assert history["summaries"] == [{
+        "encounter_id": "player-encounter",
+        "participant_ids": ["player", "npc"],
+        "location_id": "장안",
+        "started_at_shijin": 0,
+        "rounds_elapsed": 1,
+        "status": "진행중",
+        "outcome": "진행중",
+        "winner_id": None,
+        "action_count": 0,
+        "player_damage_dealt": 0,
+        "player_damage_received": 0,
+    }]
 
 
 

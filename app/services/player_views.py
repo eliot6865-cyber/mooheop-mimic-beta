@@ -506,7 +506,38 @@ def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]
         if item.encounter_id in encounter_ids
         and player_id in {item.actor_id, item.target_id}
     ]
+    summaries = []
+    for encounter in encounters:
+        encounter_actions = [
+            action for action in actions
+            if action.encounter_id == encounter.encounter_id
+        ]
+        outcome = (
+            "진행중" if encounter.status == "진행중"
+            else "승리" if encounter.winner_id == player_id
+            else "패배"
+        )
+        summaries.append({
+            "encounter_id": encounter.encounter_id,
+            "participant_ids": list(encounter.participant_ids),
+            "location_id": encounter.location_id,
+            "started_at_shijin": encounter.started_at_shijin,
+            "rounds_elapsed": encounter.round_number,
+            "status": encounter.status,
+            "outcome": outcome,
+            "winner_id": encounter.winner_id,
+            "action_count": len(encounter_actions),
+            "player_damage_dealt": sum(
+                action.damage for action in encounter_actions
+                if action.actor_id == player_id
+            ),
+            "player_damage_received": sum(
+                action.damage for action in encounter_actions
+                if action.target_id == player_id
+            ),
+        })
     return {
+        "summaries": summaries,
         "encounters": [_json(item) for item in encounters],
         "actions": [_json(item) for item in actions],
     }
