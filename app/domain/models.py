@@ -763,7 +763,14 @@ class GameState(CanonicalModel):
         for schedule in self.npc_schedules:
             if schedule.goal_id is not None:
                 goal = npc_goals_by_id.get(schedule.goal_id)
-                if goal is None or goal.schedule_id != schedule.schedule_id:
+                if (
+                    goal is None
+                    or goal.schedule_id != schedule.schedule_id
+                    or goal.npc_id != schedule.npc_id
+                    or goal.action_type != schedule.action_type
+                    or goal.target_id != schedule.target_id
+                    or goal.precondition_key != schedule.precondition_key
+                ):
                     raise ValueError(f"NPC schedule {schedule.schedule_id} has an invalid goal reference")
         for schedule in self.npc_schedules:
             if schedule.status != "executed":
