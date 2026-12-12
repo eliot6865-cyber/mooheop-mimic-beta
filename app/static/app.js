@@ -180,6 +180,15 @@
         `피해 보정: ${modifier.damage_bonus_percent}%`
       );
     }
+    if (result.hp_preview) {
+      lines.push(
+        "",
+        "HP 계산 참고 (최종 HP 아님)",
+        `STA 반영분: +${result.hp_preview.sta_component}`,
+        `미확정 보정 전 기준값: ${result.hp_preview.base_before_unresolved_bonuses}`,
+        `미확정 보정: ${result.hp_preview.unresolved_components.join(", ")}`
+      );
+    }
     lines.push("", "아직 확정되지 않은 생성 항목");
     result.unresolved_creation_fields.forEach((field) => lines.push(`- ${field}`));
     if (result.roll_source === "server_secure_random") {

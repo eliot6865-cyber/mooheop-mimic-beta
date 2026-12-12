@@ -16,6 +16,7 @@ from app.rules.character import (
     resolve_initial_core_stats,
 )
 from app.rules.combat import classify_weapon_affinity_roll, weapon_affinity_numeric_modifier
+from app.rules.calculations import calculate_max_hp
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -201,6 +202,14 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             for stat, roll in payload.core_stat_rolls.items()
         },
         "weapon_affinity": weapon_affinity,
+        "hp_preview": {
+            "sta_component": core_stats["STA"] * 2,
+            "base_before_unresolved_bonuses": 100 + (core_stats["STA"] * 2),
+            "unresolved_components": ["realm_bonus", "constitution_bonus", "permanent_bonus"],
+            "final_max_hp": None,
+            "formula": "100 + (STA * 2) + realm_bonus + constitution_bonus + permanent_bonus",
+            "preview_only": True,
+        },
         "unresolved_creation_fields": unresolved,
     }
 

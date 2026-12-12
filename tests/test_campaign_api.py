@@ -52,6 +52,14 @@ def test_character_roll_preview_uses_supplied_d100_without_committing_state():
     assert payload["core_stats"]["STR"] == {"roll": 1, "value": 1}
     assert payload["core_stats"]["SENSE"] == {"roll": 100, "value": 100}
     assert "constitution" in payload["unresolved_creation_fields"]
+    assert payload["hp_preview"] == {
+        "sta_component": 100,
+        "base_before_unresolved_bonuses": 200,
+        "unresolved_components": ["realm_bonus", "constitution_bonus", "permanent_bonus"],
+        "final_max_hp": None,
+        "formula": "100 + (STA * 2) + realm_bonus + constitution_bonus + permanent_bonus",
+        "preview_only": True,
+    }
 
 
 def test_character_roll_preview_rejects_incomplete_or_extra_stat_rolls():
@@ -239,3 +247,20 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     assert script.text.count("renderCharacterPreview(result)") == 2
     assert "/api/v1/character/roll-preview/random" in script.text
     assert "/api/v1/character/roll-preview" in script.text
+
+
+def test_character_preview_reports_only_hp_formula_components_not_final_hp():
+    response = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {"STR": 50, "AGI": 50, "STA": 37, "DUR": 50, "SENSE": 50},
+        },
+    )
+    assert response.status_code == 200
+    hp = response.json()["hp_preview"]
+    assert hp["sta_component"] == 74
+    assert hp["base_before_unresolved_bonuses"] == 174
+    assert hp["final_max_hp"] is None
+    assert hp["preview_only"] is True
+    assert "realm_bonus" in hp["unresolved_components"]
