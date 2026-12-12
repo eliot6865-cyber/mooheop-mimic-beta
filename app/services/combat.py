@@ -416,7 +416,7 @@ def resolve_attack_action(
     player, npcs = _replace_character(intermediate, updated_target)
     ap_remaining = dict(encounter.ap_remaining)
     ap_remaining[actor_id] = remaining_attacker_ap
-    ap_remaining[target_id] = resolution.defender_ap_remaining
+    ap_remaining[target_id] = 0 if updated_target.hp == 0 else resolution.defender_ap_remaining
     living_ids = {
         character.character_id
         for character in ([player] if player is not None else []) + npcs
