@@ -194,3 +194,19 @@ def test_accept_quest_action_rejects_stale_clock_and_client_supplied_identity(mo
     )
     assert forged_identity.status_code == 422
     assert registry.get_or_create("kakao:1001").snapshot().quest_participations == []
+
+
+
+def test_quest_panel_exposes_only_the_authenticated_quest_acceptance_control():
+    from pathlib import Path
+
+    static_dir = Path(__file__).parents[1] / "app" / "static"
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    javascript = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="quest-accept-controls"' in html
+    assert 'id="quest-accept-form"' in html
+    assert 'id="quest-accept-id"' in html
+    assert '"/api/v1/player/actions/accept-quest"' in javascript
+    assert "playerReadModel.dashboard.world_clock.tick" in javascript
+    assert "index !== 13" in javascript
