@@ -53,3 +53,5 @@
 - This is verified-save activation, not an implementation of rollback semantics or an external validator.
 
 - Latest-save activation validates the exact SaveRecord returned by the latest-snapshot query rather than querying the database a second time; this prevents a concurrent append from changing which snapshot is actually validated during activation.
+
+- The latest-snapshot path uses `restore_verified_save_record` on the exact detached SaveRecord selected by `latest_save`, avoiding a second lookup between selection and verification.
