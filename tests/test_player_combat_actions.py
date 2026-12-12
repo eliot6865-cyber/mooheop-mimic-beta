@@ -302,3 +302,119 @@ def test_player_active_defense_rejects_incomplete_data_without_mutation():
             expected_world_tick=7,
         )
     assert session.snapshot() == before
+
+
+def npc_attack_session() -> GameSession:
+    from app.domain.models import TechniqueRecord
+    from app.services.combat import start_combat_encounter
+
+    session = combat_session_with_npc_evasion()
+    state = session.snapshot()
+    npc = state.npcs[0].model_copy(update={"martial_arts": [
+        *state.npcs[0].martial_arts,
+        MartialArtRecord(
+            martial_art_id="npc-sword",
+            name="기초검법",
+            category="검법",
+            martial_realm_stars=1,
+            overall_mastery_stars=1,
+            techniques=[TechniqueRecord(
+                technique_id="npc-slash",
+                name="횡베기",
+                kind="공격",
+                ap_cost=1,
+                mp_cost=5,
+                base_damage=20,
+                mastery_stars=1,
+            )],
+        ),
+    ]})
+    state = state.model_copy(update={"npcs": [npc], "combat_encounters": [], "events": []})
+    state = start_combat_encounter(
+        state, encounter_id="npc-fight", participant_ids=["npc", "player"],
+        turn_order=["npc", "player"], location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시", current_shijin=7,
+    )
+    return GameSession(state)
+
+
+def test_npc_hit_waits_for_explicit_player_response(monkeypatch):
+    import app.services.player_combat_actions as combat_module
+
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: 99)
+    session = npc_attack_session()
+    result = PlayerCombatActions(session).take_npc_turn(
+        encounter_id="npc-fight", expected_world_tick=7,
+    )
+    encounter = result.combat_encounters[0]
+    assert encounter.current_actor_id == "npc"
+    assert encounter.pending_attack is not None
+    assert encounter.pending_attack.target_id == "player"
+    assert encounter.pending_attack.hit_roll == 100
+    assert result.combat_actions == []
+    assert result.player.hp == 100
+
+
+def test_player_selects_successful_evasion_and_server_skips_critical_roll(monkeypatch):
+    import app.services.player_combat_actions as combat_module
+
+    rolls = iter([99, 99])
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: next(rolls))
+    session = npc_attack_session()
+    PlayerCombatActions(session).take_npc_turn(encounter_id="npc-fight", expected_world_tick=7)
+    result = PlayerCombatActions(session).respond_to_npc_attack(
+        encounter_id="npc-fight", response="evade", expected_world_tick=7,
+    )
+    action = result.combat_actions[-1]
+    assert action.actor_id == "npc"
+    assert action.evasion_selected is True
+    assert action.evasion_succeeded is True
+    assert action.critical_roll is None
+    assert action.damage == 0
+    assert result.combat_encounters[0].pending_attack is None
+    assert result.combat_encounters[0].ap_remaining["player"] == 1
+
+
+def test_player_can_stand_and_accept_incoming_attack(monkeypatch):
+    import app.services.player_combat_actions as combat_module
+
+    rolls = iter([99, 99])
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: next(rolls))
+    session = npc_attack_session()
+    PlayerCombatActions(session).take_npc_turn(encounter_id="npc-fight", expected_world_tick=7)
+    result = PlayerCombatActions(session).respond_to_npc_attack(
+        encounter_id="npc-fight", response="stand", expected_world_tick=7,
+    )
+    action = result.combat_actions[-1]
+    assert action.evasion_selected is False
+    assert action.evasion_attempted is False
+    assert action.critical_roll == 100
+    assert result.combat_encounters[0].ap_remaining["player"] == 2
+    assert result.combat_encounters[0].pending_attack is None
+
+
+def test_pending_npc_attack_rejects_invalid_or_stale_player_response_atomically(monkeypatch):
+    import app.services.player_combat_actions as combat_module
+
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: 99)
+    session = npc_attack_session()
+    actions = PlayerCombatActions(session)
+    actions.take_npc_turn(encounter_id="npc-fight", expected_world_tick=7)
+    before = session.snapshot()
+    with pytest.raises(ValueError, match="response must"):
+        actions.respond_to_npc_attack(encounter_id="npc-fight", response="counter", expected_world_tick=7)
+    with pytest.raises(ValueError, match="world clock changed"):
+        actions.respond_to_npc_attack(encounter_id="npc-fight", response="stand", expected_world_tick=6)
+    assert session.snapshot() == before
+
+
+def test_pending_npc_attack_requires_player_to_choose_evasion_or_stand():
+    session = npc_attack_session()
+    actions = PlayerCombatActions(session)
+    before = session.snapshot()
+    with pytest.raises(ValueError, match="no affordable attack technique"):
+        # Remove the NPC's attack data; an incomplete technique is never guessed.
+        state = session.snapshot()
+        npc = state.npcs[0].model_copy(update={"martial_arts": state.npcs[0].martial_arts[:1]})
+        session._state = state.model_copy(update={"npcs": [npc]})
+        actions.take_npc_turn(encounter_id="npc-fight", expected_world_tick=7)
