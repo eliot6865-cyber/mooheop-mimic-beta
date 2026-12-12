@@ -1930,3 +1930,31 @@ def test_information_ledger_rejects_missing_source_event():
     )
     with pytest.raises(ValidationError, match="unknown source event"):
         npc_state(info=info)
+
+
+
+@pytest.mark.parametrize(
+    "overrides,match",
+    [
+        ({"sender_id": "player"}, "sender and recipient must differ"),
+        ({"arrival_at_shijin": -1}, "greater than or equal to 0"),
+        ({"arrival_at_shijin": 0, "sent_at_shijin": 1}, "arrival cannot precede its send time"),
+        ({"delivered_at_shijin": 2}, "unsent message cannot be marked delivered"),
+        ({"sent": True, "delivered_at_shijin": 1}, "delivery cannot precede its route arrival"),
+    ],
+)
+def test_message_record_rejects_invalid_participants_and_timeline(overrides, match):
+    values = {
+        "message_id": "message-invalid",
+        "sender_id": "npc-a",
+        "recipient_id": "player",
+        "route_id": "route-ab",
+        "origin_location_id": "place-a",
+        "destination_location_id": "place-b",
+        "information_ids": ["info-1"],
+        "sent_at_shijin": 0,
+        "arrival_at_shijin": 2,
+    }
+    values.update(overrides)
+    with pytest.raises(ValidationError, match=match):
+        NpcMessageRecord(**values)
