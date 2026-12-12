@@ -34,6 +34,7 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert "character_creation_rules_incomplete" in payload["blockers"]
     assert "gameplay_action_api_and_ui_integration" in payload["blockers"]
     assert "external_save_validator" in payload["blockers"]
+    assert "verified_save_activation_and_rollback" in payload["blockers"]
     assert set(payload["blockers"]) == set(payload["blocker_messages"])
     assert all(payload["blocker_messages"].values())
 
