@@ -111,3 +111,73 @@ def test_defeating_one_opponent_does_not_end_multi_enemy_combat():
     assert encounter.current_actor_id == "npc-b"
     assert encounter.ap_remaining["npc-a"] == 0
     assert encounter.ap_remaining["npc-b"] == 2
+
+
+def test_three_general_opponents_are_recorded_as_one_tactical_group():
+    from app.domain.models import CharacterRecord
+
+    player = fighter("player", "주인공", agi=80, arts=[player_attack_art()])
+    npc_a = fighter("npc-a", "적졸 A")
+    npc_b = fighter("npc-b", "적졸 B")
+    npc_c = fighter("npc-c", "적졸 C")
+    state = GameState(player=player, npcs=[npc_a, npc_b, npc_c], world_tick_shijin=7)
+    started = start_combat_encounter(
+        state,
+        encounter_id="group-fight",
+        participant_ids=["player", "npc-a", "npc-b", "npc-c"],
+        turn_order=["player", "npc-a", "npc-b", "npc-c"],
+        side_by_participant={
+            "player": "player-side",
+            "npc-a": "enemy-side",
+            "npc-b": "enemy-side",
+            "npc-c": "enemy-side",
+        },
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+    groups = started.combat_encounters[0].combat_groups
+    enemy_group = next(group for group in groups if group.side_id == "enemy-side")
+    assert enemy_group.handling == "집단"
+    assert set(enemy_group.participant_ids) == {"npc-a", "npc-b", "npc-c"}
+    assert next(group for group in groups if group.side_id == "player-side").handling == "개별"
+
+
+def test_key_enemy_remains_individual_while_general_opponents_form_group():
+    from app.domain.models import CharacterRecord
+
+    player = fighter("player", "주인공", arts=[player_attack_art()])
+    leader = CharacterRecord(
+        character_id="leader",
+        name="흑풍채 장로",
+        occupation="장로",
+        realm="삼류",
+        realm_stage="초입",
+        hp=100,
+        mp=100,
+        core_stats={"STR": 40, "AGI": 60, "STA": 40, "DUR": 30, "SENSE": 50},
+        location="yard",
+    )
+    npc_a = fighter("npc-a", "산적 A")
+    npc_b = fighter("npc-b", "산적 B")
+    state = GameState(player=player, npcs=[leader, npc_a, npc_b], world_tick_shijin=7)
+    started = start_combat_encounter(
+        state,
+        encounter_id="leader-group-fight",
+        participant_ids=["player", "leader", "npc-a", "npc-b"],
+        turn_order=["player", "leader", "npc-a", "npc-b"],
+        side_by_participant={
+            "player": "player-side",
+            "leader": "enemy-side",
+            "npc-a": "enemy-side",
+            "npc-b": "enemy-side",
+        },
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+    groups = started.combat_encounters[0].combat_groups
+    leader_group = next(group for group in groups if "leader" in group.participant_ids)
+    enemy_group = next(group for group in groups if group.side_id == "enemy-side" and group.handling == "집단")
+    assert leader_group.handling == "개별"
+    assert enemy_group.participant_ids == ["npc-a", "npc-b"]
