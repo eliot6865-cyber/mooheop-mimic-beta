@@ -356,7 +356,28 @@ def test_player_family_history_limits_lineage_to_records_involving_player():
             ),
         ],
     )
-    state = GameState.model_validate({**state.model_dump(), "families": [family.model_dump()]})
+    family_events = [
+        EventRecord(
+            event_id=event_id,
+            occurred_at="시각",
+            related_entities=related,
+            event_type=event_type,
+            result="기록",
+        )
+        for event_id, related, event_type in [
+            ("marriage-event", ["player", "npc"], "혼인"),
+            ("other-marriage-event", ["npc", "npc2"], "혼인"),
+            ("birth-player", ["npc", "player"], "출생"),
+            ("birth-other", ["npc", "npc2"], "출생"),
+            ("succession-player-event", ["npc", "player"], "가주 승계"),
+            ("succession-other-event", ["npc", "npc2"], "가주 승계"),
+        ]
+    ]
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "families": [family.model_dump()],
+        "events": family_events,
+    })
     history = get_player_family_history(state)
     assert len(history) == 1
     assert history[0]["family_id"] == "family-1"
