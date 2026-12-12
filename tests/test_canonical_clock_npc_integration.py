@@ -65,7 +65,7 @@ def test_canonical_clock_runs_scheduled_npc_travel_and_updates_location_at_arriv
 
     assert advanced.world_tick_shijin == 3
     assert advanced.world_state["last_known_shijin"] == 3
-    assert advanced.world_state["last_known_datetime"] == "서기 900년 1월 2일 축시"
+    assert advanced.world_state["last_known_datetime"] == "서기 900년 1월 2일 묘시"
     assert advanced.npc_schedules[0].status == "executed"
     assert advanced.schedule_executions[0].executed_at_shijin == 1
     assert advanced.npc_travels[0].elapsed_shijin == 2
