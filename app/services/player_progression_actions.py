@@ -6,6 +6,8 @@ infer training quality, or decide whether a breakthrough succeeded.
 from app.domain.models import GameState
 from app.services.character_progression import (
     apply_core_stat_xp,
+    apply_hp_recovery,
+    apply_mp_recovery,
     apply_martial_art_mastery_xp,
     advance_cultivation_substage,
     resolve_character_realm_breakthrough,
@@ -104,6 +106,62 @@ class PlayerProgressionActions:
                 constitution_bonus=constitution_bonus,
                 permanent_hp_bonus=permanent_hp_bonus,
             ),
+            expected_world_tick=expected_world_tick,
+        )
+
+
+    def recover(
+        self,
+        activity: str,
+        elapsed_shijin: int,
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Apply canonical rest/sleep/meditation recovery with one world-time transition.
+
+        Rest and sleep recover HP and use the general-rest MP rate. Focused
+        meditation recovers MP only. Injuries and status conditions are never
+        treated by this action.
+        """
+        recovery_modes = {
+            "rest": ("rest", "rest"),
+            "sleep": ("sleep", "rest"),
+            "meditation": (None, "meditation"),
+        }
+        if activity not in recovery_modes:
+            raise ValueError("activity must be rest, sleep, or meditation")
+        hp_activity, mp_activity = recovery_modes[activity]
+
+        def apply_recovery(state: GameState) -> GameState:
+            if state.player is None:
+                raise ValueError("player character has not been created")
+            player_id = state.player.character_id
+            if any(
+                encounter.status == "진행중" and player_id in encounter.participant_ids
+                for encounter in state.combat_encounters
+            ):
+                raise ValueError("recovery cannot be performed during active combat")
+            player = state.player
+            if player.max_hp is None or player.max_mp is None:
+                raise ValueError("known maximum HP and MP are required for recovery")
+            if hp_activity is not None:
+                player = apply_hp_recovery(
+                    player,
+                    max_hp=player.max_hp,
+                    activity=hp_activity,
+                    duration_shijin=elapsed_shijin,
+                )
+            player = apply_mp_recovery(
+                player,
+                max_mp=player.max_mp,
+                activity=mp_activity,
+                duration_shijin=elapsed_shijin,
+            )
+            return state.model_copy(update={"player": player})
+
+        return self._session.advance_time_with_action(
+            elapsed_shijin,
+            apply_recovery,
             expected_world_tick=expected_world_tick,
         )
 
