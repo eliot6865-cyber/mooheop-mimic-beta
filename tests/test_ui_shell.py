@@ -245,3 +245,10 @@ def test_character_draft_ui_restores_saved_form_and_exposes_server_rerolls():
     assert "이 결과로 캐릭터 확정" in page.text
     assert "/api/v1/character-creation/draft" in script.text
     assert "저장된 캐릭터 생성 초안 불러옴" in script.text
+
+
+def test_correspondence_panel_displays_only_player_known_information_and_message_history():
+    script = client.get("/static/app.js").text
+    assert '26: ["known_information", "플레이어가 확인한 정보와 전달 가능한 정보"]' in script
+    assert "messages: playerReadModel.messages || []" in script
+    assert "본인에게 실제 발신·도착한 서신 이력" in script
