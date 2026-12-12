@@ -607,12 +607,12 @@ def _matching_npc_opportunity_quest_id(
     state: GameState,
     *,
     npc_id: str,
-    opportunity_id: str,
+    related_entity_ids: set[str],
     action_type: str,
 ) -> str | None:
     """Return one unambiguous active quest whose structured evidence matches this action."""
     actionable_events = {
-        "travel": {"기연 발견", "기연 획득"},
+        "travel": {"기연 발견", "기연 획득", "NPC 이동 시작"},
         "discover": {"기연 발견", "기연 획득"},
         "acquire": {"기연 획득"},
     }.get(action_type, set())
@@ -638,14 +638,18 @@ def _matching_npc_opportunity_quest_id(
             event_type = requirement.get("event_type")
             if event_type not in actionable_events:
                 continue
-            if requirement.get("related_entity_id") != opportunity_id:
+            if requirement.get("related_entity_id") not in related_entity_ids:
                 continue
             if requirement.get("actor_id") not in (None, npc_id):
                 continue
             minimum_count = requirement.get("minimum_count", 1)
             if isinstance(minimum_count, bool) or minimum_count != 1:
                 continue
-            expected_result = "획득" if event_type == "기연 획득" else "발견"
+            expected_result = {
+                "기연 획득": "획득",
+                "기연 발견": "발견",
+                "NPC 이동 시작": "이동중",
+            }[event_type]
             if requirement.get("result_equals") not in (None, expected_result):
                 continue
             candidates.add(quest.quest_id)
@@ -787,7 +791,11 @@ def generate_npc_opportunity_goals(
             quest_id = _matching_npc_opportunity_quest_id(
                 state,
                 npc_id=npc.character_id,
-                opportunity_id=opportunity.opportunity_id,
+                related_entity_ids=(
+                    {opportunity.opportunity_id, target_id}
+                    if action_type == "travel"
+                    else {opportunity.opportunity_id}
+                ),
                 action_type=action_type,
             )
             existing_goal = next((
