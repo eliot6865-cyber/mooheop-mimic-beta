@@ -1377,6 +1377,15 @@ class GameState(CanonicalModel):
                     raise ValueError(f"family {family.family_id} parentage references a non-member")
                 if relation.born_at_shijin > self.world_tick_shijin:
                     raise ValueError(f"family {family.family_id} birth is ahead of the world clock")
+                child = character_by_id[relation.child_id]
+                if child.birth_tick is not None and child.birth_tick != relation.born_at_shijin:
+                    raise ValueError(f"family {family.family_id} birth time differs from the child's birth tick")
+                if any(
+                    character_by_id[parent_id].birth_tick is not None
+                    and character_by_id[parent_id].birth_tick > relation.born_at_shijin
+                    for parent_id in relation.parent_ids
+                ):
+                    raise ValueError(f"family {family.family_id} parent was born after the child")
                 birth_event = events_by_id.get(relation.event_id)
                 if (
                     birth_event is None
