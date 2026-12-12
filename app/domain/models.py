@@ -769,6 +769,7 @@ class GameState(CanonicalModel):
         npc_goals_by_id = {goal.goal_id: goal for goal in self.npc_goals}
         npc_schedules_by_id = {schedule.schedule_id: schedule for schedule in self.npc_schedules}
         npc_travels_by_id = {travel.travel_id: travel for travel in self.npc_travels}
+        routes_by_id = {route.route_id: route for route in self.travel_routes}
         for schedule in self.npc_schedules:
             if schedule.goal_id is not None:
                 goal = npc_goals_by_id.get(schedule.goal_id)
@@ -873,7 +874,6 @@ class GameState(CanonicalModel):
                 or event.location != encounter.location_id
             ):
                 raise ValueError(f"combat action {action.action_id} has an invalid event reference")
-        routes_by_id = {route.route_id: route for route in self.travel_routes}
         for goal in self.npc_goals:
             if goal.npc_id not in npc_ids:
                 raise ValueError(f"NPC goal {goal.goal_id} references an unknown NPC")
@@ -881,8 +881,6 @@ class GameState(CanonicalModel):
                 raise ValueError(f"NPC goal {goal.goal_id} references an unknown source event")
             if goal.created_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"NPC goal {goal.goal_id} is ahead of the world clock")
-            if goal.completed_at_shijin is not None and goal.completed_at_shijin > self.world_tick_shijin:
-                raise ValueError(f"NPC goal {goal.goal_id} completion is ahead of the world clock")
             if goal.status == "활성":
                 if goal.schedule_id is not None:
                     raise ValueError(f"active NPC goal {goal.goal_id} cannot have a schedule")
@@ -916,6 +914,8 @@ class GameState(CanonicalModel):
                         raise ValueError(
                             f"NPC goal {goal.goal_id} completion time must match its schedule execution"
                         )
+                if goal.completed_at_shijin is not None and goal.completed_at_shijin > self.world_tick_shijin:
+                    raise ValueError(f"NPC goal {goal.goal_id} completion is ahead of the world clock")
 
         from app.services.rewards import calculate_contribution_score, distribute_integer_reward
 
