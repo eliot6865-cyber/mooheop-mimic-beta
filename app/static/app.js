@@ -383,7 +383,7 @@
     } catch (error) {
       campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
     } finally {
-      campaignCreateSubmit.disabled = false;
+      campaignCreateSubmit.disabled = Boolean(characterCreationDraft);
     }
   });
 
@@ -942,7 +942,8 @@
       lines.push(
         "",
         `체질 희귀도: ${result.constitution_rarity.rarity} (D1000 ${result.constitution_rarity.roll})`,
-        "세부 체질 유형과 실제 효과는 미확정"
+        `세부 체질: ${result.constitution_rarity.subtype} · 속성 ${result.constitution_rarity.attribute}`,
+        `효과: ${result.constitution_rarity.mechanical_effect}`
       );
     }
     if (result.yin_yang_tendency) {
@@ -999,6 +1000,11 @@
       campaignCreateSubmit.disabled = false;
       return;
     }
+    campaignCreateForm.querySelector("input[name='name']").value = characterCreationDraft.name;
+    campaignCreateForm.querySelector("input[name='age']").value = characterCreationDraft.age;
+    campaignCreateForm.querySelector("input[name='gender']").value = characterCreationDraft.gender;
+    backgroundSelect.value = characterCreationDraft.background_id;
+    renderStartingBackground();
     campaignCreateSubmit.disabled = true;
     for (const input of campaignCreateForm.querySelectorAll("input")) input.disabled = true;
     backgroundSelect.disabled = true;
