@@ -133,3 +133,67 @@ def test_childbirth_sets_newborn_age_and_birth_tick():
     child = next(npc for npc in updated.npcs if npc.character_id == "c")
     assert child.age == 0
     assert child.birth_tick == 10
+
+
+def test_game_state_rejects_marriage_event_with_wrong_type_or_partners():
+    state = create_family(
+        _state(), family_id="f1", name="가문", founder_id="a",
+        event=_event("family-create", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f1", marriage_id="m1", partner_ids=["a", "b"],
+        event=_event("marriage-event", "혼인", "a", "b"), current_shijin=10,
+    )
+    tampered = [
+        event.model_copy(update={"event_type": "출생"}).model_dump()
+        if event.event_id == "marriage-event" else event.model_dump()
+        for event in state.events
+    ]
+    with pytest.raises(ValueError, match="invalid marriage event"):
+        GameState.model_validate({**state.model_dump(), "events": tampered})
+
+
+def test_game_state_rejects_birth_event_missing_parent_or_child_reference():
+    state = create_family(
+        _state(), family_id="f1", name="가문", founder_id="a",
+        event=_event("family-create", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f1", marriage_id="m1", partner_ids=["a", "b"],
+        event=_event("marriage-event", "혼인", "a", "b"), current_shijin=10,
+    )
+    state = record_childbirth(
+        state, family_id="f1", relation_id="r1", parent_ids=["a", "b"],
+        child_id="c", event=_event("birth-event", "출생", "a", "b", "c"),
+        current_shijin=10,
+    )
+    tampered = [
+        event.model_copy(update={"related_entities": ["a", "b"]}).model_dump()
+        if event.event_id == "birth-event" else event.model_dump()
+        for event in state.events
+    ]
+    with pytest.raises(ValueError, match="invalid birth event"):
+        GameState.model_validate({**state.model_dump(), "events": tampered})
+
+
+def test_game_state_rejects_succession_event_with_wrong_type_or_participants():
+    state = create_family(
+        _state(), family_id="f1", name="가문", founder_id="a",
+        event=_event("family-create", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f1", marriage_id="m1", partner_ids=["a", "b"],
+        event=_event("marriage-event", "혼인", "a", "b"), current_shijin=10,
+    )
+    state = record_succession(
+        state, family_id="f1", succession_id="s1", predecessor_id="a",
+        successor_id="b", event=_event("succession-event", "가주 승계", "a", "b"),
+        current_shijin=10,
+    )
+    tampered = [
+        event.model_copy(update={"event_type": "혼인"}).model_dump()
+        if event.event_id == "succession-event" else event.model_dump()
+        for event in state.events
+    ]
+    with pytest.raises(ValueError, match="invalid succession event"):
+        GameState.model_validate({**state.model_dump(), "events": tampered})

@@ -1326,22 +1326,37 @@ class GameState(CanonicalModel):
                     raise ValueError(f"family {family.family_id} marriage references a non-member")
                 if marriage.married_at_shijin > self.world_tick_shijin or (marriage.ended_at_shijin is not None and marriage.ended_at_shijin > self.world_tick_shijin):
                     raise ValueError(f"family {family.family_id} marriage timestamp is ahead of the world clock")
-                if marriage.event_id not in event_ids_set:
-                    raise ValueError(f"family {family.family_id} marriage references an unknown event")
+                marriage_event = events_by_id.get(marriage.event_id)
+                if (
+                    marriage_event is None
+                    or marriage_event.event_type != "혼인"
+                    or not set(marriage.partner_ids).issubset(set(marriage_event.related_entities))
+                ):
+                    raise ValueError(f"family {family.family_id} has an invalid marriage event")
             for relation in family.parent_child:
                 if relation.child_id not in members or not set(relation.parent_ids).issubset(members):
                     raise ValueError(f"family {family.family_id} parentage references a non-member")
                 if relation.born_at_shijin > self.world_tick_shijin:
                     raise ValueError(f"family {family.family_id} birth is ahead of the world clock")
-                if relation.event_id not in event_ids_set:
-                    raise ValueError(f"family {family.family_id} birth references an unknown event")
+                birth_event = events_by_id.get(relation.event_id)
+                if (
+                    birth_event is None
+                    or birth_event.event_type != "출생"
+                    or not {relation.child_id, *relation.parent_ids}.issubset(set(birth_event.related_entities))
+                ):
+                    raise ValueError(f"family {family.family_id} has an invalid birth event")
             for succession in family.succession_history:
                 if succession.predecessor_id not in members or succession.successor_id not in members:
                     raise ValueError(f"family {family.family_id} succession references a non-member")
                 if succession.occurred_at_shijin > self.world_tick_shijin:
                     raise ValueError(f"family {family.family_id} succession is ahead of the world clock")
-                if succession.event_id not in event_ids_set:
-                    raise ValueError(f"family {family.family_id} succession references an unknown event")
+                succession_event = events_by_id.get(succession.event_id)
+                if (
+                    succession_event is None
+                    or succession_event.event_type != "가주 승계"
+                    or not {succession.predecessor_id, succession.successor_id}.issubset(set(succession_event.related_entities))
+                ):
+                    raise ValueError(f"family {family.family_id} has an invalid succession event")
 
         for relationship in self.relationships:
             if relationship.subject_id not in character_by_id or relationship.target_id not in character_by_id:
