@@ -2852,3 +2852,83 @@ def test_game_state_rejects_npc_schedule_that_diverges_from_its_goal(field, valu
             **planned.model_dump(),
             "npc_schedules": [schedule.model_dump()],
         })
+
+
+def test_completed_immediate_npc_goal_timestamp_must_match_schedule_execution():
+    state = npc_state()
+    opportunity = OpportunityRecord(
+        opportunity_id="goal-time-opportunity",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    goal = NpcGoalRecord(
+        goal_id="goal-time-check",
+        npc_id="npc-a",
+        goal_type="기연 발견",
+        description="기연을 조사한다",
+        priority=70,
+        urgency=30,
+        created_at_shijin=0,
+        action_type="discover",
+        target_id=opportunity.opportunity_id,
+        precondition_key="opportunity_open",
+        source_event_id="source-event",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "opportunities": [opportunity.model_dump()],
+        "npc_goals": [goal.model_dump()],
+    })
+    scheduled = plan_npc_goal_schedules(state, current_shijin=0)
+    executed = execute_npc_schedule(
+        scheduled,
+        schedule_id=scheduled.npc_schedules[0].schedule_id,
+        current_shijin=0,
+        occurred_at="0900-01-01T23:00:00",
+        world_preconditions={"opportunity_open": True},
+    )
+    completed = executed.npc_goals[0].model_copy(update={"completed_at_shijin": 1})
+    with pytest.raises(ValidationError, match="completion time must match"):
+        GameState.model_validate({
+            **executed.model_dump(),
+            "npc_goals": [completed.model_dump()],
+        })
+
+
+def test_completed_travel_npc_goal_timestamp_must_match_route_arrival():
+    state = npc_state()
+    route = route_record()
+    goal = NpcGoalRecord(
+        goal_id="goal-travel-time-check",
+        npc_id="npc-a",
+        goal_type="이동",
+        description="목적지로 이동한다",
+        priority=70,
+        urgency=30,
+        created_at_shijin=0,
+        action_type="travel",
+        target_id=route.route_id,
+        precondition_key="travel_ready",
+        source_event_id="source-event",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "travel_routes": [route.model_dump()],
+        "npc_goals": [goal.model_dump()],
+    })
+    scheduled = plan_npc_goal_schedules(state, current_shijin=0)
+    started = execute_npc_schedule(
+        scheduled,
+        schedule_id=scheduled.npc_schedules[0].schedule_id,
+        current_shijin=0,
+        occurred_at="0900-01-01T23:00:00",
+        world_preconditions={"travel_ready": True},
+    )
+    arrived = advance_npc_travels(started, route.total_travel_time_shijin)
+    tampered = arrived.npc_goals[0].model_copy(update={"completed_at_shijin": 1})
+    with pytest.raises(ValidationError, match="completion time must match route arrival"):
+        GameState.model_validate({
+            **arrived.model_dump(),
+            "npc_goals": [tampered.model_dump()],
+        })
