@@ -5,6 +5,7 @@ Unverified snapshots are durable but are never activated after a process restart
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from app.domain.models import GameState
@@ -19,9 +20,14 @@ class UnverifiedSaveOnRestart(RuntimeError):
 class AccountSessionRegistry:
     """Provide one in-process GameSession per authenticated account."""
 
-    def __init__(self, database_path: str | Path) -> None:
-        path = Path(database_path)
-        if str(database_path).strip() in {"", ":memory:"}:
+    def __init__(self, database_path: str | Path | None = None) -> None:
+        self._temporary_directory = None
+        if database_path is None:
+            self._temporary_directory = TemporaryDirectory(prefix="wuxia-test-saves-")
+            path = Path(self._temporary_directory.name) / "saves.sqlite3"
+        else:
+            path = Path(database_path)
+        if str(path).strip() in {"", ":memory:"}:
             raise ValueError("database_path must be a persistent SQLite file")
         path.parent.mkdir(parents=True, exist_ok=True)
         self._store = SQLiteSaveStore(path)
