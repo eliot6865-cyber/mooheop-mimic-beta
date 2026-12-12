@@ -26,6 +26,11 @@ jobs:
           git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
 
+      - name: Check browser JavaScript syntax
+        run: |
+          node --check app/static/app.js
+          node --check app/static/character-setup.js
+
       - name: Install project and test dependencies
         run: |
           python3 -m venv .venv
