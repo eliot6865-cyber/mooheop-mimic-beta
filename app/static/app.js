@@ -54,6 +54,7 @@
   const playerTravelResult = document.getElementById("player-travel-result");
   const playerRecoveryForm = document.getElementById("player-recovery-form");
   const playerRecoveryResult = document.getElementById("player-recovery-result");
+  const questCompleteControls = document.getElementById("quest-complete-controls");
   const questAcceptControls = document.getElementById("quest-accept-controls");
   const questAcceptForm = document.getElementById("quest-accept-form");
   const questAcceptResult = document.getElementById("quest-accept-result");
@@ -170,6 +171,7 @@
     playerTravelControls.hidden = index !== 19;
     playerOpportunityControls.hidden = index !== 25;
     questAcceptControls.hidden = index !== 13;
+    questCompleteControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     questClaimControls.hidden = index !== 13;
     informationShareControls.hidden = index !== 26;
