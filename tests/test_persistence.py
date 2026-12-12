@@ -234,6 +234,27 @@ def test_sqlite_save_store_reinstalls_append_only_triggers_on_reopen(tmp_path):
     assert reopened_store.load("account-a", "survives-reopen").save_id == "survives-reopen"
 
 
+def test_sqlite_save_store_concurrent_distinct_appends_preserve_every_record(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    store = SQLiteSaveStore(tmp_path / "concurrent-distinct-saves.sqlite3")
+    workers = 8
+    start = Barrier(workers)
+
+    def append_distinct(index):
+        start.wait(timeout=10)
+        store.save("account-a", save_record(f"save-{index}"))
+        return f"save-{index}"
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        saved_ids = list(executor.map(append_distinct, range(workers)))
+
+    persisted_ids = [record.save_id for record in store.list_saves("account-a")]
+    assert set(persisted_ids) == set(saved_ids)
+    assert len(persisted_ids) == workers
+
+
 def test_sqlite_save_store_concurrent_duplicate_append_has_exactly_one_winner(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
