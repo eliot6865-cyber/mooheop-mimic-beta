@@ -11,6 +11,7 @@ from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_inventory_actions import PlayerInventoryActions
 from app.services.player_quest_actions import PlayerQuestActions
 from app.services.player_relationship_actions import PlayerRelationshipActions
+from app.services.player_trade_actions import PlayerTradeActions
 from app.services.session import GameSession
 
 
@@ -20,9 +21,10 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
             character_id="player",
             name="주인공",
             currency_wen=1000,
+            location="장안",
             core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
         ),
-        npcs=[CharacterRecord(character_id="npc", name="동행인", currency_wen=200)],
+        npcs=[CharacterRecord(character_id="npc", name="동행인", currency_wen=200, location="장안")],
         quests=[QuestRecord(
             quest_id="quest-1",
             acceptance_mode="협력",
@@ -30,6 +32,16 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
             objective="산길의 흔적을 조사한다",
         )],
         items=[ItemRecord(
+            item_id="item-2",
+            category="도구",
+            name="횃불",
+            quantity=1,
+            weight=1,
+            owner_id="npc",
+            holder_id="npc",
+            current_location="장안",
+            acquisition_event_id="item-2-acquired",
+        ), ItemRecord(
             item_id="item-1",
             category="도구",
             name="밧줄",
@@ -41,6 +53,13 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
             acquisition_event_id="item-acquired",
         )],
         events=[EventRecord(
+            event_id="item-2-acquired",
+            occurred_at="서기 900년 1월 1일 자시",
+            location="장안",
+            related_entities=["item-2", "npc"],
+            event_type="물품 획득",
+            result="횃불 획득",
+        ), EventRecord(
             event_id="item-acquired",
             occurred_at="서기 900년 1월 1일 자시",
             location="장안",
@@ -100,25 +119,42 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
         expected_world_tick=0,
     )
 
+    PlayerTradeActions(session).settle(
+        trade_id="trade-1",
+        buyer_id="player",
+        seller_id="npc",
+        item_id="item-2",
+        amount_wen=100,
+        trade_location_id="장안",
+        buyer_agreed=True,
+        seller_agreed=True,
+        currency_transaction_id="trade-payment-1",
+        currency_event_id="trade-payment-event",
+        item_event_id="trade-item-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        expected_world_tick=0,
+    )
+
     view = session.read_player_view()
     assert [entry["quest"]["quest_id"] for entry in view["quest_journal"]] == ["quest-1"]
-    assert view["inventory"]["held"] == []
+    assert [item["item_id"] for item in view["inventory"]["held"]] == ["item-2"]
     assert view["inventory"]["owned_elsewhere"] == []
-    assert view["economy"]["balance_wen"] == 700
+    assert view["economy"]["balance_wen"] == 600
+    assert [trade["trade_id"] for trade in view["economy"]["completed_trades"]] == ["trade-1"]
     assert [
         (tx["from_character_id"], tx["to_character_id"], tx["amount_wen"])
         for tx in view["economy"]["transactions"]
-    ] == [("player", "npc", 300)]
+    ] == [("player", "npc", 300), ("player", "npc", 100)]
     assert [
         (entry["subject_id"], entry["target_id"], entry["affection"])
         for entry in view["relationships"]
     ] == [("player", "npc", 15)]
     assert {event["event_id"] for event in view["chronicle"]} >= {
-        "relationship-1", "item-gifted", "currency-gifted",
+        "relationship-1", "item-gifted", "currency-gifted", "trade-payment-event", "trade-item-event",
     }
 
     # Returned projections are detached; editing one cannot mutate the live session.
     view["relationships"][0]["affection"] = -100
     assert session.snapshot().relationships[0].affection == 15
-    assert session.snapshot().player.currency_wen == 700
-    assert session.snapshot().npcs[0].currency_wen == 500
+    assert session.snapshot().player.currency_wen == 600
+    assert session.snapshot().npcs[0].currency_wen == 600
