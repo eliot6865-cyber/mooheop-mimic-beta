@@ -45,6 +45,10 @@
   const advanceWorldTimeButton = document.getElementById("advance-world-time");
   const worldTimeActionResult = document.getElementById("world-time-action-result");
   const playerRecoveryControls = document.getElementById("player-recovery-controls");
+  const playerTravelControls = document.getElementById("player-travel-controls");
+  const playerTravelForm = document.getElementById("player-travel-form");
+  const playerTravelStop = document.getElementById("player-travel-stop");
+  const playerTravelResult = document.getElementById("player-travel-result");
   const playerRecoveryForm = document.getElementById("player-recovery-form");
   const playerRecoveryResult = document.getElementById("player-recovery-result");
   const questAcceptControls = document.getElementById("quest-accept-controls");
@@ -75,6 +79,7 @@
     16: ["save_records", "계정별 저장본과 검증 상태"],
     17: ["character_sheet", "경지·체질·경맥·단전·능력치·무공 성장 정보"],
     18: ["economy", "개인 화폐 및 거래 기록"],
+    19: ["player_travel", "현재 이동·경로·거리·시진·도착 기록"],
 
     25: ["opportunity_journal", "발견한 기연 및 단서"],
     26: ["known_information", "플레이어가 확인한 정보와 전달 가능한 정보"],
@@ -154,6 +159,7 @@
     const entry = playerPanelData[index];
     playerDataTitle.textContent = panels[index][0];
     playerRecoveryControls.hidden = index !== 21;
+    playerTravelControls.hidden = index !== 19;
     questAcceptControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     informationShareControls.hidden = index !== 26;
@@ -184,7 +190,9 @@
     } else {
       const [path, description] = entry;
       const value = path.split(".").reduce((current, key) => current && current[key], playerReadModel);
-      const displayedValue = index === 13
+      const displayedValue = index === 19
+        ? { travel_records: value, available_destinations: playerReadModel.travel_destinations || [] }
+        : index === 13
         ? { available_quests: value, participation_journal: playerReadModel.quest_journal || [] }
         : index === 14
           ? { public_rumors: value }
@@ -687,6 +695,55 @@
       resultNode.textContent = `수련 실패: ${error.message}`;
     } finally {
       submit.disabled = false;
+    }
+  });
+
+
+  async function submitPlayerTravel(path, payload, resultMessage) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+    playerReadModel = result.player;
+    playerTravelResult.textContent = resultMessage;
+    renderPlayerPanel(currentPanelIndex);
+  }
+
+  playerTravelForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!playerReadModel || !playerTravelForm.reportValidity()) return;
+    const submit = playerTravelForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    playerTravelResult.textContent = "정본 경로와 소지 중량을 확인하고 이동을 시작합니다...";
+    try {
+      await submitPlayerTravel("/api/v1/player/actions/travel/start", {
+        destination_location_id: String(new FormData(playerTravelForm).get("destination_location_id")).trim(),
+        expected_world_tick: playerReadModel.dashboard.world_clock.tick
+      }, "이동을 시작했습니다. 세계 시계가 진행되면 현재 위치가 갱신됩니다.");
+    } catch (error) {
+      playerTravelResult.textContent = `이동 시작 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  playerTravelStop.addEventListener("click", async () => {
+    if (!playerReadModel) return;
+    playerTravelStop.disabled = true;
+    playerTravelResult.textContent = "현재 위치에서 이동을 중단합니다...";
+    try {
+      await submitPlayerTravel("/api/v1/player/actions/travel/stop", {
+        elapsed_shijin: 1,
+        expected_world_tick: playerReadModel.dashboard.world_clock.tick
+      }, "현재 위치에서 이동을 중단했습니다.");
+    } catch (error) {
+      playerTravelResult.textContent = `이동 중단 실패: ${error.message}`;
+    } finally {
+      playerTravelStop.disabled = false;
     }
   });
 

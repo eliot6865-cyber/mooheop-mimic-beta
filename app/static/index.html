@@ -223,6 +223,16 @@
           <button type="button" id="advance-world-time" class="preview-submit">시간 1시진 경과</button>
         </div>
         <p id="world-time-action-result" class="pending-footnote" role="status">세계 시계 진행은 기존 NPC·일정 자동 처리 규칙을 실행합니다.</p>
+        <div id="player-travel-controls" class="preview-card" hidden>
+          <h4>경로 이동</h4>
+          <p>목적지만 선택하면 서버가 정본 경로와 소지 중량을 기준으로 이동 시간·위치를 계산합니다. 이동 중 세계 시계가 진행되면 실제 위치가 갱신됩니다.</p>
+          <form id="player-travel-form">
+            <label>목적지 ID <input id="player-travel-destination" name="destination_location_id" type="text" minlength="1" maxlength="128" required></label>
+            <button type="submit" class="preview-submit">이동 시작</button>
+          </form>
+          <button type="button" id="player-travel-stop" class="preview-submit">현재 위치에서 이동 중단</button>
+          <p id="player-travel-result" class="pending-footnote" role="status">이동 가능한 목적지는 지역 도감과 정본 경로 자료를 기준으로 확인하세요.</p>
+        </div>
         <div id="player-recovery-controls" class="preview-card" hidden>
           <h4>휴식·수면·집중 좌공</h4>
           <p>선택한 활동 시간만큼 세계 시계와 NPC 일정을 함께 진행하고 정본 HP/MP 회복량을 적용합니다. 부상·상태 이상은 자동 치료되지 않습니다.</p>

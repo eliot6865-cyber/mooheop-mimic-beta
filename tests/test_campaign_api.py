@@ -395,6 +395,8 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/player/actions/combat/npc-turn", "POST"),
         ("/api/v1/player/actions/combat/respond", "POST"),
         ("/api/v1/player/actions/train", "POST"),
+        ("/api/v1/player/actions/travel/start", "POST"),
+        ("/api/v1/player/actions/travel/stop", "POST"),
         ("/api/v1/player/actions/recover", "POST"),
         ("/api/v1/player/actions/accept-quest", "POST"),
         ("/api/v1/player/actions/abandon-quest", "POST"),
@@ -600,3 +602,16 @@ def test_campaign_creation_requires_authentication_and_approved_background(monke
     )
     assert invalid.status_code == 422
     assert main_module._account_sessions.get_or_create("kakao:9002").snapshot().player is None
+
+
+
+def test_player_travel_panel_exposes_destination_and_stop_controls():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert page.status_code == 200
+    assert 'id="player-travel-controls"' in page.text
+    assert 'id="player-travel-form"' in page.text
+    assert 'id="player-travel-stop"' in page.text
+    assert "/api/v1/player/actions/travel/start" in script.text
+    assert "/api/v1/player/actions/travel/stop" in script.text
+    assert "expected_world_tick" in script.text

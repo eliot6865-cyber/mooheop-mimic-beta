@@ -372,6 +372,15 @@ def get_player_character_sheet(state: GameState) -> dict[str, Any]:
     }
 
 
+def _location_id_for_view(location: Any) -> str | None:
+    if isinstance(location, str):
+        return location
+    if isinstance(location, dict):
+        value = location.get("location_id")
+        return value if isinstance(value, str) else None
+    return None
+
+
 def get_player_read_model(state: GameState) -> dict[str, Any]:
     """Assemble the supported read-only player console from one validated state."""
     player_id = _require_player(state)
@@ -405,6 +414,12 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "opportunity_journal": get_player_opportunity_journal(state),
         "combat_history": get_player_combat_history(state),
         "chronicle": [_json(event) for event in relevant_events],
+        "player_travel": [_json(item) for item in state.player_travels if item.player_id == player_id],
+        "travel_destinations": [
+            {"location_id": location_id, "route_count": sum(1 for route in state.travel_routes if route.origin_location_id == location_id)}
+            for location_id in sorted({route.destination_location_id for route in state.travel_routes} | {route.origin_location_id for route in state.travel_routes})
+            if location_id != _location_id_for_view(state.player.location)
+        ],
     }
 
 

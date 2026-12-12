@@ -22,6 +22,7 @@ from app.services.player_family_actions import PlayerFamilyActions
 from app.services.player_progression_actions import PlayerProgressionActions
 from app.services.player_combat_actions import PlayerCombatActions
 from app.services.player_training_actions import PlayerTrainingActions
+from app.services.player_travel_actions import PlayerTravelActions
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -269,6 +270,12 @@ class CombatResponseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     encounter_id: str = Field(min_length=1, max_length=128)
     response: Literal["evade", "stand"]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
+class PlayerTravelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    destination_location_id: str = Field(min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
@@ -672,6 +679,37 @@ def player_combat_respond(payload: CombatResponseRequest, request: Request) -> d
         status_code = 409 if "world clock changed" in str(exc) or "awaiting" in str(exc) or "pending" in str(exc) else 422
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     return {"resolved": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/travel/start", tags=["player-actions"])
+def start_player_travel(payload: PlayerTravelRequest, request: Request) -> dict:
+    """Start the server-selected canonical route for the authenticated player."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        PlayerTravelActions(session).start_travel(
+            payload.destination_location_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "already traveling" in str(exc) or "active combat" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {"travel_started": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/travel/stop", tags=["player-actions"])
+def stop_player_travel(payload: AdvanceTimeRequest, request: Request) -> dict:
+    """Stop the authenticated player's active trip at its current canonical position."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        PlayerTravelActions(session).stop_travel(expected_world_tick=payload.expected_world_tick)
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {"travel_stopped": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
 
 
 @app.post("/api/v1/player/actions/train", tags=["player-actions"])
