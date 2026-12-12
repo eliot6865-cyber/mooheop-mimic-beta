@@ -340,7 +340,13 @@ def generate_npc_information_goals(state: GameState, *, current_shijin: int) -> 
         if plan.status != "대기":
             continue
         goal_id = f"npc-auto:information:{plan.plan_id}"
-        if goal_id in existing_ids:
+        if goal_id in existing_ids or any(
+            goal.npc_id == plan.sender_id
+            and goal.action_type == "share_information"
+            and goal.target_id == plan.plan_id
+            and goal.status in {"활성", "계획됨", "완료"}
+            for goal in goals
+        ):
             continue
         if not any(npc.character_id == plan.sender_id for npc in state.npcs):
             continue
