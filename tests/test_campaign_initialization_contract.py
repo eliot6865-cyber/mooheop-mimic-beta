@@ -23,7 +23,7 @@ def test_campaign_blueprint_exposes_canonical_fixed_start_without_creating_world
     }
     assert blueprint["player_character"] == "not_created"
     assert blueprint["starting_location"] == "selected_by_character_background"
-    assert blueprint["initial_world_state"] == "not_generated"
+    assert blueprint["initial_world_state"] == "seeded_on_first_campaign_creation"
     assert blueprint["external_validator"] == "not_connected"
 
 
@@ -36,7 +36,7 @@ def test_runtime_readiness_does_not_claim_a_playable_beta_before_required_integr
     assert readiness["gameplay_session"] == "not_ready"
     assert readiness["playable_beta"] is False
     assert {
-        "durable_session_action_commits",
+        "unverified_save_restart_gate",
         "character_creation_rules_incomplete",
         "campaign_initialization_from_confirmed_character",
         "gameplay_action_api_and_ui_integration",
