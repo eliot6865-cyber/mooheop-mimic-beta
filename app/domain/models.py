@@ -424,10 +424,13 @@ class CombatEncounterRecord(CanonicalModel):
         elif len(participants) > 2:
             raise ValueError("multi-participant combat requires an explicit side map")
         if self.winner_side_id is not None:
-            if not self.side_by_participant or self.winner_side_id not in set(self.side_by_participant.values()):
-                raise ValueError("combat winner side must belong to the encounter")
-            if self.winner_id is not None and self.side_by_participant[self.winner_id] != self.winner_side_id:
-                raise ValueError("combat winner must belong to the winning side")
+            if self.side_by_participant:
+                if self.winner_side_id not in set(self.side_by_participant.values()):
+                    raise ValueError("combat winner side must belong to the encounter")
+                if self.winner_id is not None and self.side_by_participant[self.winner_id] != self.winner_side_id:
+                    raise ValueError("combat winner must belong to the winning side")
+            elif self.winner_side_id != self.winner_id:
+                raise ValueError("legacy 1v1 winner side must match winner ID")
         if any(value <= 0 for value in self.ap_per_round.values()):
             raise ValueError("combat AP per round must be positive")
         if any(
@@ -461,7 +464,7 @@ class CombatEncounterRecord(CanonicalModel):
         else:
             if self.current_actor_id is not None or self.winner_id not in participants:
                 raise ValueError("ended combat encounter requires a winner and no current actor")
-            if self.winner_side_id is not None and self.side_by_participant.get(self.winner_id) != self.winner_side_id:
+            if self.winner_side_id is not None and self.side_by_participant and self.side_by_participant.get(self.winner_id) != self.winner_side_id:
                 raise ValueError("ended combat winner does not belong to the winning side")
         return self
 
