@@ -104,3 +104,14 @@ docker run --rm \\
 - WUXIA_SAVE_VALIDATOR_SCHEDULER_ENABLED=true는 이 감독자를 사용하는 컨테이너에서만 설정한다. readiness는 주기 실행 연결 여부만 반영하고, 미검증 저장본 게이트 및 실제 무료 영속 디스크 blocker는 유지한다.
 - 테스트: 실행 간격 검증, 공유 DB 경로, 시작 전·주기별 별도 프로세스 호출, sidecar 실패 후 API 지속 실행, readiness의 실제 blocker 유지.
 - 컨테이너 빌드 및 health smoke test는 다음 CI 실행에서 재검증한다.
+
+
+## 2026-12-13 무료 영속 호스팅 후보 재검토
+
+사용자 조건은 개발·배포·운영 비용 총 0원이며, 결제 수단 등록이나 무료 한도 초과로 청구될 위험도 만들지 않는 것이다. 따라서 단순히 서비스 가격표에 Free가 표시된다는 이유로 후보를 승인하지 않는다.
+
+- Render 무료 웹 서비스는 Docker 배포와 월 750 instance-hours를 제공하지만 persistent disk는 지원하지 않는다. 무료 Postgres도 30일 후 만료되므로 계정별 SQLite 영속 저장 조건을 충족하지 않는다. 공식 근거: https://render.com/docs/free 및 https://render.com/hosting/docker
+- SnapDeploy 무료 컨테이너는 512 MB/0.25 vCPU, 월 100 컨테이너 시간, 유휴 시 sleep을 제공하지만 영속 디스크가 없고 재시작/재배포 후 파일 시스템이 초기화된다. 데이터베이스 애드온도 유료다. 공식 근거: https://snapdeploy.dev/docs/free-tier
+- Northflank Sandbox는 월 $20 상당 리소스 한도와 always-on 서비스를 표기하지만, 공식 billing 문서는 리소스 생성 전에 결제 수단 등록을 요구하고 Sandbox를 production application에 사용하지 말라고 명시한다. 영속 디스크는 별도 과금 표에 있어 실제 저장 비용이 0원인지 사전 확인이 필요하다. 공식 근거: https://northflank.com/pricing 및 https://northflank.com/docs/v1/application/billing/pricing-on-northflank
+- 따라서 이 검토에서 사용자 조건을 모두 충족한다고 검증된 무료 영속 호스팅 후보는 확인되지 않았다. 유료 옵션·결제 수단 등록·무료 한도 초과 가능성을 가진 후보를 임의 선택하지 않는다. Oracle Cloud 등 카드/계정 검증과 지역별 용량 제한이 있는 무료 VM도 사용자의 0원 조건이 안전하게 보장되는지 확인 전에는 선택하지 않는다.
+- 다음 단계는 무료 영속 디스크가 실제로 0원이며 청구 전환 위험이 없는 공식 조건을 확인하는 것이다. 그렇지 않으면 호스팅은 베타 공개 차단 항목으로 남긴다. 도메인은 계속 사용자 선택 사항이다.
