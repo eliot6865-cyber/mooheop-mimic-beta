@@ -423,6 +423,7 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/player/actions/recover", "POST"),
         ("/api/v1/player/actions/accept-quest", "POST"),
         ("/api/v1/player/actions/abandon-quest", "POST"),
+        ("/api/v1/player/actions/complete-quest", "POST"),
         ("/api/v1/player/actions/claim-quest-item-reward", "POST"),
         ("/api/v1/player/actions/share-information", "POST"),
         ("/api/v1/player/actions/gift-currency", "POST"),
