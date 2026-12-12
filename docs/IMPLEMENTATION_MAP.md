@@ -244,3 +244,5 @@
 - 최신 전체 CI: 387 passed, 0 failed, warning 1.
 
 - 2026-12-12: pending NPC information-transmission plans now generate deterministic `share_information` goals automatically; existing location/knowledge preconditions and transmission ledger govern execution.
+
+- 2026-12-12 CI verification: commit `e3f7452337c3bb08f02d81a0778f8e50fd63b060` — 394 passed, 0 failed, 1 Starlette/httpx deprecation warning.
