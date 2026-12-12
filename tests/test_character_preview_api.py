@@ -59,7 +59,7 @@ def test_random_character_preview_rejects_blank_weapon_type():
 
 
 def test_preview_accepts_d1000_constitution_rarity_and_keeps_it_unclassified():
-    response = TestClient(app).post(
+    response = TestClient(main.app).post(
         "/api/v1/character/roll-preview",
         json={
             "talent_roll": 50,
