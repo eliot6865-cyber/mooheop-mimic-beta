@@ -85,3 +85,11 @@ GitHub Actions 배포 시에는 GitHub repository Settings → Secrets and varia
 - 서버 read model에 없는 항목은 UI가 임의 생성하지 않고 아직 연결되지 않았다고 표시한다.
 - 캐릭터가 생성되지 않은 계정은 409 응답을 받아 캠페인 준비 화면을 유지한다.
 - CI run `48961640793`: 759 passed, 0 failed, 1 deprecation warning.
+
+
+## 계정별 SQLite 저장·검증 복원 연동 (2026-12-12)
+
+- 계정별 GameSession 행동과 canonical world clock 전이는 SQLite append-only SaveRecord로 자동 저장한다.
+- 외부 검증 통과 저장본의 재시작 후 자동 활성화와 정확한 저장본 활성화 API, 새 rollback ledger를 생성하는 롤백 API를 연결했다.
+- 정본 규칙 해시는 7개 원본 설정집 및 승인 추가 명세에서 자동 계산한다. 검증기 버전 설정이 없거나 검증 결과가 미검증이면 세션 복원을 차단한다.
+- 외부 검증기 자체 연결과 실제 카카오 OAuth·무료 호스팅 배포 end-to-end는 미완료다.
