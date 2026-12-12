@@ -300,3 +300,23 @@ def test_status_recovery_rejects_unknown_condition_without_spending_resources():
     assert state.combat_encounters[0].ap_remaining["player"] == 2
     assert len(state.events) == 1
     assert state.events[0].event_type == "전투 시작"
+
+
+def test_game_state_rejects_combat_action_before_encounter_start():
+    state = attack(start(combat_state()))
+    action = state.combat_actions[0].model_copy(update={"occurred_at_shijin": 0})
+    with pytest.raises(ValueError, match="predates its encounter"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "combat_actions": [action.model_dump()],
+        })
+
+
+def test_game_state_rejects_combat_action_from_future_round():
+    state = attack(start(combat_state()))
+    action = state.combat_actions[0].model_copy(update={"round_number": 2})
+    with pytest.raises(ValueError, match="ahead of its encounter round"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "combat_actions": [action.model_dump()],
+        })

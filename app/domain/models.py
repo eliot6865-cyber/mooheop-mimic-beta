@@ -1063,6 +1063,10 @@ class GameState(CanonicalModel):
                 raise ValueError(f"combat action {action.action_id} references a non-participant")
             if action.occurred_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"combat action {action.action_id} is ahead of the world clock")
+            if action.occurred_at_shijin < encounter.started_at_shijin:
+                raise ValueError(f"combat action {action.action_id} predates its encounter")
+            if action.round_number > encounter.round_number:
+                raise ValueError(f"combat action {action.action_id} is ahead of its encounter round")
             event = events_by_id.get(action.event_id)
             if event is None or event.event_type != "전투 행동" or not {
                 action.action_id, action.encounter_id, action.actor_id, action.target_id
