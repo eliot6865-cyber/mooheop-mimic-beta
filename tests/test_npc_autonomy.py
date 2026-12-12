@@ -1776,7 +1776,11 @@ def test_npc_goal_planner_selects_highest_weighted_priority_deterministically():
             source_event_id="source-event",
         ),
     ]
-    state = GameState.model_validate({**state.model_dump(), "npc_goals": [g.model_dump() for g in goals]})
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [QuestRecord(quest_id="quest-high", acceptance_mode="협력", status="모집중").model_dump()],
+        "npc_goals": [g.model_dump() for g in goals],
+    })
     planned = plan_npc_goal_schedules(state, current_shijin=0)
     assert len(planned.npc_schedules) == 1
     assert planned.npc_schedules[0].target_id == "quest-high"
