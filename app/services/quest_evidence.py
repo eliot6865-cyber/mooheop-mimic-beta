@@ -72,7 +72,7 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
 
     normalized = []
     seen = set()
-    allowed_keys = {"event_type", "related_entity_id", "minimum_count", "result_equals"}
+    allowed_keys = {"event_type", "related_entity_id", "minimum_count", "result_equals", "actor_id"}
     for requirement in requirements:
         if not isinstance(requirement, dict) or not {"event_type", "related_entity_id", "minimum_count"} <= set(requirement):
             return _unsupported("invalid_requirement_shape")
@@ -82,22 +82,24 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
         entity_id = requirement.get("related_entity_id")
         minimum = requirement.get("minimum_count")
         result_equals = requirement.get("result_equals")
+        actor_id = requirement.get("actor_id")
         if (
             not isinstance(event_type, str) or not event_type.strip()
             or not isinstance(entity_id, str) or not entity_id.strip()
             or isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 1
             or ("result_equals" in requirement and (not isinstance(result_equals, str) or not result_equals))
+            or ("actor_id" in requirement and (not isinstance(actor_id, str) or not actor_id.strip()))
         ):
             return _unsupported("invalid_requirement_value")
-        key = (event_type, entity_id, minimum, result_equals)
+        key = (event_type, entity_id, minimum, result_equals, actor_id)
         if key in seen:
             return _unsupported("duplicate_requirement")
         seen.add(key)
-        normalized.append((event_type, entity_id, minimum, result_equals))
+        normalized.append((event_type, entity_id, minimum, result_equals, actor_id))
 
     evidence = []
     unmet = []
-    for event_type, entity_id, minimum, result_equals in normalized:
+    for event_type, entity_id, minimum, result_equals, actor_id in normalized:
         matching_ids = set()
         for event in state.events:
             if event.event_id in matching_ids:
@@ -117,6 +119,11 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
                 continue
             if entity_id not in event.related_entities:
                 continue
+            if actor_id is not None:
+                if not isinstance(event.conditions, dict):
+                    continue
+                if event.conditions.get("actor_id") != actor_id or actor_id not in event.related_entities:
+                    continue
             if result_equals is not None and event.result != result_equals:
                 continue
             tick = _event_tick(event.occurred_at)
@@ -127,12 +134,13 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
         evidence.append({
             "event_type": event_type,
             "related_entity_id": entity_id,
+            "actor_id": actor_id,
             "required_count": minimum,
             "matched_event_ids": ids,
             "matched_count": len(ids),
         })
         if len(ids) < minimum:
-            unmet.append({"event_type": event_type, "related_entity_id": entity_id, "required_count": minimum, "matched_count": len(ids)})
+            unmet.append({"event_type": event_type, "related_entity_id": entity_id, "actor_id": actor_id, "required_count": minimum, "matched_count": len(ids)})
 
     return {
         "status": "충족" if not unmet else "불충족",
