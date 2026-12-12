@@ -58,15 +58,15 @@
   const familyCreateResult = document.getElementById("family-create-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
-    1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
+    1: ["character_sheet.growth", "능력치·경험치·통찰"],
     2: ["character_sheet.condition", "확인된 부상과 상태"],
     3: ["character_sheet.martial_arts", "보유 무공과 초식"],
     5: ["inventory", "인벤토리와 물품 보유 상태"],
     11: ["combat_history", "플레이어가 참여한 전투 기록"],
     13: ["quest_journal", "플레이어가 참여한 퀘스트"],
-    17: ["character_sheet.growth", "능력치·무공 성장 기록"],
+    17: ["character_sheet", "경지·체질·경맥·단전·능력치·무공 성장 정보"],
     18: ["economy", "개인 화폐 및 거래 기록"],
-    21: ["family_history", "확인된 가족·가문 기록"],
+
     25: ["opportunity_journal", "발견한 기연 및 단서"],
     27: ["chronicle", "종합 사건 연대기"]
   };
@@ -108,7 +108,9 @@
       const value = path.split(".").reduce((current, key) => current && current[key], playerReadModel);
       const displayedValue = index === 27
         ? { chronicle: value, family_history: playerReadModel.family_history || [] }
-        : value;
+        : index === 17
+          ? { cultivation: playerReadModel.character_sheet.cultivation, growth: playerReadModel.character_sheet.growth, martial_arts: playerReadModel.character_sheet.martial_arts }
+          : value;
       playerDataDescription.textContent = index === 27
         ? "플레이어 관련 사건 및 가족·가문 기록"
         : description;
