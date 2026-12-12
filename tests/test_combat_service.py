@@ -508,3 +508,33 @@ def test_game_state_rejects_cumulative_combat_ap_overuse_within_a_round():
             "combat_actions": [first.model_dump(), second.model_dump()],
             "events": [*state.events, second_event.model_dump()],
         })
+
+
+def test_automatic_initiative_uses_agility_and_lightness_before_dice():
+    from app.rules.combat import resolve_combat_initiative
+    decisive = resolve_combat_initiative(first_agi=30, first_lightness_stars=0, first_lightness_mastered=False, second_agi=15, second_lightness_stars=0, second_lightness_mastered=False, first_roll=None, second_roll=None)
+    assert decisive.first_moves_first is True
+    assert decisive.method == "능력 우세"
+    trained = resolve_combat_initiative(first_agi=20, first_lightness_stars=5, first_lightness_mastered=True, second_agi=25, second_lightness_stars=0, second_lightness_mastered=False, first_roll=50, second_roll=50)
+    assert trained.first_score == 40 and trained.second_score == 25
+    assert trained.first_moves_first is True
+
+
+def test_close_initiative_requires_both_d100_and_applies_agility_bonus():
+    from app.rules.combat import resolve_combat_initiative
+    with pytest.raises(ValueError, match="both initiative D100 rolls"):
+        resolve_combat_initiative(first_agi=20, first_lightness_stars=0, first_lightness_mastered=False, second_agi=21, second_lightness_stars=0, second_lightness_mastered=False, first_roll=None, second_roll=None)
+    result = resolve_combat_initiative(first_agi=30, first_lightness_stars=0, first_lightness_mastered=False, second_agi=20, second_lightness_stars=0, second_lightness_mastered=False, first_roll=40, second_roll=60)
+    assert result.first_adjusted_roll == 45 and result.second_adjusted_roll == 55
+    assert result.first_moves_first is False
+
+
+def test_start_combat_automatic_initiative_records_the_evidence():
+    state = combat_state()
+    player = state.player.model_copy(update={"core_stats": {**state.player.core_stats, "AGI": 20}})
+    npc = state.npcs[0].model_copy(update={"core_stats": {**state.npcs[0].core_stats, "AGI": 35}})
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump(), "npcs": [npc.model_dump()]})
+    started = start_combat_encounter(state, encounter_id="fight-auto", participant_ids=["player", "npc-a"], turn_order=None, location_id="yard", occurred_at="서기 900년 1월 2일 축시", current_shijin=1)
+    assert started.combat_encounters[0].turn_order == ["npc-a", "player"]
+    assert started.events[-1].conditions["initiative"]["method"] == "능력 우세"
+    assert started.events[-1].conditions["initiative"]["scores"] == {"player": 20, "npc-a": 35}

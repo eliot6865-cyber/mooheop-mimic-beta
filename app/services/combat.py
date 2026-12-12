@@ -14,6 +14,7 @@ from app.rules.combat import (
     CultivationSubstage,
     calculate_combat_hit_threshold,
     calculate_round_ap,
+    resolve_combat_initiative,
     calculate_technique_mp_cost,
     resolve_attack_with_evasion,
     spend_action_resources,
@@ -53,7 +54,8 @@ def start_combat_encounter(
     *,
     encounter_id: str,
     participant_ids: list[str],
-    turn_order: list[str],
+    turn_order: list[str] | None = None,
+    initiative_rolls: dict[str, int] | None = None,
     location_id: str,
     occurred_at: str,
     current_shijin: int,
@@ -64,8 +66,6 @@ def start_combat_encounter(
         raise ValueError("combat encounter ID already exists")
     if len(participant_ids) != 2 or len(set(participant_ids)) != 2:
         raise ValueError("this combat engine currently requires exactly two unique participants")
-    if len(turn_order) != 2 or set(turn_order) != set(participant_ids):
-        raise ValueError("turn order must list both participants exactly once")
     characters = {character.character_id: character for character in _characters(state)}
     if any(character_id not in characters for character_id in participant_ids):
         raise ValueError("unknown combat participant")
@@ -90,6 +90,31 @@ def start_combat_encounter(
         if _location_id(character.location) != location_id:
             raise ValueError("all combat participants must be at the encounter location")
     first, second = (characters[item] for item in participant_ids)
+    initiative_evidence = None
+    if turn_order is None:
+        first_stars, first_mastered = _movement_mastery(first)
+        second_stars, second_mastered = _movement_mastery(second)
+        if initiative_rolls is not None and (not isinstance(initiative_rolls, dict) or set(initiative_rolls) != set(participant_ids)):
+            raise ValueError("initiative rolls must contain exactly both participant IDs")
+        result = resolve_combat_initiative(
+            first_agi=first.core_stats["AGI"], first_lightness_stars=first_stars, first_lightness_mastered=first_mastered,
+            second_agi=second.core_stats["AGI"], second_lightness_stars=second_stars, second_lightness_mastered=second_mastered,
+            first_roll=None if initiative_rolls is None else initiative_rolls[participant_ids[0]],
+            second_roll=None if initiative_rolls is None else initiative_rolls[participant_ids[1]],
+        )
+        turn_order = [participant_ids[0], participant_ids[1]] if result.first_moves_first else [participant_ids[1], participant_ids[0]]
+        initiative_evidence = {
+            "method": result.method,
+            "scores": {participant_ids[0]: result.first_score, participant_ids[1]: result.second_score},
+            "rolls": {participant_ids[0]: result.first_roll, participant_ids[1]: result.second_roll},
+            "adjusted_rolls": {participant_ids[0]: result.first_adjusted_roll, participant_ids[1]: result.second_adjusted_roll},
+            "first_actor_id": turn_order[0],
+        }
+    else:
+        if not isinstance(turn_order, list) or len(turn_order) != 2 or set(turn_order) != set(participant_ids):
+            raise ValueError("turn order must list both participants exactly once")
+        if initiative_rolls is not None:
+            raise ValueError("initiative rolls cannot accompany an explicit trusted turn order")
     first_ap, second_ap = calculate_round_ap(
         CultivationPosition(CultivationRealm(first.realm), CultivationSubstage(first.realm_stage)),
         CultivationPosition(CultivationRealm(second.realm), CultivationSubstage(second.realm_stage)),
@@ -114,6 +139,7 @@ def start_combat_encounter(
         cause="전투 개시",
         related_entities=[encounter_id, *participant_ids],
         event_type="전투 시작",
+        conditions={"initiative": initiative_evidence} if initiative_evidence is not None else {"initiative": {"method": "trusted_explicit_order", "first_actor_id": turn_order[0]}},
         result="1대1 전투 시작",
     )
     return GameState.model_validate({

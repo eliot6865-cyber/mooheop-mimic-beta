@@ -171,6 +171,58 @@ def calculate_round_ap(
     return 2, higher_ap
 
 
+@dataclass(frozen=True)
+class InitiativeResolution:
+    first_score: int
+    second_score: int
+    first_roll: int | None
+    second_roll: int | None
+    first_adjusted_roll: int | None
+    second_adjusted_roll: int | None
+    first_moves_first: bool
+    method: str
+
+
+def calculate_initiative_score(agi: int, lightness_mastery_stars: int, lightness_mastered: bool) -> int:
+    """AGI is primary; lightness training adds a modest tactical edge."""
+    if isinstance(agi, bool) or not isinstance(agi, int) or agi < 1:
+        raise ValueError("AGI must be a positive integer")
+    if isinstance(lightness_mastery_stars, bool) or not isinstance(lightness_mastery_stars, int) or not 0 <= lightness_mastery_stars <= 10:
+        raise ValueError("lightness mastery stars must be from 0 to 10")
+    if not isinstance(lightness_mastered, bool):
+        raise ValueError("lightness_mastered must be boolean")
+    return agi + lightness_mastery_stars * 2 + (10 if lightness_mastered else 0)
+
+
+def resolve_combat_initiative(*, first_agi: int, first_lightness_stars: int, first_lightness_mastered: bool, second_agi: int, second_lightness_stars: int, second_lightness_mastered: bool, first_roll: int | None, second_roll: int | None) -> InitiativeResolution:
+    """Resolve initiative with AGI/lightness, then opposed D100 if close.
+
+    A score lead of 10 or more is decisive. Otherwise both sides roll D100;
+    each full 10-point score advantage adds 5 to that side's roll. Exact ties
+    are broken by raw AGI, then lightness stars, then first-argument order.
+    """
+    first_score = calculate_initiative_score(first_agi, first_lightness_stars, first_lightness_mastered)
+    second_score = calculate_initiative_score(second_agi, second_lightness_stars, second_lightness_mastered)
+    difference = first_score - second_score
+    if abs(difference) >= 10:
+        return InitiativeResolution(first_score, second_score, None, None, None, None, difference > 0, "능력 우세")
+    if first_roll is None or second_roll is None:
+        raise ValueError("both initiative D100 rolls are required when initiative scores are close")
+    validate_d100_roll(first_roll)
+    validate_d100_roll(second_roll)
+    modifier = int(difference / 10) * 5
+    first_adjusted = first_roll + modifier
+    second_adjusted = second_roll - modifier
+    if first_adjusted != second_adjusted:
+        first_first = first_adjusted > second_adjusted
+    elif first_agi != second_agi:
+        first_first = first_agi > second_agi
+    elif first_lightness_stars != second_lightness_stars:
+        first_first = first_lightness_stars > second_lightness_stars
+    else:
+        first_first = True
+    return InitiativeResolution(first_score, second_score, first_roll, second_roll, first_adjusted, second_adjusted, first_first, "대항 D100")
+
 def calculate_combat_hit_threshold(
     agi: int,
     sense: int,
