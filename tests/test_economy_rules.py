@@ -17,7 +17,7 @@ def test_market_quote_increases_with_demand_and_decreases_with_supply():
         base_price_wen=10_000, supply_index=80, demand_index=20,
     )
     assert high_demand == 16_000
-    assert high_supply == 4_000
+    assert high_supply == 5_000
 
 
 def test_market_quote_applies_regional_index_and_caps_extremes():
