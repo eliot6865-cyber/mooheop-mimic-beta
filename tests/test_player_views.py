@@ -952,6 +952,15 @@ def test_player_message_projection_shows_only_outgoing_and_delivered_incoming_me
             state.npcs[1].model_copy(update={"location": "place-a"}).model_dump(),
         ],
         "travel_routes": [route_ab, route_ba],
+        "events": [
+            EventRecord(
+                event_id="source-event",
+                occurred_at="서기 900년 1월 1일 자시",
+                related_entities=["npc"],
+                event_type="정보 수집",
+                result="확인",
+            ),
+        ],
         "information": [
             InformationRecord(
                 information_id="private-received",
