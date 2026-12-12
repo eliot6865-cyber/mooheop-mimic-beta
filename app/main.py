@@ -1083,12 +1083,16 @@ def train_player(payload: TrainingRequest, request: Request) -> dict:
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
-        "unverified_save_restart_gate": "계정별 SQLite 자동 저장은 연결됐지만, 재시작 후 미검증 저장본의 활성화는 외부 검증 전까지 차단합니다.",
-        "verified_save_activation_and_rollback": "검증된 저장본의 활성화와 롤백 완료 판정이 필요합니다.",
-        "campaign_initialization_from_confirmed_character": "정본 NPC 10명·세력 21개와 승인된 초기 의뢰 8개·기연 16개·38방향 이동 경로를 배치합니다. 플레이어 경로 이동과 기연 현장 발견·정본 보상 획득은 연결됐지만, 추가 기연 조사·감정과 퀘스트 목표 자동 판정은 아직 남아 있습니다.",
-        "gameplay_action_api_and_ui_integration": "전투 1대1 흐름, 수련, 경로 이동, 기연 현장 발견, 퀘스트 수락·포기, 정본 완료 퀘스트의 단일 공동 물품 보상 수령, 정확한 정보 전달, 화폐 증여, 플레이어 가문 창설은 연결됐습니다. 퀘스트 목표·기여도·보상 자동 판정, 기연 추가 조사·감정, 인벤토리 실제 사용과 추가 상호작용을 연결해야 합니다.",
-        "external_save_validator": "외부 저장 검증기가 아직 연결되지 않았습니다.",
+        "unverified_save_restart_gate": "미검증 SQLite 저장본은 외부 검증 결과가 기록되기 전까지 재시작 후 활성화하지 않습니다.",
+        "campaign_initialization_from_confirmed_character": "정본 NPC 10명·세력 21개와 승인된 초기 의뢰 8개·기연 16개·38방향 이동 경로를 배치합니다. 플레이어 경로 이동과 기연 현장 발견·정본 보상 획득은 연결됐지만, 추가 기연 조사·감정 및 모든 퀘스트 목표의 범용 자동 배정은 남아 있습니다.",
+        "gameplay_action_api_and_ui_integration": "전투 1대1 흐름, 수련, 경로 이동, 기연 현장 발견, 플레이어 증거 기반 퀘스트 완료, NPC 명시적 퀘스트 행동 귀속·개인 완료 판정, 정본 공동 물품 보상 수령, 정확한 정보 전달, 화폐 증여, 플레이어 가문 창설은 연결됐습니다. 다수 인원 전투·전술·부상/상태 전이, 퀘스트 기여도 자동 산정, 추가 인벤토리 사용과 상호작용을 연결해야 합니다.",
+        "external_save_validator": "외부 저장 검증기의 실제 실행과 검증 결과 기록 연결이 아직 없습니다.",
+        "free_deployment_persistent_storage": "무료 배포 대상과 영속 디스크 제공 여부가 아직 확정되지 않았습니다. 임시 파일 시스템이나 다중 worker에서는 계정별 SQLite/메모리 세션 연속성을 보장하지 않습니다.",
     }
+    if not _account_sessions.verified_restore_configured:
+        blocker_messages["verified_save_rules_hash_configuration"] = (
+            "검증 저장본 자동 활성화·롤백을 사용하려면 운영 환경에 WUXIA_RULES_HASH를 설정해야 합니다."
+        )
     blockers = list(blocker_messages)
     return {
         "api": "ready",
@@ -1097,7 +1101,6 @@ def runtime_readiness() -> dict:
         "blockers": blockers,
         "blocker_messages": blocker_messages,
     }
-
 
 @app.post("/api/v1/economy/market-quote", tags=["economy"])
 def market_quote(payload: MarketQuoteRequest) -> dict:
