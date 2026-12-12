@@ -118,7 +118,7 @@
 
   async function renderSavePanel() {
     const requestId = ++savePanelRequest;
-    playerDataDescription.textContent = "인증된 계정의 저장 메타데이터만 표시합니다. 게임 상태 원문은 노출하지 않습니다.";
+    playerDataDescription.textContent = "인증된 계정의 저장 메타데이터만 표시합니다. 검증 통과 저장본만 활성화하거나 롤백할 수 있습니다.";
     playerDataContent.textContent = "계정별 저장본 목록을 불러오는 중...";
     try {
       const response = await fetch("/api/v1/player/saves", {
@@ -130,7 +130,67 @@
       if (!response.ok) {
         throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
       }
-      playerDataContent.textContent = JSON.stringify(result, null, 2);
+      playerDataContent.replaceChildren();
+      const status = document.createElement("p");
+      status.textContent = result.activation_available
+        ? "검증 규칙이 연결되어 있습니다. 저장본의 검증 상태를 확인한 뒤 작업할 수 있습니다."
+        : (result.activation_blocker || "검증 규칙 설정이 필요합니다.");
+      playerDataContent.append(status);
+      const saves = Array.isArray(result.saves) ? result.saves : [];
+      if (saves.length === 0) {
+        const empty = document.createElement("p");
+        empty.textContent = "저장본이 없습니다.";
+        playerDataContent.append(empty);
+        return;
+      }
+      for (const save of saves) {
+        const card = document.createElement("section");
+        card.className = "data-record";
+        const heading = document.createElement("strong");
+        heading.textContent = `저장본 v${save.save_version} · ${save.validation_result}`;
+        const detail = document.createElement("p");
+        detail.textContent = `ID: ${save.save_id} · 생성: ${save.created_at} · 게임 시각: ${save.in_game_datetime || "미기록"}`;
+        card.append(heading, detail);
+        const isVerified = ["검증 통과", "롤백 완료"].includes(save.validation_result);
+        if (result.activation_available && isVerified) {
+          for (const [action, label] of [
+            ["restore", "검증본 활성화"],
+            ["rollback", "이 저장본으로 롤백"]
+          ]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "preview-submit";
+            button.textContent = label;
+            button.addEventListener("click", async () => {
+              const prompt = action === "rollback"
+                ? "선택한 검증 저장본으로 현재 진행 상태를 되돌릴까요? 롤백 이력은 새 저장본으로 남습니다."
+                : "선택한 검증 저장본을 현재 플레이 세션으로 활성화할까요?";
+              if (!window.confirm(prompt)) return;
+              button.disabled = true;
+              button.textContent = "처리 중...";
+              try {
+                const actionResponse = await fetch(`/api/v1/player/saves/${encodeURIComponent(save.save_id)}/${action}`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Accept: "application/json" },
+                  credentials: "same-origin",
+                  body: JSON.stringify({})
+                });
+                const actionResult = await actionResponse.json();
+                if (!actionResponse.ok) {
+                  throw new Error(typeof actionResult.detail === "string" ? actionResult.detail : JSON.stringify(actionResult.detail));
+                }
+                await renderSavePanel();
+              } catch (error) {
+                button.disabled = false;
+                button.textContent = label;
+                window.alert(`저장본 처리 실패: ${error.message}`);
+              }
+            });
+            card.append(button);
+          }
+        }
+        playerDataContent.append(card);
+      }
     } catch (error) {
       if (requestId === savePanelRequest && currentPanelIndex === 16) {
         playerDataContent.textContent = `저장본 목록 조회 실패: ${error.message}`;
