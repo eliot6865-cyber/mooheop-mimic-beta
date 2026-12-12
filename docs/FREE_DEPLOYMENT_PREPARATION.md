@@ -1,13 +1,13 @@
 # 무료 배포 준비 및 운영 조건
 
-상태: 범용 컨테이너 준비 완료 / 무료 호스팅 대상 미선정 / 외부 검증기 미연결
+상태: 범용 컨테이너 준비 완료 / 별도 프로세스 검증기 CLI 준비 완료 / 무료 호스팅·주기 실행 대상 미선정
 
 ## 배포 원칙
 
 - 유료 서버·호스팅·데이터베이스·API·Runner·도메인을 사용하지 않는다.
 - 호스팅 제공자와 도메인은 사용자가 직접 선택한다. 이 문서는 특정 제공자나 도메인을 대신 선택하지 않는다.
 - 무료 플랜이라도 영속 쓰기 디스크가 없으면 계정별 SQLite 저장 지속성을 보장할 수 없다. 임시 파일 시스템만 제공하는 무료 호스팅에는 실제 플레이 데이터를 저장하지 않는다.
-- 현재 playable_beta=false다. 외부 저장 검증기와 남은 핵심 플레이 통합 검증이 완료되기 전에는 공개 베타 완료로 표시하지 않는다.
+- 현재 playable_beta=false다. 검증 sidecar의 자동 주기 실행과 남은 핵심 플레이 통합 검증이 완료되기 전에는 공개 베타 완료로 표시하지 않는다.
 
 ## 컨테이너
 
@@ -46,7 +46,7 @@ docker run --rm -p 8000:8000 \
 | WUXIA_RULE_VERSION | 활성 정본 규칙 버전 (기본 1.1) |
 | WUXIA_WORLD_VERSION | 활성 월드 데이터 버전 (기본 2.0) |
 | WUXIA_RULES_HASH | 선택적 정본 규칙 해시 pin. 앱이 7개 원본 설정집과 승인 추가 명세에서 자동 계산한 값과 일치해야 함 |
-| WUXIA_VALIDATOR_VERSION | 허용할 외부 검증기 버전. 검증 저장본 활성화에 필수 |
+| WUXIA_VALIDATOR_VERSION | 허용할 별도 프로세스 검증기 버전. 기본 local-sidecar-1 |
 
 실제 비밀값은 호스팅 환경 변수/Secret 저장소에만 입력하고 Git, PR, README, 채팅에 기록하지 않는다.
 
@@ -57,7 +57,9 @@ docker run --rm -p 8000:8000 \
 - GET /health는 프로세스 상태만 확인한다.
 - GET /api/v1/runtime/readiness는 실제 기능 경계를 보고한다. playable_beta=true를 수동으로 설정하지 않는다.
 - 정본 규칙 해시는 7개 보존 원본 설정집과 승인 추가 명세를 경로 순으로 SHA-256 계산한다. 확인 명령은 `python -m app.services.canonical_rules_hash`다. WUXIA_RULES_HASH를 별도 지정하면 계산값과 일치해야 한다.
-- 재시작 시 최신 저장본이 외부 검증을 통과하고 활성 규칙 버전·월드 버전·계산된 규칙 해시·WUXIA_VALIDATOR_VERSION과 일치할 때만 자동 활성화한다. 최신 저장본이 미검증이면 과거 저장본으로 조용히 후퇴하지 않는다.
+- 별도 프로세스 sidecar는 최신 미검증 저장본을 다시 읽고 GameState 스키마·내부 정합성·정본 해시·버전을 확인한 뒤 새 검증 통과 저장본을 append한다. 이 sidecar는 제3자 원격 서비스가 아니며, 동일 SQLite 영속 볼륨에 접근하는 별도 프로세스다.
+- 전체 계정의 최신 미검증 저장본을 검사하는 명령: `python -m app.services.save_validator --database /data/wuxia_saves.sqlite3 --all-latest`.
+- 재시작 시 최신 저장본이 sidecar 검증을 통과하고 활성 규칙 버전·월드 버전·계산된 규칙 해시·WUXIA_VALIDATOR_VERSION과 일치할 때만 자동 활성화한다. 최신 저장본이 미검증이면 과거 저장본으로 조용히 후퇴하지 않는다.
 - 영속 디스크가 없는 무료 플랜은 데이터 지속성을 보장하지 못하므로 실제 플레이 계정에 사용하지 않는다.
 
 ## 배포 전 체크리스트
@@ -66,7 +68,7 @@ docker run --rm -p 8000:8000 \
 - [ ] 단일 worker와 SQLite 파일 경로 설정
 - [ ] 카카오 Redirect URI를 실제 사용자가 선택한 도메인과 일치시킴
 - [ ] 모든 인증 비밀값을 호스팅 Secret에 등록
-- [ ] 외부 저장 검증기를 연결하고 검증 결과가 append-only 저장소에 기록되는지 확인
+- [ ] 별도 프로세스 검증 sidecar의 주기 실행 작업을 연결하고 검증 결과가 append-only 저장소에 기록되는지 확인
 - [ ] 검증된 저장본 자동 복원과 롤백을 실제 배포 환경에서 검증
 - [ ] 실제 Kakao 로그인, 새 계정 생성, 재시작 후 이어하기를 테스트
 - [ ] /api/v1/runtime/readiness의 모든 blocker가 해소되기 전에는 베타 공개 완료로 표시하지 않음
@@ -75,5 +77,20 @@ docker run --rm -p 8000:8000 \
 
 - 무료 영속 디스크를 제공하는 호스팅 대상은 아직 선택하지 않았다.
 - 실제 도메인과 카카오 Redirect URI는 사용자가 선택해야 한다.
-- 외부 검증기 실행·결과 기록은 아직 연결되지 않았다. 검증기 버전을 지정해도 검증기 자체가 연결된 것은 아니다.
+- 별도 프로세스 검증 sidecar와 append-only 결과 기록은 구현됐다. 자동 주기 실행 작업 및 실제 호스팅 환경의 운영 권한/볼륨 공유 설정은 아직 연결되지 않았다.
 - 실제 호스팅 환경에서의 재시작·백업·복원·롤백 테스트는 아직 수행하지 않았다.
+
+
+### Sidecar 실행 예시
+
+영속 볼륨을 앱 컨테이너와 공유한 상태에서 별도 프로세스로 실행한다.
+
+```sh
+docker run --rm \\
+  -v wuxia-rpg-data:/data \\
+  -e WUXIA_VALIDATOR_VERSION=local-sidecar-1 \\
+  mooheop-mimic-beta \\
+  python -m app.services.save_validator --database /data/wuxia_saves.sqlite3 --all-latest
+```
+
+이 검증기는 Pydantic/GameState 구조 및 내부 참조·시간 정합성, 정본 문서 해시, 저장본 버전·부모 이력을 검증한다. 게임 밸런스나 서사적 사실을 독립적으로 증명하는 만능 검증기는 아니다. SQLite 볼륨에 쓰기 권한을 가진 신뢰된 운영 프로세스로만 실행한다.
