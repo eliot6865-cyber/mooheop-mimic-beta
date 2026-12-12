@@ -1226,3 +1226,10 @@
 - 기연 발견·획득·NPC 이동 시작의 구조화 목표와 활성 퀘스트를 유일하게 매칭하는 NPC 자율 목표 연결을 추가했다. 모호한 복수 퀘스트와 미지원 조건은 보류한다.
 - CI run `48990763790`: 978 passed, 0 failed; Docker build 및 JS syntax 검사 통과.
 - 진행률 최신 기준은 `docs/PROGRESS_LEDGER.md`의 **81.9%**다.
+
+
+## 2026-12-12 저장 검증 sidecar 연결
+
+- 별도 프로세스 CLI `app.services.save_validator`를 구현했다. 검증 대상 최신 저장본만 허용하고, 정본 해시·규칙/월드 버전·GameState 내부 정합성·부모 이력을 검사한 뒤 새 verified snapshot을 append한다.
+- 모든 계정의 최신 미검증 저장본을 처리하는 `--all-latest` 모드를 지원한다. 자동 실행 scheduler/cron은 배포 환경 선택 후 연결해야 한다.
+- 저장·복원·롤백 단계는 80%, 전체 관리 진행률은 82.4%로 재산정한다. 세부 기준은 PROGRESS_LEDGER.md.
