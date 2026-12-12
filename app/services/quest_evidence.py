@@ -1,0 +1,145 @@
+"""Conservative, read-only evidence evaluation for structured quest objectives."""
+
+import re
+
+from app.domain.calendar import START_DATETIME, SHIJIN_NAMES
+from app.domain.models import GameState
+
+_SHIJIN_START_HOUR = {
+    "자시": 23, "축시": 1, "인시": 3, "묘시": 5, "진시": 7, "사시": 9,
+    "오시": 11, "미시": 13, "신시": 15, "유시": 17, "술시": 19, "해시": 21,
+}
+_TIME_PATTERN = re.compile(r"^서기 (\d+)년 (\d+)월 (\d+)일 ([^ ]+)$")
+_LOW_CONFIDENCE = {"소문", "추정", "미검증"}
+_INFORMATION_EVENTS = {"정보 전달", "정보 전달 계획", "NPC 정보 전달 실행"}
+
+
+def _event_tick(occurred_at: str) -> int | None:
+    """Parse only the canonical Korean world-clock format; reject ambiguous dates."""
+    if not isinstance(occurred_at, str):
+        return None
+    match = _TIME_PATTERN.fullmatch(occurred_at.strip())
+    if match is None:
+        return None
+    year, month, day = (int(match.group(index)) for index in (1, 2, 3))
+    shijin = match.group(4)
+    hour = _SHIJIN_START_HOUR.get(shijin)
+    if hour is None or shijin not in SHIJIN_NAMES:
+        return None
+    try:
+        from datetime import datetime
+
+        occurred = datetime(year, month, day, hour)
+    except ValueError:
+        return None
+    delta = occurred - START_DATETIME
+    seconds = delta.total_seconds()
+    if seconds < 0 or seconds % 7200 != 0:
+        return None
+    return int(seconds // 7200)
+
+
+def _unsupported(reason: str) -> dict:
+    return {"status": "미확정", "reason": reason, "evidence": []}
+
+
+def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
+    """Evaluate explicit event requirements without mutating state or adjudicating outcomes.
+
+    A positive result means only that the recorded objective evidence is sufficient.
+    It does not finalize the quest, complete participant records, or award rewards.
+    """
+    if not isinstance(state, GameState):
+        raise TypeError("state must be a validated GameState")
+    quest = next((item for item in state.quests if item.quest_id == quest_id), None)
+    if quest is None:
+        raise ValueError("unknown quest")
+
+    objective = quest.objective
+    if not isinstance(objective, dict) or set(objective) != {"evidence_requirements"}:
+        return _unsupported("unsupported_objective_shape")
+    requirements = objective.get("evidence_requirements")
+    if not isinstance(requirements, list) or not requirements:
+        return _unsupported("empty_or_invalid_evidence_requirements")
+
+    # Conditions, restrictions, and deadlines are intentionally not guessed.
+    if quest.conditions not in (None, {}, [], ""):
+        return _unsupported("unsupported_quest_conditions")
+    if quest.restrictions not in (None, {}, [], ""):
+        return _unsupported("unsupported_quest_restrictions")
+    if quest.deadline not in (None, {}, [], ""):
+        return _unsupported("unsupported_quest_deadline")
+
+    normalized = []
+    seen = set()
+    allowed_keys = {"event_type", "related_entity_id", "minimum_count", "result_equals"}
+    for requirement in requirements:
+        if not isinstance(requirement, dict) or not {"event_type", "related_entity_id", "minimum_count"} <= set(requirement):
+            return _unsupported("invalid_requirement_shape")
+        if set(requirement) - allowed_keys:
+            return _unsupported("unsupported_requirement_field")
+        event_type = requirement.get("event_type")
+        entity_id = requirement.get("related_entity_id")
+        minimum = requirement.get("minimum_count")
+        result_equals = requirement.get("result_equals")
+        if (
+            not isinstance(event_type, str) or not event_type.strip()
+            or not isinstance(entity_id, str) or not entity_id.strip()
+            or isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 1
+            or ("result_equals" in requirement and (not isinstance(result_equals, str) or not result_equals))
+        ):
+            return _unsupported("invalid_requirement_value")
+        key = (event_type, entity_id, minimum, result_equals)
+        if key in seen:
+            return _unsupported("duplicate_requirement")
+        seen.add(key)
+        normalized.append((event_type, entity_id, minimum, result_equals))
+
+    evidence = []
+    unmet = []
+    for event_type, entity_id, minimum, result_equals in normalized:
+        matching_ids = set()
+        for event in state.events:
+            if event.event_id in matching_ids:
+                continue
+            if event.event_type != event_type or event.event_type in _INFORMATION_EVENTS:
+                continue
+            if event.information_visibility == "비공개":
+                continue
+            if event.information_confidence in _LOW_CONFIDENCE:
+                continue
+            if event.information_confidence not in (None, "확인"):
+                continue
+            linked_by_entity = quest_id in event.related_entities
+            conditions = event.conditions if isinstance(event.conditions, dict) else {}
+            linked_by_condition = conditions.get("quest_id") == quest_id
+            if not (linked_by_entity or linked_by_condition):
+                continue
+            if entity_id not in event.related_entities:
+                continue
+            if result_equals is not None and event.result != result_equals:
+                continue
+            tick = _event_tick(event.occurred_at)
+            if tick is None or tick > state.world_tick_shijin:
+                continue
+            matching_ids.add(event.event_id)
+        ids = sorted(matching_ids)
+        evidence.append({
+            "event_type": event_type,
+            "related_entity_id": entity_id,
+            "required_count": minimum,
+            "matched_event_ids": ids,
+            "matched_count": len(ids),
+        })
+        if len(ids) < minimum:
+            unmet.append({"event_type": event_type, "related_entity_id": entity_id, "required_count": minimum, "matched_count": len(ids)})
+
+    return {
+        "status": "충족" if not unmet else "불충족",
+        "reason": "all_requirements_satisfied" if not unmet else "required_evidence_count_not_met",
+        "evidence": evidence,
+        "unmet_requirements": unmet,
+    }
+
+
+__all__ = ["evaluate_quest_objective"]
