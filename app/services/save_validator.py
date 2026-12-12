@@ -109,7 +109,7 @@ def main() -> int:
             latest = store.latest_save(account)
             if latest is None or latest.validation_result not in UNVERIFIED_RESULTS:
                 continue
-            results.append(validate_and_attest_latest_save(
+            record = validate_and_attest_latest_save(
                 store,
                 account,
                 latest.save_id,
@@ -117,22 +117,18 @@ def main() -> int:
                 world_version=args.world_version,
                 validator_version=args.validator_version,
                 rules_hash=args.rules_hash,
-            ))
-        print(json.dumps([{
-            "account_id": account,
-            "save_id": record.save_id,
-            "source_save_id": record.parent_save_id,
-            "save_version": record.save_version,
-            "validation_result": record.validation_result,
-            "rules_hash": record.rules_hash,
-            "validator_version": record.validator_version,
-            "validation_execution_id": record.validation_execution_id,
-        } for account, record in zip(
-            [account for account in store.list_account_ids()
-             if (store.latest_save(account) is not None and
-                 store.latest_save(account).validation_result in UNVERIFIED_RESULTS)],
-            results,
-        )], ensure_ascii=False, sort_keys=True))
+            )
+            results.append({
+                "account_id": account,
+                "save_id": record.save_id,
+                "source_save_id": record.parent_save_id,
+                "save_version": record.save_version,
+                "validation_result": record.validation_result,
+                "rules_hash": record.rules_hash,
+                "validator_version": record.validator_version,
+                "validation_execution_id": record.validation_execution_id,
+            })
+        print(json.dumps(results, ensure_ascii=False, sort_keys=True))
         return 0
 
     if not args.account_id or not args.save_id:
