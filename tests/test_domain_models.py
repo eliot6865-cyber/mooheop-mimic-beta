@@ -604,9 +604,18 @@ def test_family_lifecycle_records_validate_members_and_event_provenance():
         CharacterRecord(character_id="child", name="자"),
     ]
     events = [
-        EventRecord(event_id="marriage-event", occurred_at="시각", event_type="혼인"),
-        EventRecord(event_id="birth-event", occurred_at="시각", event_type="출생"),
-        EventRecord(event_id="succession-event", occurred_at="시각", event_type="가주 승계"),
+        EventRecord(
+            event_id="marriage-event", occurred_at="시각", event_type="혼인",
+            related_entities=["parent-a", "parent-b"],
+        ),
+        EventRecord(
+            event_id="birth-event", occurred_at="시각", event_type="출생",
+            related_entities=["parent-a", "parent-b", "child"],
+        ),
+        EventRecord(
+            event_id="succession-event", occurred_at="시각", event_type="가주 승계",
+            related_entities=["parent-a", "child"],
+        ),
     ]
     family = FamilyRecord(
         family_id="family-a", name="이씨 가문",
