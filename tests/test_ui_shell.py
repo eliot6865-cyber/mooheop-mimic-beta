@@ -302,3 +302,10 @@ def test_player_death_disables_world_progress_and_all_quest_action_controls():
     script = client.get("/static/app.js")
     assert "advanceWorldTimeButton.disabled = true" in script.text
     assert 'document.getElementById("quest-abandon-controls").hidden = true' in script.text
+
+def test_combat_start_ui_accepts_multiple_opponent_ids():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert 'name="opponent_ids"' in page.text
+    assert 'formId === "combat-start-form"' in script.text
+    assert '.split(",").map(value => value.trim()).filter(Boolean)' in script.text

@@ -888,6 +888,12 @@
         ...values,
         expected_world_tick: playerReadModel.dashboard.world_clock.tick
       };
+      if (formId === "combat-start-form") {
+        const opponentIds = String(values.opponent_ids || "")
+          .split(",").map(value => value.trim()).filter(Boolean);
+        if (opponentIds.length) payload.opponent_ids = opponentIds;
+        else delete payload.opponent_ids;
+      }
       const submit = form.querySelector("button[type='submit']");
       const resultNode = document.getElementById("combat-action-result");
       submit.disabled = true;
