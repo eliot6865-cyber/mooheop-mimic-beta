@@ -286,6 +286,38 @@ def test_combat_action_event_result_and_location_must_match_the_ledger():
         GameState.model_validate(corrupted)
 
 
+def test_incapacitating_injury_prevents_combat_entry_and_player_action():
+    state = combat_state()
+    injured = state.player.model_copy(update={"injuries": [{
+        "injury_id": "broken-leg", "name": "다리 골절", "severity": "중증",
+        "incapacitated": True,
+    }]})
+    state = GameState.model_validate({**state.model_dump(), "player": injured.model_dump()})
+    with pytest.raises(ValueError, match="incapacitating injury"):
+        start(state)
+
+    state = start(combat_state())
+    injured = state.player.model_copy(update={"injuries": [{
+        "injury_id": "broken-leg-player", "name": "다리 골절", "severity": "중증",
+        "incapacitated": True,
+    }]})
+    state = GameState.model_validate({**state.model_dump(), "player": injured.model_dump()})
+    with pytest.raises(ValueError, match="incapacitating injury"):
+        attack(state)
+
+
+def test_incapacitated_combatant_is_skipped_when_turn_advances():
+    state = start(combat_state())
+    npc = state.npcs[0].model_copy(update={"injuries": [{
+        "injury_id": "stunned-npc", "name": "전투 불능 부상", "severity": "중상",
+        "incapacitated": True,
+    }]})
+    state = GameState.model_validate({**state.model_dump(), "npcs": [npc.model_dump()]})
+    updated = attack(state)
+    assert updated.combat_encounters[0].current_actor_id == "player"
+    assert updated.combat_encounters[0].ap_remaining["npc-a"] == 2
+
+
 def test_combat_cannot_start_with_a_zero_hp_participant():
     state = GameState(
         player=fighter("player", "甲", hp=0, arts=[attacking_art()]),

@@ -43,6 +43,18 @@ def _characters(state: GameState):
     return ([state.player] if state.player is not None else []) + list(state.npcs)
 
 
+def _has_incapacitating_injury(character) -> bool:
+    for injury in character.injuries:
+        value = injury.get("incapacitated") if isinstance(injury, dict) else getattr(injury, "incapacitated", False)
+        if value is True:
+            return True
+    return False
+
+
+def _incapacitated_character_ids(state: GameState) -> set[str]:
+    return {character.character_id for character in _characters(state) if _has_incapacitating_injury(character)}
+
+
 def _replace_character(state: GameState, replacement):
     player = state.player
     npcs = list(state.npcs)
@@ -183,6 +195,8 @@ def start_combat_encounter(
             raise ValueError("combat requires HP, MP, and complete core stats")
         if character.hp <= 0:
             raise ValueError("a character with zero HP cannot enter combat")
+        if _has_incapacitating_injury(character):
+            raise ValueError("a character with an incapacitating injury cannot enter combat")
         if _location_id(character.location) != location_id:
             raise ValueError("all combat participants must be at the encounter location")
 
@@ -375,9 +389,11 @@ def _next_turn(
     encounter: CombatEncounterRecord,
     ap_remaining: dict[str, int],
     alive_ids: set[str] | None = None,
+    incapacitated_ids: set[str] | None = None,
 ):
     order = encounter.turn_order
     active = set(encounter.participant_ids) if alive_ids is None else set(alive_ids)
+    active.difference_update(incapacitated_ids or set())
     if not active:
         raise ValueError("combat cannot advance without a living participant")
     index = order.index(encounter.current_actor_id) if encounter.current_actor_id in order else -1
@@ -474,6 +490,8 @@ def activate_active_defense(state: GameState, *, encounter_id: str, character_id
     if encounter.current_actor_id != character_id or character_id not in encounter.participant_ids:
         raise ValueError("active defense can only be activated on the character's turn")
     character = next(item for item in _characters(state) if item.character_id == character_id)
+    if _has_incapacitating_injury(character):
+        raise ValueError("a character with an incapacitating injury cannot activate a defense")
     art = next((item for item in character.martial_arts if item.martial_art_id == martial_art_id), None)
     if art is None:
         raise ValueError("character does not know the selected defensive martial art")
@@ -497,7 +515,7 @@ def activate_active_defense(state: GameState, *, encounter_id: str, character_id
     defenses[character_id] = defense
     ap_remaining = dict(encounter.ap_remaining)
     ap_remaining[character_id] = ap_left
-    next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining)
+    next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining, incapacitated_ids=_incapacitated_character_ids(state))
     updated_encounter = encounter.model_copy(update={"active_defenses": defenses, "ap_remaining": ap_remaining, "round_number": next_round, "current_actor_id": next_actor})
     event = EventRecord(event_id=event_id, occurred_at=occurred_at, location=encounter.location_id, cause=f"{character.name}의 {technique.name}", related_entities=[encounter_id, character_id, martial_art_id, technique_id], event_type="전투 행동", conditions={"active_defense": defense}, result=f"{technique.name} 발동: 피해 감소 {reduction}%, 피격 {duration}회 지속")
     updated_state = GameState.model_validate({**state.model_dump(), "player": player.model_dump() if player is not None else None, "npcs": [npc.model_dump() for npc in npcs], "combat_encounters": [updated_encounter.model_dump() if item.encounter_id == encounter_id else item.model_dump() for item in state.combat_encounters], "events": [*state.events, event.model_dump()]})
@@ -539,6 +557,8 @@ def resolve_attack_action(
         raise ValueError("combat participants must have known HP")
     if attacker.hp <= 0 or target.hp <= 0:
         raise ValueError("a character with zero HP cannot take a combat action")
+    if _has_incapacitating_injury(attacker):
+        raise ValueError("a character with an incapacitating injury cannot take a combat action")
     martial_art = next((art for art in attacker.martial_arts if art.martial_art_id == martial_art_id), None)
     if martial_art is None:
         raise ValueError("attacker does not know the selected martial art")
@@ -672,7 +692,9 @@ def resolve_attack_action(
         winner_side_id = _side_for(encounter, actor_id)
         status = "종료"
     else:
-        next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining, living_ids)
+        next_round, next_actor, ap_remaining = _next_turn(
+            encounter, ap_remaining, living_ids, _incapacitated_character_ids(intermediate)
+        )
         winner_id = None
         winner_side_id = None
         status = "진행중"
@@ -763,7 +785,7 @@ def attempt_status_recovery(
         for participant_id in encounter.participant_ids
     ):
         raise ValueError("all combat participants must have positive HP during status recovery")
-    if actor.hp is None or actor.hp <= 0:
+    if actor.hp is None or actor.hp <= 0 or _has_incapacitating_injury(actor):
         raise ValueError("an incapacitated character cannot attempt status recovery")
     conditions = list(actor.status_conditions)
     index = next(
@@ -791,7 +813,9 @@ def attempt_status_recovery(
     player, npcs = _replace_character(state, updated_actor)
     ap_remaining = dict(encounter.ap_remaining)
     ap_remaining[character_id] = resolution.remaining_ap
-    next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining)
+    next_round, next_actor, ap_remaining = _next_turn(
+        encounter, ap_remaining, incapacitated_ids=_incapacitated_character_ids(state)
+    )
     updated_encounter = encounter.model_copy(update={
         "ap_remaining": ap_remaining,
         "round_number": next_round,
