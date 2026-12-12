@@ -379,6 +379,7 @@ def test_finalize_quest_requires_terminal_participants_and_records_outcome():
     from app.domain.models import EventRecord
     from app.services.quests import finalize_quest
     state = reward_claim_state()
+    state = GameState.model_validate({**state.model_dump(), "quests": [q.model_copy(update={"status": "진행중"}).model_dump() for q in state.quests]})
     event = EventRecord(
         event_id="quest-result", occurred_at="서기 900년 1월 1일 진시",
         related_entities=["quest-1"], event_type="퀘스트 결과",
