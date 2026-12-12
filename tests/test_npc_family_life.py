@@ -1,0 +1,184 @@
+"""Autonomous NPC family formation tests within the approved life-simulation scope."""
+
+import pytest
+
+from app.domain.life_models import FamilyRecord
+from app.domain.models import CharacterRecord, GameState, RelationshipRecord
+from app.services.npc_autonomy import (
+    advance_world_time,
+    execute_npc_schedule,
+    generate_npc_marriage_goals,
+    plan_npc_goal_schedules,
+)
+
+
+def couple_state(*, age_a=20, age_b=20, affection_ab=80, affection_ba=80, location_a="place-a", location_b="place-a"):
+    first = CharacterRecord(
+        character_id="npc-a",
+        name="이안",
+        age=age_a,
+        birth_tick=0,
+        hp=100,
+        max_hp=100,
+        location=location_a,
+    )
+    second = CharacterRecord(
+        character_id="npc-b",
+        name="서린",
+        age=age_b,
+        birth_tick=0,
+        hp=100,
+        max_hp=100,
+        location=location_b,
+    )
+    relationships = [
+        RelationshipRecord(
+            subject_id="npc-a",
+            target_id="npc-b",
+            affection=affection_ab,
+        ),
+        RelationshipRecord(
+            subject_id="npc-b",
+            target_id="npc-a",
+            affection=affection_ba,
+        ),
+    ]
+    return GameState(npcs=[first, second], relationships=relationships)
+
+
+def create_and_execute_marriage(state):
+    planned_goals = generate_npc_marriage_goals(
+        state,
+        current_shijin=state.world_tick_shijin,
+        occurred_at=f"tick-{state.world_tick_shijin}",
+    )
+    planned = plan_npc_goal_schedules(
+        planned_goals,
+        current_shijin=state.world_tick_shijin,
+    )
+    schedule = next(item for item in planned.npc_schedules if item.action_type == "marry")
+    return execute_npc_schedule(
+        planned,
+        schedule_id=schedule.schedule_id,
+        current_shijin=state.world_tick_shijin,
+        occurred_at=f"tick-{state.world_tick_shijin}",
+        world_preconditions={},
+    )
+
+
+def test_npc_marriage_requires_adulthood_mutual_affection_and_shared_location():
+    assert generate_npc_marriage_goals(
+        couple_state(age_a=15),
+        current_shijin=0,
+        occurred_at="tick-0",
+    ).npc_goals == []
+    assert generate_npc_marriage_goals(
+        couple_state(affection_ab=79),
+        current_shijin=0,
+        occurred_at="tick-0",
+    ).npc_goals == []
+    assert generate_npc_marriage_goals(
+        couple_state(location_b="place-b"),
+        current_shijin=0,
+        occurred_at="tick-0",
+    ).npc_goals == []
+
+    eligible = generate_npc_marriage_goals(
+        couple_state(),
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+    assert len(eligible.npc_goals) == 1
+    assert eligible.npc_goals[0].action_type == "marry"
+    assert eligible.npc_goals[0].npc_id == "npc-a"
+    assert eligible.npc_goals[0].target_id == "npc-b"
+
+
+def test_npc_marriage_execution_creates_family_and_records_marriage_atomically():
+    result = create_and_execute_marriage(couple_state())
+
+    assert len(result.families) == 1
+    family = result.families[0]
+    assert family.family_id == "npc-family:npc-a"
+    assert family.name == "이안 가문"
+    assert family.founder_id == "npc-a"
+    assert family.head_id == "npc-a"
+    assert set(family.member_ids) == {"npc-a", "npc-b"}
+    assert len(family.marriages) == 1
+    assert family.marriages[0].partner_ids == ["npc-a", "npc-b"]
+    assert family.marriages[0].status == "혼인"
+    assert {event.event_type for event in result.events} >= {"가문 창설", "혼인"}
+    assert len(result.schedule_executions) == 1
+    assert result.schedule_executions[0].result == "혼인 성립"
+
+
+def test_npc_marriage_uses_an_existing_partner_family_without_creating_another():
+    initial = couple_state()
+    family = FamilyRecord(
+        family_id="existing-family",
+        name="기존 가문",
+        member_ids=["npc-b"],
+        founder_id="npc-b",
+        head_id="npc-b",
+        established_at_shijin=0,
+    )
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "families": [family.model_dump()],
+    })
+
+    result = create_and_execute_marriage(state)
+
+    assert len(result.families) == 1
+    assert result.families[0].family_id == "existing-family"
+    assert set(result.families[0].member_ids) == {"npc-a", "npc-b"}
+    assert result.families[0].head_id == "npc-b"
+    assert len(result.families[0].marriages) == 1
+    assert [event.event_type for event in result.events].count("가문 창설") == 0
+
+
+def test_npc_marriage_rechecks_mutual_affection_before_execution():
+    initial = couple_state()
+    goals = generate_npc_marriage_goals(
+        initial,
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+    planned = plan_npc_goal_schedules(goals, current_shijin=0)
+    schedule = next(item for item in planned.npc_schedules if item.action_type == "marry")
+    changed_relationships = [
+        item.model_copy(update={"affection": 20})
+        if item.subject_id == "npc-b" else item
+        for item in planned.relationships
+    ]
+    changed = GameState.model_validate({
+        **planned.model_dump(),
+        "relationships": [item.model_dump() for item in changed_relationships],
+    })
+
+    unchanged = execute_npc_schedule(
+        changed,
+        schedule_id=schedule.schedule_id,
+        current_shijin=0,
+        occurred_at="tick-0",
+        world_preconditions={"marriage_ready": True},
+    )
+
+    assert unchanged.families == []
+    assert unchanged.schedule_executions == []
+    assert next(item for item in unchanged.npc_schedules if item.schedule_id == schedule.schedule_id).status == "pending"
+
+
+def test_world_clock_autonomously_creates_and_executes_npc_marriage():
+    state = couple_state()
+    result = advance_world_time(
+        state,
+        elapsed_shijin=1,
+        occurred_at_by_tick={1: "tick-1"},
+        world_preconditions_by_tick={},
+    )
+
+    assert result.world_tick_shijin == 1
+    assert len(result.families) == 1
+    assert result.families[0].marriages[0].status == "혼인"
+    assert result.schedule_executions[0].result == "혼인 성립"
