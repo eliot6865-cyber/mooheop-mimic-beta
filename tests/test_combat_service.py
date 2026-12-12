@@ -2,6 +2,7 @@ import pytest
 
 from app.domain.models import (
     CharacterRecord,
+    EventRecord,
     GameState,
     MartialArtRecord,
     TechniqueRecord,
@@ -464,4 +465,27 @@ def test_game_state_rejects_active_combat_and_active_npc_travel_overlap():
             **state.model_dump(),
             "travel_routes": [route.model_dump()],
             "npc_travels": [travel.model_dump()],
+        })
+
+
+
+def test_game_state_rejects_cumulative_combat_ap_overuse_within_a_round():
+    state = attack(start(combat_state()))
+    original = state.combat_actions[0]
+    first = original.model_copy(update={"ap_spent": 2})
+    second = original.model_copy(update={
+        "action_id": "action-extra",
+        "ap_spent": 1,
+        "event_id": "event-extra",
+    })
+    original_event = next(event for event in state.events if event.event_id == original.event_id)
+    second_event = original_event.model_copy(update={
+        "event_id": "event-extra",
+        "related_entities": ["action-extra", original.encounter_id, original.actor_id, original.target_id],
+    })
+    with pytest.raises(ValueError, match="cumulative AP"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "combat_actions": [first.model_dump(), second.model_dump()],
+            "events": [*state.events, second_event.model_dump()],
         })
