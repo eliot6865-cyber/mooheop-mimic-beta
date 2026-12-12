@@ -2186,6 +2186,8 @@ class SaveRecord(CanonicalModel):
             raise ValueError("save cannot be its own parent")
         if self.rollback_save_id == self.save_id:
             raise ValueError("save cannot roll back to itself")
+        if self.validation_result == "롤백 완료" and self.rollback_save_id is None:
+            raise ValueError("completed rollback requires rollback_save_id")
         if self.validation_result in ("검증 통과", "검증 거부", "롤백 완료"):
             required = {
                 "rules_hash": self.rules_hash,
@@ -2198,8 +2200,6 @@ class SaveRecord(CanonicalModel):
                 raise ValueError(
                     f"validator result requires metadata: {', '.join(missing)}"
                 )
-        if self.validation_result == "롤백 완료" and self.rollback_save_id is None:
-            raise ValueError("completed rollback requires rollback_save_id")
         return self
 
 
