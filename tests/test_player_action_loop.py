@@ -7,6 +7,7 @@ from app.domain.models import (
     ItemRecord,
     QuestRecord,
 )
+from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_inventory_actions import PlayerInventoryActions
 from app.services.player_quest_actions import PlayerQuestActions
 from app.services.player_relationship_actions import PlayerRelationshipActions
@@ -18,9 +19,10 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
         player=CharacterRecord(
             character_id="player",
             name="주인공",
+            currency_wen=1000,
             core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
         ),
-        npcs=[CharacterRecord(character_id="npc", name="동행인")],
+        npcs=[CharacterRecord(character_id="npc", name="동행인", currency_wen=200)],
         quests=[QuestRecord(
             quest_id="quest-1",
             acceptance_mode="협력",
@@ -81,18 +83,42 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
         expected_world_tick=0,
     )
 
+    PlayerCurrencyActions(session).transfer(
+        "npc",
+        transaction_id="currency-gift-1",
+        amount_wen=300,
+        transaction_type="증여",
+        event=EventRecord(
+            event_id="currency-gifted",
+            occurred_at="서기 900년 1월 1일 자시",
+            location="장안",
+            related_entities=["player", "npc"],
+            event_type="화폐 이동",
+            cause="동행인에게 문을 건넴",
+            result="300문 지급",
+        ),
+        expected_world_tick=0,
+    )
+
     view = session.read_player_view()
     assert [entry["quest"]["quest_id"] for entry in view["quest_journal"]] == ["quest-1"]
     assert view["inventory"]["held"] == []
     assert view["inventory"]["owned_elsewhere"] == []
+    assert view["economy"]["balance_wen"] == 700
+    assert [
+        (tx["from_character_id"], tx["to_character_id"], tx["amount_wen"])
+        for tx in view["economy"]["transactions"]
+    ] == [("player", "npc", 300)]
     assert [
         (entry["subject_id"], entry["target_id"], entry["affection"])
         for entry in view["relationships"]
     ] == [("player", "npc", 15)]
     assert {event["event_id"] for event in view["chronicle"]} >= {
-        "relationship-1", "item-gifted",
+        "relationship-1", "item-gifted", "currency-gifted",
     }
 
     # Returned projections are detached; editing one cannot mutate the live session.
     view["relationships"][0]["affection"] = -100
     assert session.snapshot().relationships[0].affection == 15
+    assert session.snapshot().player.currency_wen == 700
+    assert session.snapshot().npcs[0].currency_wen == 500
