@@ -27,6 +27,23 @@ def test_preview_rejects_incomplete_extra_or_out_of_range_core_rolls(core_stat_r
     assert response.status_code == 422
 
 
+
+@pytest.mark.parametrize("constitution_roll", [0, 1001, True, 964.5])
+def test_preview_rejects_constitution_rarity_outside_strict_d1000(constitution_roll):
+    response = TestClient(app).post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {
+                "STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50,
+            },
+            "constitution_roll": constitution_roll,
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_preview_rejects_non_integer_rolls_and_unknown_fields():
     client = TestClient(app)
     base = {
