@@ -571,7 +571,8 @@ def test_active_defense_reduces_damage_and_expires_after_declared_hits():
     from app.services.combat import activate_active_defense
     state = combat_state()
     player = state.player.model_copy(update={"martial_arts": [attacking_art(), defensive_art()]})
-    npc = state.npcs[0].model_copy(update={"martial_arts": [attacking_art()]})
+    npc_art = attacking_art().model_copy(update={"martial_art_id": "art-sword-npc"})
+    npc = state.npcs[0].model_copy(update={"martial_arts": [npc_art]})
     state = GameState.model_validate({**state.model_dump(), "player": player.model_dump(), "npcs": [npc.model_dump()]})
     state = start(state)
     state = activate_active_defense(
@@ -583,7 +584,7 @@ def test_active_defense_reduces_damage_and_expires_after_declared_hits():
     state = GameState.model_validate({**state.model_dump(), "combat_encounters": [encounter.model_dump()]})
     result = resolve_attack_action(
         state, action_id="npc-attack", encounter_id="fight-1", actor_id="npc-a", target_id="player",
-        martial_art_id="art-sword", technique_id="tech-slash", hit_roll=100, critical_roll=100,
+        martial_art_id="art-sword-npc", technique_id="tech-slash", hit_roll=100, critical_roll=100,
         evasion_selected=False, evasion_roll=None, event_id="event-npc-attack",
         occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
     )
