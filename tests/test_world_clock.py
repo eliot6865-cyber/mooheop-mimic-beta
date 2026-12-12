@@ -56,3 +56,29 @@ def test_zero_elapsed_world_clock_does_not_mutate_state():
     assert advance_world_time_on_canonical_calendar(
         state, elapsed_shijin=0, world_preconditions_by_tick={}
     ) == state
+
+
+@pytest.mark.parametrize(
+    "preconditions",
+    [
+        {True: {"ready": True}},
+        {0: {"ready": True}},
+        {1: {"ready": 1}},
+        {1: {"": True}},
+        {1: ["ready"]},
+    ],
+)
+def test_world_time_rejects_malformed_or_out_of_range_preconditions(preconditions):
+    with pytest.raises(ValueError):
+        advance_world_time_on_canonical_calendar(
+            GameState(), elapsed_shijin=1, world_preconditions_by_tick=preconditions
+        )
+
+
+def test_world_time_rejects_preconditions_outside_requested_advance():
+    with pytest.raises(ValueError, match="within the requested time advance"):
+        advance_world_time_on_canonical_calendar(
+            GameState(world_tick_shijin=4),
+            elapsed_shijin=2,
+            world_preconditions_by_tick={7: {"npc_ready": True}},
+        )

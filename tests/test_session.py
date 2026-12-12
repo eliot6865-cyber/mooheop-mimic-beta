@@ -127,3 +127,16 @@ def test_session_save_snapshot_requires_exact_active_state(tmp_path):
     with pytest.raises(ValueError, match="exactly match"):
         session.save_snapshot(store, "account-a", changed)
     assert [item.save_id for item in store.list_saves("account-a")] == ["session-save-1"]
+
+
+
+def test_invalid_world_preconditions_do_not_partially_advance_session():
+    session = GameSession(GameState(world_tick_shijin=3, world_state={"stable": True}))
+    with pytest.raises(ValueError, match="must be booleans"):
+        session.advance_time(
+            2,
+            world_preconditions_by_tick={4: {"npc_ready": "yes"}},
+            expected_world_tick=3,
+        )
+    assert session.snapshot().world_tick_shijin == 3
+    assert session.snapshot().world_state == {"stable": True}
