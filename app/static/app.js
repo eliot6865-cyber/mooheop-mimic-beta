@@ -57,6 +57,8 @@
   const questAcceptControls = document.getElementById("quest-accept-controls");
   const questAcceptForm = document.getElementById("quest-accept-form");
   const questAcceptResult = document.getElementById("quest-accept-result");
+  const questCompleteForm = document.getElementById("quest-complete-form");
+  const questCompleteResult = document.getElementById("quest-complete-result");
   const questAbandonForm = document.getElementById("quest-abandon-form");
   const questAbandonResult = document.getElementById("quest-abandon-result");
   const questClaimControls = document.getElementById("quest-claim-controls");
@@ -520,6 +522,38 @@
       questAcceptForm.reset();
     } catch (error) {
       questAcceptResult.textContent = `퀘스트 수락 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  questCompleteForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!questCompleteForm.reportValidity() || !playerReadModel) return;
+    const questId = document.getElementById("quest-complete-id").value.trim();
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    questCompleteResult.textContent = "정본 목표 증거를 확인하고 있습니다...";
+    const submit = questCompleteForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/complete-quest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      questCompleteResult.textContent = result.quest_status === "완료"
+        ? `퀘스트 ${questId} 완료 · 전체 참여자 종결 확인`
+        : `퀘스트 ${questId} 내 참여 완료 · 다른 참여자의 진행은 유지`;
+      questCompleteForm.reset();
+    } catch (error) {
+      questCompleteResult.textContent = `완료 판정 보류: ${error.message}`;
     } finally {
       submit.disabled = false;
     }
