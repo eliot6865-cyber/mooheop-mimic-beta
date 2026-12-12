@@ -171,6 +171,46 @@ def _next_turn(encounter: CombatEncounterRecord, ap_remaining: dict[str, int]):
     return encounter.round_number + 1, order[0], refreshed
 
 
+def activate_active_defense(state: GameState, *, encounter_id: str, character_id: str, martial_art_id: str, technique_id: str, event_id: str, occurred_at: str, current_shijin: int) -> GameState:
+    """Activate a data-defined defense for its declared number of incoming attacks."""
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("active defense time must match the current world clock")
+    if any(event.event_id == event_id for event in state.events):
+        raise ValueError("active defense event ID already exists")
+    encounter = next((item for item in state.combat_encounters if item.encounter_id == encounter_id), None)
+    if encounter is None or encounter.status != "진행중":
+        raise ValueError("active combat encounter not found")
+    if encounter.current_actor_id != character_id or character_id not in encounter.participant_ids:
+        raise ValueError("active defense can only be activated on the character's turn")
+    character = next(item for item in _characters(state) if item.character_id == character_id)
+    art = next((item for item in character.martial_arts if item.martial_art_id == martial_art_id), None)
+    if art is None:
+        raise ValueError("character does not know the selected defensive martial art")
+    technique = next((item for item in art.techniques if item.technique_id == technique_id), None)
+    if technique is None or technique.kind not in ("능동 방어", "능동방어"):
+        raise ValueError("selected technique is not an active defense technique")
+    duration = technique.duration
+    effects = technique.effects
+    reduction = effects.get("damage_reduction_percent") if isinstance(effects, dict) else None
+    if isinstance(duration, bool) or not isinstance(duration, int) or duration < 1:
+        raise ValueError("active defense duration must be a positive integer number of incoming attacks")
+    if isinstance(reduction, bool) or not isinstance(reduction, int) or not 1 <= reduction <= 90:
+        raise ValueError("active defense requires explicit damage_reduction_percent from 1 to 90")
+    if technique.mp_cost is None or technique.ap_cost not in (None, 1):
+        raise ValueError("active defense requires explicit MP cost and one AP activation")
+    ap_left, mp_left = spend_action_resources(current_ap=encounter.ap_remaining[character_id], current_mp=character.mp, ap_cost=1, mp_cost=calculate_technique_mp_cost(technique.mp_cost, art.overall_mastery_stars, art.overall_mastered))
+    updated_character = character.model_copy(update={"mp": mp_left})
+    player, npcs = _replace_character(state, updated_character)
+    defense = {"martial_art_id": martial_art_id, "technique_id": technique_id, "damage_reduction_percent": reduction, "attacks_remaining": duration}
+    defenses = {key: dict(value) for key, value in encounter.active_defenses.items()}
+    defenses[character_id] = defense
+    ap_remaining = dict(encounter.ap_remaining)
+    ap_remaining[character_id] = ap_left
+    next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining)
+    updated_encounter = encounter.model_copy(update={"active_defenses": defenses, "ap_remaining": ap_remaining, "round_number": next_round, "current_actor_id": next_actor})
+    event = EventRecord(event_id=event_id, occurred_at=occurred_at, location=encounter.location_id, cause=f"{character.name}의 {technique.name}", related_entities=[encounter_id, character_id, martial_art_id, technique_id], event_type="전투 행동", conditions={"active_defense": defense}, result=f"{technique.name} 발동: 피해 감소 {reduction}%, 피격 {duration}회 지속")
+    return GameState.model_validate({**state.model_dump(), "player": player.model_dump() if player is not None else None, "npcs": [npc.model_dump() for npc in npcs], "combat_encounters": [updated_encounter.model_dump() if item.encounter_id == encounter_id else item.model_dump() for item in state.combat_encounters], "events": [*state.events, event.model_dump()]})
+
 def resolve_attack_action(
     state: GameState,
     *,
@@ -285,6 +325,16 @@ def resolve_attack_action(
         max(1, int(raw_damage * affinity["damage_multiplier"]))
         if raw_damage > 0 else 0
     )
+    active_defenses = {key: dict(value) for key, value in encounter.active_defenses.items()}
+    active_defense = active_defenses.get(target_id)
+    if active_defense is not None and damage > 0:
+        damage = max(1, damage * (100 - active_defense["damage_reduction_percent"]) // 100)
+    if active_defense is not None:
+        active_defense["attacks_remaining"] -= 1
+        if active_defense["attacks_remaining"] <= 0:
+            active_defenses.pop(target_id, None)
+        else:
+            active_defenses[target_id] = active_defense
     updated_attacker = attacker.model_copy(update={"mp": remaining_attacker_mp})
     updated_target = target.model_copy(update={"hp": max(0, target.hp - damage)})
     player, npcs = _replace_character(state, updated_attacker)
@@ -308,6 +358,7 @@ def resolve_attack_action(
         status = "진행중"
     updated_encounter = encounter.model_copy(update={
         "ap_remaining": ap_remaining,
+        "active_defenses": active_defenses,
         "round_number": next_round,
         "current_actor_id": next_actor,
         "status": status,

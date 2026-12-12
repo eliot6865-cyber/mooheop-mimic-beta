@@ -538,3 +538,53 @@ def test_start_combat_automatic_initiative_records_the_evidence():
     assert started.combat_encounters[0].turn_order == ["npc-a", "player"]
     assert started.events[-1].conditions["initiative"]["method"] == "능력 우세"
     assert started.events[-1].conditions["initiative"]["scores"] == {"player": 20, "npc-a": 35}
+defensive_art():
+    return MartialArtRecord(
+        martial_art_id="art-guard", name="철포삼", category="호신",
+        overall_mastery_stars=2, overall_mastered=False,
+        techniques=[TechniqueRecord(
+            technique_id="guard-stance", name="철포삼 호신", kind="능동 방어",
+            ap_cost=1, mp_cost=8, mastery_stars=2, mastered=False,
+            duration=2, effects={"damage_reduction_percent": 40},
+        )],
+    )
+
+
+def test_active_defense_activation_spends_resources_and_records_duration():
+    from app.services.combat import activate_active_defense
+    state = combat_state()
+    player = state.player.model_copy(update={"martial_arts": [attacking_art(), defensive_art()]})
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
+    state = start(state)
+    result = activate_active_defense(
+        state, encounter_id="fight-1", character_id="player",
+        martial_art_id="art-guard", technique_id="guard-stance",
+        event_id="event-guard", occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+    )
+    assert result.combat_encounters[0].active_defenses["player"]["attacks_remaining"] == 2
+    assert result.combat_encounters[0].active_defenses["player"]["damage_reduction_percent"] == 40
+    assert result.player.mp < state.player.mp
+    assert result.combat_encounters[0].ap_remaining["player"] == 1
+
+
+def test_active_defense_reduces_damage_and_expires_after_declared_hits():
+    from app.services.combat import activate_active_defense
+    state = combat_state()
+    player = state.player.model_copy(update={"martial_arts": [attacking_art(), defensive_art()]})
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
+    state = start(state)
+    state = activate_active_defense(
+        state, encounter_id="fight-1", character_id="player",
+        martial_art_id="art-guard", technique_id="guard-stance",
+        event_id="event-guard", occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+    )
+    encounter = state.combat_encounters[0].model_copy(update={"current_actor_id": "npc-a"})
+    state = GameState.model_validate({**state.model_dump(), "combat_encounters": [encounter.model_dump()]})
+    result = resolve_attack_action(
+        state, action_id="npc-attack", encounter_id="fight-1", actor_id="npc-a", target_id="player",
+        martial_art_id="art-sword", technique_id="tech-slash", hit_roll=100, critical_roll=100,
+        evasion_selected=False, evasion_roll=None, event_id="event-npc-attack",
+        occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+    )
+    assert result.combat_encounters[0].active_defenses["player"]["attacks_remaining"] == 1
+    assert result.player.hp > 0

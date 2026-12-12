@@ -337,6 +337,7 @@ class CombatEncounterRecord(CanonicalModel):
     started_at_shijin: StrictInt = Field(ge=0)
     status: Literal["진행중", "종료"] = "진행중"
     winner_id: str | None = None
+    active_defenses: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_encounter(self) -> "CombatEncounterRecord":
@@ -352,6 +353,19 @@ class CombatEncounterRecord(CanonicalModel):
             for character_id, value in self.ap_remaining.items()
         ):
             raise ValueError("remaining combat AP must be within the round allowance")
+        if not set(self.active_defenses).issubset(participants):
+            raise ValueError("active defenses must belong to encounter participants")
+        for defense in self.active_defenses.values():
+            if not isinstance(defense, dict):
+                raise ValueError("active defense state must be an object")
+            reduction = defense.get("damage_reduction_percent")
+            remaining = defense.get("attacks_remaining")
+            if not isinstance(defense.get("martial_art_id"), str) or not isinstance(defense.get("technique_id"), str):
+                raise ValueError("active defense must identify its martial art and technique")
+            if isinstance(reduction, bool) or not isinstance(reduction, int) or not 1 <= reduction <= 90:
+                raise ValueError("active defense reduction must be from 1 to 90 percent")
+            if isinstance(remaining, bool) or not isinstance(remaining, int) or remaining < 1:
+                raise ValueError("active defense duration must be a positive attack count")
         if self.status == "진행중":
             if self.current_actor_id not in participants or self.ap_remaining[self.current_actor_id] <= 0:
                 raise ValueError("active combat encounter requires a current actor with remaining AP")
