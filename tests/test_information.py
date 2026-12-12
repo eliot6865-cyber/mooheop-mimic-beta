@@ -284,3 +284,46 @@ def test_information_plan_rejects_impossible_transmission_at_creation(visibility
             resulting_information_id="invalid-result" if mode == "유출" else None,
             transmitted_summary="비밀 정보" if mode == "유출" else None,
         )
+
+
+def test_information_plans_reserve_result_ids_and_both_event_ids_uniquely():
+    state = information_state(visibility="공개")
+    first = create_information_transmission_plan(
+        state, plan_id="plan-one", transmission_id="trans-one",
+        sender_id="npc-a", recipient_id="npc-b", source_information_id="info-source",
+        mode="소문", plan_event_id="event-plan-one", transmission_event_id="event-send-one",
+        occurred_at="시각", current_shijin=2,
+        resulting_information_id="reserved-rumor", transmitted_summary="첫 번째 소문",
+    )
+    with pytest.raises(ValueError, match="already reserved by another plan"):
+        create_information_transmission_plan(
+            first, plan_id="plan-two", transmission_id="trans-two",
+            sender_id="npc-a", recipient_id="player", source_information_id="info-source",
+            mode="왜곡", plan_event_id="event-plan-two", transmission_event_id="event-send-two",
+            occurred_at="시각", current_shijin=2,
+            resulting_information_id="reserved-rumor", transmitted_summary="다른 왜곡",
+        )
+    with pytest.raises(ValueError, match="plan event ID"):
+        create_information_transmission_plan(
+            first, plan_id="plan-two", transmission_id="trans-two",
+            sender_id="npc-a", recipient_id="player", source_information_id="info-source",
+            mode="정확전달", plan_event_id="event-plan-one", transmission_event_id="event-send-two",
+            occurred_at="시각", current_shijin=2,
+        )
+
+
+def test_direct_information_transmission_cannot_use_another_pending_plans_reserved_result_id():
+    state = information_state(visibility="공개")
+    planned = create_information_transmission_plan(
+        state, plan_id="plan-reserved", transmission_id="trans-reserved",
+        sender_id="npc-a", recipient_id="player", source_information_id="info-source",
+        mode="소문", plan_event_id="event-plan-reserved", transmission_event_id="event-send-reserved",
+        occurred_at="시각", current_shijin=2,
+        resulting_information_id="reserved-info", transmitted_summary="예약된 소문",
+    )
+    with pytest.raises(ValueError, match="reserved by another pending plan"):
+        transmit(
+            planned, recipient_id="npc-b", mode="왜곡",
+            resulting_information_id="reserved-info", transmitted_summary="다른 정보",
+            event_id="event-direct-transmit",
+        )

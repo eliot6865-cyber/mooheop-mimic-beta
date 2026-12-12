@@ -32,6 +32,8 @@ def transmit_information(
         raise ValueError("information transmission must use the current world clock")
     if any(item.transmission_id == transmission_id for item in state.information_transmissions):
         raise ValueError("information transmission ID already exists")
+    if any(event.event_id == event_id for event in state.events):
+        raise ValueError("information transmission event ID already exists")
     characters = ([state.player] if state.player is not None else []) + state.npcs
     by_id = {character.character_id: character for character in characters}
     sender, recipient = by_id.get(sender_id), by_id.get(recipient_id)
@@ -70,6 +72,13 @@ def transmit_information(
             raise ValueError("rumor, distortion, and leak require a new information ID")
         if any(info.information_id == resulting_information_id for info in state.information):
             raise ValueError("resulting information ID already exists")
+        if any(
+            plan.status == "대기"
+            and plan.transmission_id != transmission_id
+            and plan.resulting_information_id == resulting_information_id
+            for plan in state.information_transmission_plans
+        ):
+            raise ValueError("resulting information ID is reserved by another pending plan")
         if not isinstance(transmitted_summary, str) or not transmitted_summary.strip():
             raise ValueError("rumor, distortion, and leak require a transmitted summary")
         resulting_id = resulting_information_id
@@ -147,9 +156,10 @@ def create_information_transmission_plan(
         raise ValueError("information transmission ID already exists or is reserved")
     reserved_plan_events = {plan.plan_event_id for plan in state.information_transmission_plans}
     reserved_transmission_events = {plan.transmission_event_id for plan in state.information_transmission_plans}
-    if plan_event_id == transmission_event_id or plan_event_id in {event.event_id for event in state.events} | reserved_transmission_events:
+    used_event_ids = {event.event_id for event in state.events} | reserved_plan_events | reserved_transmission_events
+    if plan_event_id == transmission_event_id or plan_event_id in used_event_ids:
         raise ValueError("information plan event ID is invalid or already used")
-    if transmission_event_id in {event.event_id for event in state.events} | reserved_plan_events | reserved_transmission_events:
+    if transmission_event_id in used_event_ids:
         raise ValueError("information transmission event ID is already used")
     characters = ([state.player] if state.player is not None else []) + state.npcs
     by_id = {character.character_id: character for character in characters}
@@ -158,10 +168,29 @@ def create_information_transmission_plan(
     source = next((info for info in state.information if info.information_id == source_information_id), None)
     if source is None or sender_id not in source.known_by:
         raise ValueError("information plan sender must know the source information")
+    if mode not in ("정확전달", "소문", "왜곡", "유출"):
+        raise ValueError("unsupported information transmission mode")
     if mode == "유출" and source.visibility != "비공개":
         raise ValueError("leak plans are reserved for private information")
     if mode == "정확전달" and recipient_id in source.known_by:
         raise ValueError("recipient already knows this information")
+    if mode == "정확전달":
+        if resulting_information_id not in (None, source_information_id) or transmitted_summary is not None:
+            raise ValueError("accurate information plans must retain the source information")
+    else:
+        if not isinstance(resulting_information_id, str) or not resulting_information_id.strip():
+            raise ValueError("rumor, distortion, and leak plans require a new information ID")
+        if not isinstance(transmitted_summary, str) or not transmitted_summary.strip():
+            raise ValueError("rumor, distortion, and leak plans require a transmitted summary")
+        if resulting_information_id == source_information_id or any(
+            info.information_id == resulting_information_id for info in state.information
+        ):
+            raise ValueError("resulting information ID already exists")
+        if any(
+            plan.resulting_information_id == resulting_information_id
+            for plan in state.information_transmission_plans
+        ):
+            raise ValueError("resulting information ID is already reserved by another plan")
     plan = InformationTransmissionPlanRecord(
         plan_id=plan_id,
         transmission_id=transmission_id,
