@@ -2892,6 +2892,7 @@ def test_completed_immediate_npc_goal_timestamp_must_match_schedule_execution():
     with pytest.raises(ValidationError, match="completion time must match"):
         GameState.model_validate({
             **executed.model_dump(),
+            "world_tick_shijin": 1,
             "npc_goals": [completed.model_dump()],
         })
 
