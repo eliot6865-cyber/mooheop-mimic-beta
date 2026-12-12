@@ -166,7 +166,10 @@ class InformationRecord(NpcModel):
     @field_validator("known_by")
     @classmethod
     def validate_knower_ids(cls, value: list[str]) -> list[str]:
-        return _validate_nonempty_id_list(value)
+        validated = _validate_nonempty_id_list(value)
+        if len(validated) != len(set(validated)):
+            raise ValueError("information knowledge holder IDs must be unique")
+        return validated
 
 
 class InformationTransmissionRecord(NpcModel):

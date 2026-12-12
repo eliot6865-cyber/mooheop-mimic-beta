@@ -410,7 +410,10 @@ def test_message_arrival_time_must_match_route_distance_time_record():
         known_by=["npc-a"],
     )
     with pytest.raises(ValidationError, match="arrival time"):
-        npc_state(message=message, info=info)
+        GameState.model_validate({
+            **npc_state(message=message, info=info).model_dump(),
+            "world_tick_shijin": 2,
+        })
 
 
 def test_schedule_runner_rejects_a_tick_that_differs_from_world_state():
@@ -1891,3 +1894,32 @@ def test_game_state_rejects_delivered_message_without_recipient_knowledge():
     )
     with pytest.raises(ValidationError, match="recipient does not know information"):
         npc_state(message=message, info=info)
+
+
+
+def test_information_ledger_rejects_unknown_knowledge_holder():
+    info = InformationRecord(
+        information_id="info-unknown-knower",
+        subject_id="subject-unknown-knower",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="잘못된 지식 보유자",
+        known_by=["npc-a", "missing-character"],
+    )
+    with pytest.raises(ValidationError, match="unknown knowledge holders"):
+        npc_state(info=info)
+
+
+def test_information_ledger_rejects_missing_source_event():
+    info = InformationRecord(
+        information_id="info-missing-source",
+        subject_id="subject-missing-source",
+        source_event_id="missing-event",
+        confidence="확인",
+        visibility="공개",
+        summary="출처가 없는 정보",
+        known_by=["npc-a"],
+    )
+    with pytest.raises(ValidationError, match="unknown source event"):
+        npc_state(info=info)

@@ -509,3 +509,17 @@ def test_game_state_rejects_delivered_plan_with_changed_result_summary_or_belief
             **delivered.model_dump(),
             "information_transmissions": [altered_tx.model_dump()],
         })
+
+
+
+def test_information_record_rejects_duplicate_knowledge_holders():
+    with pytest.raises(ValidationError, match="knowledge holder IDs must be unique"):
+        InformationRecord(
+            information_id="info-duplicate-knowers",
+            subject_id="subject-duplicate-knowers",
+            source_event_id="source-event",
+            confidence="확인",
+            visibility="공개",
+            summary="중복 지식 보유자",
+            known_by=["npc-a", "npc-a"],
+        )

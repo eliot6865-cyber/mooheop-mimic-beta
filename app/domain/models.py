@@ -929,6 +929,14 @@ class GameState(CanonicalModel):
                 raise ValueError("quest reward claims exceed the total reward pool")
         routes_by_id = {route.route_id: route for route in self.travel_routes}
         information_by_id = {info.information_id: info for info in self.information}
+        for info in self.information:
+            if info.source_event_id not in events_by_id:
+                raise ValueError(f"information {info.information_id} references an unknown source event")
+            unknown_knowers = set(info.known_by) - character_id_set
+            if unknown_knowers:
+                raise ValueError(
+                    f"information {info.information_id} references unknown knowledge holders: {sorted(unknown_knowers)}"
+                )
         opportunities_by_id = {opportunity.opportunity_id: opportunity for opportunity in self.opportunities}
         reward_definitions_by_id = {reward.reward_definition_id: reward for reward in self.reward_definitions}
         for opportunity in self.opportunities:
