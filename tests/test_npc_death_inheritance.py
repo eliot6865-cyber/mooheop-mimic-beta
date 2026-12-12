@@ -1,0 +1,237 @@
+"""NPC death, family succession, and inheritance invariants."""
+
+import pytest
+
+from app.domain.calendar import format_world_datetime
+from app.domain.life_models import FamilyRecord, MarriageRecord, ParentChildRecord
+from app.domain.models import CharacterRecord, EventRecord, GameState, ItemRecord
+from app.services.inventory import record_item_acquisition
+from app.services.life import advance_character_ages, record_npc_death
+
+
+def death_fixture(*, include_heir=True, currency_wen=1200, include_item=True):
+    head = CharacterRecord(
+        character_id="npc-head",
+        name="이안",
+        age=50,
+        birth_tick=0,
+        hp=100,
+        max_hp=100,
+        currency_wen=currency_wen,
+        location="장원",
+    )
+    npcs = [head]
+    member_ids = ["npc-head"]
+    marriages = []
+    parent_child = []
+    events = []
+    if include_heir:
+        spouse = CharacterRecord(
+            character_id="npc-spouse",
+            name="서린",
+            age=46,
+            birth_tick=None,
+            hp=100,
+            max_hp=100,
+            location="장원",
+        )
+        child = CharacterRecord(
+            character_id="npc-child",
+            name="이청",
+            age=22,
+            birth_tick=0,
+            hp=100,
+            max_hp=100,
+            location="장원",
+        )
+        npcs.extend([spouse, child])
+        member_ids.extend(["npc-spouse", "npc-child"])
+        marriages.append(
+            MarriageRecord(
+                marriage_id="marriage-head-spouse",
+                partner_ids=["npc-head", "npc-spouse"],
+                married_at_shijin=0,
+                event_id="marriage-event",
+                status="혼인",
+            )
+        )
+        parent_child.append(
+            ParentChildRecord(
+                relation_id="head-child-relation",
+                parent_ids=["npc-head", "npc-spouse"],
+                child_id="npc-child",
+                born_at_shijin=0,
+                event_id="birth-event",
+            )
+        )
+        events.extend([
+            EventRecord(
+                event_id="marriage-event",
+                occurred_at=format_world_datetime(0),
+                location="장원",
+                cause="혼인",
+                related_entities=["npc-head", "npc-spouse"],
+                event_type="혼인",
+                result="혼인 성립",
+            ),
+            EventRecord(
+                event_id="birth-event",
+                occurred_at=format_world_datetime(0),
+                location="장원",
+                cause="자녀 출생",
+                related_entities=["npc-head", "npc-spouse", "npc-child"],
+                event_type="출생",
+                result="출생",
+            ),
+        ])
+    family = FamilyRecord(
+        family_id="family-head",
+        name="이안 가문",
+        member_ids=member_ids,
+        founder_id="npc-head",
+        head_id="npc-head",
+        established_at_shijin=0,
+        marriages=marriages,
+        parent_child=parent_child,
+    )
+    state = GameState(
+        npcs=npcs,
+        families=[family],
+        events=events,
+    )
+    if include_item:
+        item = ItemRecord(
+            item_id="head-sword",
+            category="무기",
+            name="가주검",
+            quantity=1,
+            weight="미확인",
+            owner_id="npc-head",
+            holder_id="npc-head",
+            current_location="장원",
+            source="가문 소유",
+            acquisition_event_id="item-acquired",
+        )
+        acquisition_event = EventRecord(
+            event_id="item-acquired",
+            occurred_at=format_world_datetime(0),
+            location="장원",
+            cause="가문 무기 취득",
+            related_entities=["npc-head", "head-sword"],
+            event_type="물품 취득",
+            result="취득",
+        )
+        state = record_item_acquisition(
+            state,
+            item=item,
+            event=acquisition_event,
+        )
+    return state
+
+
+def death_event(state, *, cause="노환", event_id="head-death"):
+    npc = next(item for item in state.npcs if item.character_id == "npc-head")
+    return EventRecord(
+        event_id=event_id,
+        occurred_at=format_world_datetime(state.world_tick_shijin),
+        location=npc.location,
+        cause="NPC 사망",
+        related_entities=["npc-head"],
+        event_type="사망",
+        result=cause,
+    )
+
+
+def test_npc_death_succeeds_family_head_and_inherits_items_and_currency():
+    state = death_fixture()
+    result = record_npc_death(
+        state,
+        death_id="death-head",
+        character_id="npc-head",
+        cause="노환",
+        event=death_event(state),
+        current_shijin=0,
+    )
+
+    deceased = next(item for item in result.npcs if item.character_id == "npc-head")
+    heir = next(item for item in result.npcs if item.character_id == "npc-child")
+    family = result.families[0]
+    item = result.items[0]
+
+    assert deceased.hp == 0
+    assert deceased.life_status["status"] == "사망"
+    assert result.deaths[0].inherited_by == "npc-child"
+    assert family.head_id == "npc-child"
+    assert family.succession_history[-1].successor_id == "npc-child"
+    assert item.owner_id == "npc-child"
+    assert item.holder_id == "npc-child"
+    assert heir.currency_wen == 1200
+    assert deceased.currency_wen == 0
+    assert any(event.event_type == "사망" for event in result.events)
+    assert any(event.result == "상속" for event in result.events)
+
+
+def test_npc_death_without_heirs_keeps_estate_and_family_head_recorded():
+    state = death_fixture(include_heir=False)
+    result = record_npc_death(
+        state,
+        death_id="death-head-no-heir",
+        character_id="npc-head",
+        cause="사고",
+        event=death_event(state, cause="사고"),
+        current_shijin=0,
+    )
+
+    deceased = next(item for item in result.npcs if item.character_id == "npc-head")
+    assert result.deaths[0].inherited_by is None
+    assert result.families[0].head_id == "npc-head"
+    assert deceased.currency_wen == 1200
+    assert result.items[0].owner_id == "npc-head"
+    assert result.families[0].succession_history == []
+
+
+def test_npc_death_rejects_duplicate_death_records():
+    state = death_fixture(include_item=False, currency_wen=0)
+    dead = record_npc_death(
+        state,
+        death_id="death-head",
+        character_id="npc-head",
+        cause="질병",
+        event=death_event(state, cause="질병"),
+        current_shijin=0,
+    )
+    with pytest.raises(ValueError, match="already has a death record|already deceased"):
+        record_npc_death(
+            dead,
+            death_id="death-head-again",
+            character_id="npc-head",
+            cause="질병",
+            event=death_event(dead, cause="질병", event_id="death-event-2"),
+            current_shijin=0,
+        )
+
+
+def test_dead_npc_does_not_continue_aging_after_world_clock_advances():
+    state = death_fixture(include_item=False, currency_wen=0)
+    dead = record_npc_death(
+        state,
+        death_id="death-head",
+        character_id="npc-head",
+        cause="노환",
+        event=death_event(state),
+        current_shijin=0,
+    )
+    later = GameState.model_validate({
+        **dead.model_dump(),
+        "world_tick_shijin": 4380,
+    })
+
+    advanced = advance_character_ages(
+        later,
+        current_shijin=4380,
+        occurred_at=format_world_datetime(4380),
+    )
+
+    deceased = next(item for item in advanced.npcs if item.character_id == "npc-head")
+    assert deceased.age == 50
+    assert deceased.life_status["status"] == "사망"
