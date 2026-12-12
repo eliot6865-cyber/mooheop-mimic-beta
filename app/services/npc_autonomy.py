@@ -13,7 +13,12 @@ from app.domain.calendar import format_world_datetime
 from app.domain.models import CharacterRecord, EventRecord, GameState, ItemRecord
 from app.services.family import create_family, record_marriage
 from app.services.life import advance_character_ages
-from app.services.quests import accept_quest as accept_npc_quest
+from app.services.quests import (
+    accept_quest as accept_npc_quest,
+    update_quest_participation,
+    finalize_quest,
+)
+from app.services.quest_evidence import evaluate_quest_objective
 from app.services.trading import settle_item_trade
 from app.domain.npc_models import (
     InformationRecord,
@@ -530,6 +535,7 @@ def create_npc_goal(
     current_shijin: int,
     due_at_shijin: int | None = None,
     deadline_shijin: int | None = None,
+    quest_id: str | None = None,
 ) -> GameState:
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
         raise ValueError("NPC goal creation must use the current world tick")
@@ -539,6 +545,20 @@ def create_npc_goal(
         raise ValueError("NPC goal requires an existing source event")
     if any(goal.goal_id == goal_id for goal in state.npc_goals):
         raise ValueError("NPC goal ID already exists")
+    if quest_id is not None:
+        quest = next((item for item in state.quests if item.quest_id == quest_id), None)
+        if quest is None:
+            raise ValueError("NPC quest goal references an unknown quest")
+        if action_type == "accept_quest":
+            if target_id != quest_id:
+                raise ValueError("NPC quest-acceptance goal target must match its quest")
+        elif not any(
+            item.quest_id == quest_id
+            and item.character_id == npc_id
+            and item.status in {"수락", "진행중"}
+            for item in state.quest_participations
+        ):
+            raise ValueError("quest-linked NPC action requires an active quest participation")
     goal = NpcGoalRecord(
         goal_id=goal_id,
         npc_id=npc_id,
@@ -549,6 +569,7 @@ def create_npc_goal(
         created_at_shijin=current_shijin,
         due_at_shijin=due_at_shijin,
         deadline_shijin=deadline_shijin,
+        quest_id=quest_id,
         action_type=action_type,
         target_id=target_id,
         precondition_key=precondition_key,
@@ -909,6 +930,7 @@ def generate_npc_quest_goals(state: GameState, *, current_shijin: int) -> GameSt
                     created_at_shijin=current_shijin,
                     action_type="accept_quest",
                     target_id=quest.quest_id,
+                    quest_id=quest.quest_id,
                     precondition_key="quest_open",
                     source_event_id=source.source_event_id,
                     status="활성",
@@ -961,6 +983,7 @@ def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameSta
             due_at_shijin=max(current_shijin, goal.due_at_shijin or current_shijin),
             action_type=goal.action_type,
             target_id=goal.target_id,
+            quest_id=goal.quest_id,
             precondition_key=goal.precondition_key,
             execution_id=execution_id,
             event_id=event_id,
@@ -1913,6 +1936,75 @@ def execute_npc_schedule(
     else:
         raise ValueError(f"unsupported NPC schedule action: {schedule.action_type}")
 
+    # Merge action-specific events first, then attach strict quest provenance only
+    # to events created by this exact scheduled action and involving its actor.
+    original_event_ids = {event.event_id for event in state.events}
+    events_after_execution = list(updated_state.events)
+    event_ids_after_execution = {event.event_id for event in events_after_execution}
+    for event in new_events:
+        if event.event_id not in event_ids_after_execution:
+            events_after_execution.append(event)
+            event_ids_after_execution.add(event.event_id)
+    if schedule.quest_id is not None:
+        events_after_execution = [
+            event.model_copy(update={
+                "quest_id": schedule.quest_id,
+                "actor_id": schedule.npc_id,
+            })
+            if event.event_id not in original_event_ids
+            and schedule.npc_id in event.related_entities
+            else event
+            for event in events_after_execution
+        ]
+    updated_state = _replace_state(updated_state, events=events_after_execution)
+
+    # An NPC is completed only when the existing actor-scoped evidence evaluator
+    # confirms every explicit objective requirement for this quest.
+    if schedule.quest_id is not None:
+        adjudication = evaluate_quest_objective(
+            updated_state, schedule.quest_id, actor_id=schedule.npc_id,
+        )
+        if adjudication.get("status") == "충족":
+            participant = next((
+                item for item in updated_state.quest_participations
+                if item.quest_id == schedule.quest_id
+                and item.character_id == schedule.npc_id
+            ), None)
+            if participant is not None and participant.status in {"수락", "진행중"}:
+                updated_state = update_quest_participation(
+                    updated_state,
+                    quest_id=schedule.quest_id,
+                    character_id=schedule.npc_id,
+                    status="완료",
+                    current_shijin=current_shijin,
+                )
+                participants = [
+                    item for item in updated_state.quest_participations
+                    if item.quest_id == schedule.quest_id
+                ]
+                if (
+                    participants
+                    and all(item.status not in {"수락", "진행중"} for item in participants)
+                    and any(item.status == "완료" for item in participants)
+                ):
+                    completion_event = EventRecord(
+                        event_id=f"quest-completed:npc:{schedule.execution_id}",
+                        occurred_at=occurred_at,
+                        cause="NPC의 정본 퀘스트 목표 증거 충족",
+                        related_entities=[schedule.quest_id, schedule.npc_id],
+                        event_type="퀘스트 결과",
+                        result="완료",
+                        quest_id=schedule.quest_id,
+                        actor_id=schedule.npc_id,
+                    )
+                    updated_state = finalize_quest(
+                        updated_state,
+                        quest_id=schedule.quest_id,
+                        outcome="완료",
+                        event=completion_event,
+                        current_shijin=current_shijin,
+                    )
+
     updated_schedule = NpcScheduleRecord(
         **{**schedule.model_dump(), "status": "executed"}
     )
@@ -1950,7 +2042,7 @@ def execute_npc_schedule(
         npc_schedules=updated_schedules,
         schedule_executions=[*updated_state.schedule_executions, execution],
         npc_goals=updated_goals,
-        events=[*updated_state.events, *new_events],
+        events=updated_state.events,
     )
 
 
