@@ -930,7 +930,7 @@ class GameState(CanonicalModel):
         routes_by_id = {route.route_id: route for route in self.travel_routes}
         information_by_id = {info.information_id: info for info in self.information}
         for info in self.information:
-            if info.source_event_id not in events_by_id:
+            if info.source_event_id not in event_ids_set:
                 raise ValueError(f"information {info.information_id} references an unknown source event")
             unknown_knowers = set(info.known_by) - character_id_set
             if unknown_knowers:
