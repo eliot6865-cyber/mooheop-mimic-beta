@@ -1,7 +1,7 @@
 import pytest
 
 from app.domain.models import CharacterRecord, InjuryRecord
-from app.services.injury_adjudication import adjudicate_combat_injury, calculate_injury_stat_penalties
+from app.services.injury_adjudication import (\n    adjudicate_combat_injury, calculate_injury_stat_penalties,\n    calculate_status_effects, calculate_active_combat_stat_penalties, apply_status_mp_cost,\n)
 
 
 def character(injuries=None):
@@ -141,3 +141,90 @@ def test_invalid_structured_injury_penalty_data_is_rejected():
     }
     with pytest.raises(ValueError, match="non-negative integer"):
         calculate_injury_stat_penalties(character([injury]))
+
+
+
+def test_status_effects_stack_explicit_ap_and_mp_costs_and_max_stat_penalties():
+    target = CharacterRecord(
+        character_id="target",
+        name="대상",
+        hp=100,
+        max_hp=100,
+        status_conditions=[
+            {
+                "condition_id": "poison",
+                "name": "독",
+                "duration_unit": "영구",
+                "effects": {
+                    "stat_penalties": {"AGI": 2, "SENSE": 1},
+                    "ap_cost_increase": 1,
+                    "mp_cost_percent": 50,
+                },
+            },
+            {
+                "condition_id": "sealing",
+                "name": "내공 봉쇄",
+                "duration_unit": "영구",
+                "effects": {
+                    "stat_penalties": {"AGI": 3},
+                    "ap_cost_increase": 2,
+                    "mp_cost_percent": 100,
+                },
+            },
+        ],
+    )
+    effects = calculate_status_effects(target)
+    assert effects == {
+        "stat_penalties": {"AGI": 3, "SENSE": 1},
+        "ap_cost_increase": 3,
+        "mp_cost_percent": 150,
+    }
+    assert apply_status_mp_cost(target, 11) == 28
+
+
+def test_status_stat_penalties_combine_with_injury_by_strongest_effect():
+    injury = {
+        "injury_id": "leg-injury",
+        "name": "다리 부상",
+        "severity": "중상",
+        "body_part": "왼다리",
+        "effects": {"stat_penalties": {"AGI": 2}},
+        "status": "진행중",
+    }
+    target = CharacterRecord(
+        character_id="target",
+        name="대상",
+        injuries=[injury],
+        status_conditions=[{
+            "condition_id": "slowed",
+            "name": "둔화",
+            "duration_unit": "영구",
+            "effects": {"stat_penalties": {"AGI": 3}},
+        }],
+    )
+    assert calculate_active_combat_stat_penalties(target) == {"AGI": 3}
+
+
+def test_status_effect_model_rejects_invalid_ap_and_mp_costs():
+    with pytest.raises(ValueError, match="AP cost increase"):
+        CharacterRecord(
+            character_id="target",
+            name="대상",
+            status_conditions=[{
+                "condition_id": "bad-ap",
+                "name": "잘못된 상태",
+                "duration_unit": "영구",
+                "effects": {"ap_cost_increase": -1},
+            }],
+        )
+    with pytest.raises(ValueError, match="MP cost percent"):
+        CharacterRecord(
+            character_id="target",
+            name="대상",
+            status_conditions=[{
+                "condition_id": "bad-mp",
+                "name": "잘못된 상태",
+                "duration_unit": "영구",
+                "effects": {"mp_cost_percent": 201},
+            }],
+        )
