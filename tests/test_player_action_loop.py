@@ -302,3 +302,44 @@ def test_progression_actions_reject_invalid_transition_without_mutating_session(
     with pytest.raises(ValueError, match="world clock changed"):
         actions.apply_core_stat_xp("STR", 10, expected_world_tick=1)
     assert session.snapshot() == before
+
+
+def test_player_action_adapter_automatically_persists_when_session_is_account_bound(tmp_path):
+    from app.domain.calendar import format_world_datetime
+    from app.domain.models import SaveRecord
+    from app.services.persistence import SQLiteSaveStore
+
+    store = SQLiteSaveStore(tmp_path / "player-action-persistence.sqlite3")
+    player = CharacterRecord(
+        character_id="player",
+        name="주인공",
+        core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+    )
+
+    def make_save(state):
+        return SaveRecord(
+            save_id="after-player-progression",
+            save_version=1,
+            created_at="2026-12-12T00:00:00Z",
+            in_game_datetime=format_world_datetime(state.world_tick_shijin),
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="미검증",
+            state=state,
+        )
+
+    session = GameSession(
+        GameState(player=player),
+        save_store=store,
+        account_id="authenticated-account",
+        save_record_factory=make_save,
+    )
+    PlayerProgressionActions(session).apply_core_stat_xp(
+        "STR", 100, expected_world_tick=0,
+    )
+
+    saved = store.latest_save("authenticated-account")
+    assert saved is not None
+    assert saved.save_id == "after-player-progression"
+    assert saved.state.player.core_stats["STR"] == 11
+    assert session.snapshot().player.core_stats["STR"] == 11
