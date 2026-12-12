@@ -47,12 +47,38 @@ NPC_MARRIAGE_MIN_AGE = 16
 NPC_MARRIAGE_MUTUAL_AFFECTION_THRESHOLD = 80
 
 
+def _npc_are_close_kin(state: GameState, first_id: str, second_id: str) -> bool:
+    parents_by_child = {}
+    for family in state.families:
+        for relation in family.parent_child:
+            parents_by_child.setdefault(relation.child_id, set()).update(relation.parent_ids)
+
+    def ancestors(character_id: str) -> set[str]:
+        result = set()
+        pending = list(parents_by_child.get(character_id, ()))
+        while pending:
+            parent_id = pending.pop()
+            if parent_id in result:
+                continue
+            result.add(parent_id)
+            pending.extend(parents_by_child.get(parent_id, ()))
+        return result
+
+    first_parents = parents_by_child.get(first_id, set())
+    second_parents = parents_by_child.get(second_id, set())
+    return bool(
+        first_id in ancestors(second_id)
+        or second_id in ancestors(first_id)
+        or first_parents.intersection(second_parents)
+    )
+
+
 def _npc_marriage_is_eligible(
     state: GameState,
     first_id: str,
     second_id: str,
 ) -> bool:
-    if first_id == second_id:
+    if first_id == second_id or _npc_are_close_kin(state, first_id, second_id):
         return False
     by_id = {npc.character_id: npc for npc in state.npcs}
     first, second = by_id.get(first_id), by_id.get(second_id)
