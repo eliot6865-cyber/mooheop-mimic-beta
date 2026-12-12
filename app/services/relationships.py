@@ -1,6 +1,6 @@
 """Event-backed relationship-axis updates without inventing unapproved scales."""
 
-from typing import Any
+from typing import Any, Literal
 
 from app.domain.models import EventRecord, GameState, RelationshipRecord
 
@@ -96,4 +96,50 @@ def record_relationship_change(
     })
 
 
-__all__ = ["record_relationship_change"]
+def record_npc_marriage_consent(
+    state: GameState,
+    *,
+    subject_id: str,
+    partner_id: str,
+    status: Literal["동의", "철회"],
+    event: EventRecord,
+    current_shijin: int,
+) -> GameState:
+    """Append one NPC's explicit, directed marriage-consent decision.
+
+    This records a decision made by the NPC decision layer; it does not infer
+    consent from affection, personality, or the partner's consent.
+    """
+    npc_ids = {npc.character_id for npc in state.npcs}
+    if subject_id not in npc_ids or partner_id not in npc_ids:
+        raise ValueError("NPC marriage consent requires two known NPCs")
+    if subject_id == partner_id:
+        raise ValueError("an NPC cannot consent to marriage with itself")
+    if status not in ("동의", "철회"):
+        raise ValueError("NPC marriage consent status must be 동의 or 철회")
+    if event.event_type != "관계 변화" or event.result != status:
+        raise ValueError("marriage consent requires a matching relationship event")
+    existing = next(
+        (
+            item for item in state.relationships
+            if item.subject_id == subject_id and item.target_id == partner_id
+        ),
+        None,
+    )
+    promises = list(existing.promises) if existing is not None else []
+    promises.append({
+        "type": "혼인 동의",
+        "partner_id": partner_id,
+        "status": status,
+    })
+    return record_relationship_change(
+        state,
+        subject_id=subject_id,
+        target_id=partner_id,
+        changes={"promises": promises},
+        event=event,
+        current_shijin=current_shijin,
+    )
+
+
+__all__ = ["record_relationship_change", "record_npc_marriage_consent"]
