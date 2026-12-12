@@ -237,11 +237,13 @@ def _npc_goal_score(goal: NpcGoalRecord, current_shijin: int) -> int:
 def generate_npc_opportunity_goals(
     state: GameState, *, current_shijin: int, occurred_at: str | None = None,
 ) -> GameState:
-    """Derive immediate discover/acquire goals from opportunities already in the world.
+    """Create local or route-backed goals for opportunities an NPC can know.
 
-    This planner does not invent opportunities, routes, rewards, or quest intent.
-    It only creates an objective when an NPC is physically present at an open
-    opportunity and the next legal step follows from recorded knowledge.
+    A remote NPC travels only when a direct, existing route is available and
+    the opportunity is already known through discovery or recorded information.
+    Public information can support acquisition after arrival; private information
+    first requires an on-site discovery. Unknown remote opportunities are not
+    invented as targets.
     """
     if (
         isinstance(current_shijin, bool)
@@ -250,14 +252,16 @@ def generate_npc_opportunity_goals(
     ):
         raise ValueError("autonomous opportunity planning must use the current world clock")
 
-    characters = ([state.player] if state.player is not None else []) + list(state.npcs)
     information_by_subject = {}
+    public_information_by_subject = {}
     for info in state.information:
+        information_by_subject.setdefault(info.subject_id, set()).update(info.known_by)
         if info.visibility == "공개":
-            information_by_subject.setdefault(info.subject_id, set()).update(info.known_by)
+            public_information_by_subject.setdefault(info.subject_id, set()).update(info.known_by)
 
     existing_goal_ids = {goal.goal_id for goal in state.npc_goals}
     existing_event_ids = {event.event_id for event in state.events}
+    route_ids = {route.route_id for route in state.travel_routes}
     new_goals = list(state.npc_goals)
     new_events = []
     for npc in sorted(state.npcs, key=lambda item: item.character_id):
@@ -268,58 +272,144 @@ def generate_npc_opportunity_goals(
             for travel in state.npc_travels
         ):
             continue
+        npc_location = _location_id(npc.location)
         for opportunity in sorted(state.opportunities, key=lambda item: item.opportunity_id):
-            if not _opportunity_is_open(state, npc, opportunity):
+            if opportunity.acquisition is not None:
                 continue
+            if current_shijin < opportunity.available_from_shijin:
+                continue
+            if (
+                opportunity.expires_at_shijin is not None
+                and current_shijin >= opportunity.expires_at_shijin
+            ):
+                continue
+
             discovered = any(
                 discovery.character_id == npc.character_id
                 for discovery in opportunity.discoveries
             )
-            publicly_known = npc.character_id in information_by_subject.get(
+            knows_information = npc.character_id in information_by_subject.get(
                 opportunity.opportunity_id, set()
             )
-            action_type = "acquire" if discovered or publicly_known else "discover"
-            if any(
-                goal.npc_id == npc.character_id
-                and goal.target_id == opportunity.opportunity_id
-                and goal.action_type == action_type
-                and goal.status in {"활성", "계획됨", "완료"}
-                for goal in new_goals
-            ):
-                continue
-            goal_id = f"npc-auto:{npc.character_id}:{opportunity.opportunity_id}:{action_type}"
-            event_id = f"{goal_id}:source"
-            if goal_id in existing_goal_ids or event_id in existing_event_ids:
-                continue
-            goal = NpcGoalRecord(
-                goal_id=goal_id,
-                npc_id=npc.character_id,
-                goal_type="기연 획득" if action_type == "acquire" else "기연 탐색",
-                description=(
+            publicly_known = npc.character_id in public_information_by_subject.get(
+                opportunity.opportunity_id, set()
+            )
+            is_at_opportunity = npc_location == opportunity.location_id
+
+            if not is_at_opportunity:
+                if not (discovered or knows_information):
+                    continue
+                candidate_routes = [
+                    route for route in state.travel_routes
+                    if route.origin_location_id == npc_location
+                    and route.destination_location_id == opportunity.location_id
+                ]
+                if not candidate_routes:
+                    continue
+                route = min(
+                    candidate_routes,
+                    key=lambda item: (
+                        item.total_travel_time_shijin,
+                        item.total_distance_li,
+                        item.route_id,
+                    ),
+                )
+                arrival_tick = current_shijin + route.total_travel_time_shijin
+                if (
+                    opportunity.expires_at_shijin is not None
+                    and arrival_tick >= opportunity.expires_at_shijin
+                ):
+                    continue
+                active_travel_goal = any(
+                    goal.npc_id == npc.character_id
+                    and goal.action_type == "travel"
+                    and goal.target_id == route.route_id
+                    and goal.status in {"활성", "계획됨"}
+                    for goal in new_goals
+                )
+                if active_travel_goal:
+                    continue
+                revision = 1 + sum(
+                    1 for goal in new_goals
+                    if goal.npc_id == npc.character_id
+                    and goal.action_type == "travel"
+                    and goal.target_id == route.route_id
+                )
+                goal_id = (
+                    f"npc-auto:{npc.character_id}:{opportunity.opportunity_id}:"
+                    f"travel:{route.route_id}:{revision}"
+                )
+                action_type = "travel"
+                target_id = route.route_id
+                goal_type = "기연 이동"
+                description = (
+                    f"{opportunity.opportunity_id} 기연을 향해 "
+                    f"{route.route_id} 경로로 이동한다"
+                )
+                precondition_key = "npc_ready"
+                event_location = route.origin_location_id
+                related_entities = [
+                    npc.character_id, opportunity.opportunity_id,
+                    route.route_id, goal_id,
+                ]
+            else:
+                action_type = "acquire" if discovered or publicly_known else "discover"
+                target_id = opportunity.opportunity_id
+                goal_id = (
+                    f"npc-auto:{npc.character_id}:"
+                    f"{opportunity.opportunity_id}:{action_type}"
+                )
+                goal_type = "기연 획득" if action_type == "acquire" else "기연 탐색"
+                description = (
                     f"{opportunity.opportunity_id} 기연을 획득한다"
                     if action_type == "acquire"
                     else f"{opportunity.opportunity_id} 기연의 존재를 조사한다"
-                ),
+                )
+                precondition_key = opportunity.precondition_key
+                event_location = opportunity.location_id
+                related_entities = [
+                    npc.character_id, opportunity.opportunity_id, goal_id,
+                ]
+
+            if any(
+                goal.npc_id == npc.character_id
+                and goal.action_type == action_type
+                and goal.target_id == target_id
+                and goal.status in (
+                    {"활성", "계획됨"} if action_type == "travel"
+                    else {"활성", "계획됨", "완료"}
+                )
+                for goal in new_goals
+            ):
+                continue
+            event_id = f"{goal_id}:source"
+            if goal_id in existing_goal_ids or event_id in existing_event_ids:
+                continue
+            if not isinstance(occurred_at, str) or not occurred_at.strip():
+                raise ValueError("calendar timestamp is required for autonomous NPC goal creation")
+            goal = NpcGoalRecord(
+                goal_id=goal_id,
+                npc_id=npc.character_id,
+                goal_type=goal_type,
+                description=description,
                 priority=50,
                 urgency=50,
                 created_at_shijin=current_shijin,
                 deadline_shijin=opportunity.expires_at_shijin,
                 action_type=action_type,
-                target_id=opportunity.opportunity_id,
-                precondition_key=opportunity.precondition_key,
+                target_id=target_id,
+                precondition_key=precondition_key,
                 source_event_id=event_id,
                 status="활성",
             )
-            if not isinstance(occurred_at, str) or not occurred_at.strip():
-                raise ValueError("calendar timestamp is required for autonomous NPC goal creation")
             new_goals.append(goal)
             new_events.append(
                 EventRecord(
                     event_id=event_id,
                     occurred_at=occurred_at,
-                    location=opportunity.location_id,
-                    cause="현장 기연과 NPC의 위치·지식 상태에 따른 자율 목표 생성",
-                    related_entities=[npc.character_id, opportunity.opportunity_id, goal_id],
+                    location=event_location,
+                    cause="기연 정보·현장 위치·기존 경로에 따른 NPC 자율 목표 생성",
+                    related_entities=list(dict.fromkeys(related_entities)),
                     event_type="NPC 자율 목표 생성",
                     result=action_type,
                 )
