@@ -3,6 +3,7 @@
 All IDs, route estimates, event times, and precondition outcomes are supplied
 by the caller. These services do not generate IDs or invent travel speeds.
 """
+import heapq
 from decimal import Decimal
 
 from app.domain.models import EventRecord, GameState, ItemRecord
@@ -37,6 +38,42 @@ def _location_id(location) -> str | None:
         value = location.get("location_id")
         if isinstance(value, str):
             return value
+    return None
+
+
+def _shortest_route_path(
+    routes: list[TravelRouteRecord],
+    origin_location_id: str,
+    destination_location_id: str,
+) -> tuple[str, ...] | None:
+    """Choose the fastest existing route chain with deterministic tie breaks."""
+    if origin_location_id == destination_location_id:
+        return ()
+    adjacency = {}
+    for route in routes:
+        adjacency.setdefault(route.origin_location_id, []).append(route)
+    for options in adjacency.values():
+        options.sort(key=lambda item: item.route_id)
+
+    initial = (0, Decimal("0"), ())
+    best = {origin_location_id: initial}
+    queue = [(0, Decimal("0"), (), origin_location_id)]
+    while queue:
+        elapsed, distance, route_ids, location_id = heapq.heappop(queue)
+        if best.get(location_id) != (elapsed, distance, route_ids):
+            continue
+        if location_id == destination_location_id:
+            return route_ids
+        for route in adjacency.get(location_id, ()):
+            candidate = (
+                elapsed + route.total_travel_time_shijin,
+                distance + route.total_distance_li,
+                route_ids + (route.route_id,),
+            )
+            next_location = route.destination_location_id
+            if next_location not in best or candidate < best[next_location]:
+                best[next_location] = candidate
+                heapq.heappush(queue, (*candidate, next_location))
     return None
 
 
@@ -261,7 +298,6 @@ def generate_npc_opportunity_goals(
 
     existing_goal_ids = {goal.goal_id for goal in state.npc_goals}
     existing_event_ids = {event.event_id for event in state.events}
-    route_ids = {route.route_id for route in state.travel_routes}
     new_goals = list(state.npc_goals)
     new_events = []
     for npc in sorted(state.npcs, key=lambda item: item.character_id):
@@ -299,22 +335,20 @@ def generate_npc_opportunity_goals(
             if not is_at_opportunity:
                 if not (discovered or knows_information):
                     continue
-                candidate_routes = [
-                    route for route in state.travel_routes
-                    if route.origin_location_id == npc_location
-                    and route.destination_location_id == opportunity.location_id
-                ]
-                if not candidate_routes:
-                    continue
-                route = min(
-                    candidate_routes,
-                    key=lambda item: (
-                        item.total_travel_time_shijin,
-                        item.total_distance_li,
-                        item.route_id,
-                    ),
+                route_path = _shortest_route_path(
+                    state.travel_routes,
+                    npc_location,
+                    opportunity.location_id,
                 )
-                arrival_tick = current_shijin + route.total_travel_time_shijin
+                if not route_path:
+                    continue
+                routes_by_id = {route.route_id: route for route in state.travel_routes}
+                route = routes_by_id[route_path[0]]
+                total_travel_time = sum(
+                    routes_by_id[route_id].total_travel_time_shijin
+                    for route_id in route_path
+                )
+                arrival_tick = current_shijin + total_travel_time
                 if (
                     opportunity.expires_at_shijin is not None
                     and arrival_tick >= opportunity.expires_at_shijin
