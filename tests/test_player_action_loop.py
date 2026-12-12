@@ -5,11 +5,13 @@ from app.domain.models import (
     EventRecord,
     GameState,
     ItemRecord,
+    InformationRecord,
     QuestRecord,
 )
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_combat_actions import PlayerCombatActions
 from app.services.player_inventory_actions import PlayerInventoryActions
+from app.services.player_information_actions import PlayerInformationActions
 from app.services.player_family_actions import PlayerFamilyActions
 from app.services.player_quest_actions import PlayerQuestActions
 from app.services.player_progression_actions import PlayerProgressionActions
@@ -69,7 +71,23 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
             current_location="장안",
             acquisition_event_id="item-acquired",
         )],
+        information=[InformationRecord(
+            information_id="player-known-info",
+            subject_id="known-secret",
+            source_event_id="information-source-event",
+            confidence="확인",
+            visibility="비공개",
+            summary="주인공이 알고 있는 비밀",
+            known_by=["player"],
+        )],
         events=[EventRecord(
+            event_id="information-source-event",
+            occurred_at="서기 900년 1월 1일 자시",
+            location="장안",
+            related_entities=["player"],
+            event_type="정보 원천",
+            result="주인공이 비밀을 알게 됨",
+        ), EventRecord(
             event_id="item-2-acquired",
             occurred_at="서기 900년 1월 1일 자시",
             location="장안",
@@ -165,6 +183,16 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
         expected_world_tick=0,
     )
 
+    PlayerInformationActions(session).transmit(
+        "npc",
+        transmission_id="player-information-transmission",
+        source_information_id="player-known-info",
+        mode="정확전달",
+        event_id="player-information-shared",
+        occurred_at="서기 900년 1월 1일 자시",
+        expected_world_tick=0,
+    )
+
     PlayerTradeActions(session).settle(
         trade_id="trade-1",
         buyer_id="player",
@@ -196,6 +224,8 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     assert view["inventory"]["owned_elsewhere"] == []
     assert view["family_history"][0]["family_id"] == "family-player"
     assert view["family_history"][0]["marriages"][0]["partner_ids"] == ["player", "npc"]
+    assert [info["information_id"] for info in view["known_information"]] == ["player-known-info"]
+    assert session.snapshot().information[0].known_by == ["player", "npc"]
     assert view["dashboard"]["active_combat_count"] == 1
     assert len(view["combat_history"]["encounters"]) == 1
     assert view["economy"]["balance_wen"] == 600
@@ -211,7 +241,7 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     ] == [("player", "npc", 15)]
     assert {event["event_id"] for event in view["chronicle"]} >= {
         "relationship-1", "item-gifted", "currency-gifted", "trade-payment-event", "trade-item-event",
-        "family-created", "family-marriage",
+        "family-created", "family-marriage", "player-information-shared",
     }
 
     # Returned projections are detached; editing one cannot mutate the live session.
