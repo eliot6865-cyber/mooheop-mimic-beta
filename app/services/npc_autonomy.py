@@ -1392,15 +1392,26 @@ def execute_npc_schedule(
         if schedule.result_id is None:
             raise ValueError("marriage schedule requires a marriage ID")
 
+        marriage_input = GameState.model_validate({
+            **state.model_dump(),
+            "npc_schedules": [
+                item.model_dump() for item in state.npc_schedules
+                if item.schedule_id != schedule.schedule_id
+            ],
+            "npc_goals": [
+                item.model_dump() for item in state.npc_goals
+                if item.schedule_id != schedule.schedule_id
+            ],
+        })
         existing_family = next(
             (
-                family for family in state.families
+                family for family in marriage_input.families
                 if npc.character_id in family.member_ids
             ),
             None,
         ) or next(
             (
-                family for family in state.families
+                family for family in marriage_input.families
                 if partner.character_id in family.member_ids
             ),
             None,
@@ -1409,7 +1420,7 @@ def execute_npc_schedule(
         if family_id is None:
             family_id = f"npc-family:{npc.character_id}"
             suffix = 1
-            existing_family_ids = {family.family_id for family in state.families}
+            existing_family_ids = {family.family_id for family in marriage_input.families}
             while family_id in existing_family_ids:
                 family_id = f"npc-family:{npc.character_id}:{suffix}"
                 suffix += 1
@@ -1423,13 +1434,15 @@ def execute_npc_schedule(
                 result=f"{npc.name} 가문",
             )
             updated_state = create_family(
-                state,
+                marriage_input,
                 family_id=family_id,
                 name=f"{npc.name} 가문",
                 founder_id=npc.character_id,
                 event=family_event,
                 current_shijin=current_shijin,
             )
+        else:
+            updated_state = marriage_input
         marriage_event = EventRecord(
             event_id=schedule.event_id,
             occurred_at=occurred_at,
