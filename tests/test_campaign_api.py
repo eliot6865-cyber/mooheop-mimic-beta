@@ -68,7 +68,7 @@ def test_character_roll_preview_uses_supplied_d100_without_committing_state():
     assert payload["talent"]["simultaneous_meditation_method_limit"] == 4
     assert payload["core_stats"]["STR"] == {"roll": 1, "value": 1}
     assert payload["core_stats"]["SENSE"] == {"roll": 100, "value": 100}
-    assert "constitution" not in payload["unresolved_creation_fields"]
+    assert "constitution" in payload["unresolved_creation_fields"]
     assert payload["hp_preview"] == {
         "sta_component": 100,
         "base_before_unresolved_bonuses": 200,
@@ -242,7 +242,7 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
         "roll": 80, "type": "편양", "rarity": "일반~희귀", "mechanical_effect": None,
     }
     assert payload["unclassified_rolls"] == {}
-    assert "constitution" in payload["unresolved_creation_fields"]
+    assert "constitution" not in payload["unresolved_creation_fields"]
 
 
 def test_random_character_roll_preview_requires_weapon_type_and_rejects_extra_fields():
@@ -277,7 +277,7 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     assert "/api/v1/character-creation/confirm" in script.text
     assert "캐릭터 생성 완료" in script.text
     assert "SQLite 자동 저장" in page.text
-    assert "재시작 복원은 검증 대기" in page.text
+    assert "서버 재시작 후 복원은" in page.text
     assert 'id="random-character-roll"' in page.text
     assert 'id="character-roll-preview-form"' in page.text
     assert "const renderCharacterPreview" in script.text
