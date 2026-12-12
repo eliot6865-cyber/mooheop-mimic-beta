@@ -83,4 +83,4 @@
 - 완료 판정은 보상 지급이 아니다. 보상은 기존 정본 보상 청구 API에서 별도로 처리한다.
 - 이동 시작 및 기연 발견/획득 행동은 선택적 퀘스트 ID를 통해 증거 사건에 연결할 수 있다. 일반 사건은 소급 연결하지 않는다.
 - NPC 자율 퀘스트 수락은 구현되어 있지만, NPC의 실제 수행 행동을 특정 퀘스트에 명시적으로 연결하는 계약은 아직 없다. NPC의 행동을 추정해 완료 처리하지 않는다.
-- CI run `48987631560`: **964 passed, 0 failed**; browser JavaScript syntax check passed.
+- CI run `48987858990`: **965 passed, 0 failed**; browser JavaScript syntax check passed. 인증 완료 API 종단 테스트 포함.
