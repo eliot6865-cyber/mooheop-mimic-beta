@@ -72,6 +72,7 @@
     const entry = playerPanelData[index];
     playerDataTitle.textContent = panels[index][0];
     questAcceptControls.hidden = index !== 13;
+    document.getElementById("quest-abandon-controls").hidden = index !== 13;
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
       playerDataContent.textContent = "현재 서버가 제공하는 안전한 플레이어 읽기 모델에 해당 항목이 없습니다.";
