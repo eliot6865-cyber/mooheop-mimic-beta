@@ -21,6 +21,7 @@ from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_family_actions import PlayerFamilyActions
 from app.services.player_progression_actions import PlayerProgressionActions
 from app.services.player_combat_actions import PlayerCombatActions
+from app.services.player_training_actions import PlayerTrainingActions
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -268,6 +269,15 @@ class CombatResponseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     encounter_id: str = Field(min_length=1, max_length=128)
     response: Literal["evade", "stand"]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
+class TrainingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    training_type: Literal["core_stat", "martial_art", "technique", "insight", "meridian", "dantian"]
+    target_id: str = Field(min_length=1, max_length=128)
+    elapsed_shijin: Annotated[StrictInt, Field(ge=1, le=12)]
+    technique_id: str | None = Field(default=None, min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
@@ -662,6 +672,31 @@ def player_combat_respond(payload: CombatResponseRequest, request: Request) -> d
         status_code = 409 if "world clock changed" in str(exc) or "awaiting" in str(exc) or "pending" in str(exc) else 422
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     return {"resolved": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/train", tags=["player-actions"])
+def train_player(payload: TrainingRequest, request: Request) -> dict:
+    """Train for canonical world time; the server alone calculates and awards XP."""
+    session = get_authenticated_game_session(request)
+    try:
+        PlayerTrainingActions(session).train(
+            payload.training_type,
+            payload.target_id,
+            elapsed_shijin=payload.elapsed_shijin,
+            technique_id=payload.technique_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "active combat" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "trained": True,
+        "elapsed_shijin": payload.elapsed_shijin,
+        "training_type": payload.training_type,
+        "target_id": payload.target_id,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
 
 
 @app.get("/api/v1/runtime/readiness", tags=["runtime"])
