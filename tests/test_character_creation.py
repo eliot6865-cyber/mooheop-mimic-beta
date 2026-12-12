@@ -48,7 +48,8 @@ def test_campaign_creation_uses_canonical_start_time_and_resolved_rules():
         "attribute": "음", "effect_status": "확정"
     }
     assert player.yin_yang["type"] == "편음"
-    assert player.yin_yang["effect_status"] == "미확정"
+    assert player.yin_yang["effect_status"] == "확정"
+    assert player.yin_yang["mechanical_effect"] == "무공 음양 속성 상응/상극에 따른 피해 배율"
     assert player.meridians_dantian["meridian_capacity"] == 10
     assert player.meridians_dantian["dantian_capacity"] == 10
 
