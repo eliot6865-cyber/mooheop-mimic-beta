@@ -89,3 +89,18 @@ def test_ui_exposes_server_loaded_starting_background_selector():
     assert 'fetch("/api/v1/campaign/blueprint"' in script.text
     assert "renderStartingBackground" in script.text
     assert "starting_backgrounds" in script.text
+
+
+
+def test_character_setup_supports_preset_and_direct_draft_modes():
+    page = client.get("/ui")
+    script = client.get("/static/character-setup.js")
+    assert page.status_code == 200
+    assert 'src="/static/character-setup.js"' in page.text
+    assert script.status_code == 200
+    assert "빠른 선택 · 프리셋" in script.text
+    assert "직접 설정" in script.text
+    for field in ("origin", "occupation", "faction", "region", "location"):
+        assert f'name="{field}"' in script.text
+    assert "정합성 확인 대기" in script.text
+    assert "캐릭터 생성 및 캠페인 변경 없음" in script.text
