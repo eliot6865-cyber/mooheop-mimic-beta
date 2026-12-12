@@ -15,14 +15,16 @@ class MarriageRecord(LifeModel):
     status: Literal["혼인", "해소", "사별"] = "혼인"
     married_at_shijin: StrictInt = Field(ge=0)
     ended_at_shijin: StrictInt | None = Field(default=None, ge=0)
+    ended_event_id: str | None = Field(default=None, min_length=1)
     event_id: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_marriage(self):
         if self.partner_ids[0] == self.partner_ids[1]:
             raise ValueError("marriage partners must be distinct")
-        if (self.status == "혼인") != (self.ended_at_shijin is None):
-            raise ValueError("marriage status and end timestamp are inconsistent")
+        active = self.status == "혼인"
+        if active != (self.ended_at_shijin is None) or active != (self.ended_event_id is None):
+            raise ValueError("marriage status, end timestamp, and end event are inconsistent")
         if self.ended_at_shijin is not None and self.ended_at_shijin < self.married_at_shijin:
             raise ValueError("marriage cannot end before it begins")
         return self
