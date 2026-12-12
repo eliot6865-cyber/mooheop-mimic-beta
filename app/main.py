@@ -424,7 +424,7 @@ def gift_player_currency(payload: GiftCurrencyRequest, request: Request) -> dict
         cause="플레이어의 자발적 증여",
         related_entities=[state.player.character_id, payload.recipient_id],
         event_type="화폐 이동",
-        result=f"{payload.amount_wen}문 증여",
+        result=f"{payload.amount_wen}문 지급",
     )
     try:
         PlayerCurrencyActions(session).transfer(
