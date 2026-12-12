@@ -28,13 +28,13 @@ def test_campaign_blueprint_and_readiness_do_not_claim_playable_beta():
 
     assert blueprint.status_code == 200
     assert blueprint.json()["player_character"] == "not_created"
-    assert blueprint.json()["initial_world_state"] == "not_generated"
+    assert blueprint.json()["initial_world_state"] == "seeded_on_first_campaign_creation"
     assert readiness.status_code == 200
     assert readiness.json()["gameplay_session"] == "not_ready"
     assert readiness.json()["playable_beta"] is False
     assert "authenticated_account_identity" not in readiness.json()["blockers"]
     assert "player_read_api_session_binding" not in readiness.json()["blockers"]
-    assert "durable_session_action_commits" in readiness.json()["blockers"]
+    assert "unverified_save_restart_gate" in readiness.json()["blockers"]
 
 
 
