@@ -509,3 +509,67 @@ def test_currency_reward_claim_requires_quest_claim_id_in_ledger_event():
             **claimed.model_dump(),
             "events": [e.model_dump() if e.event_id == "event-a" else e.model_dump() for e in claimed.events[:-1]] + [event.model_dump()],
         })
+
+
+def test_game_state_rejects_quest_reward_item_metadata_tampering():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(
+            reward_definition_id="reward-herb", category="영약",
+            name="설령초", quantity=1, weight="0.2",
+            effect={"회복": "명시된 효과"}, information_confidence="확인",
+        ).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    claimed = claim_quest_item_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        reward_definition_id="reward-herb", total_quantity=5,
+        claim_id="item-claim-a", item_id="item-a", event_id="item-event-a",
+        occurred_at="시각", location_id="reward-hall", current_shijin=3,
+    )
+    for field, value in (
+        ("name", "가짜 설령초"),
+        ("category", "무기"),
+        ("effect", {"회복": "변조된 효과"}),
+        ("information_confidence", "미검증"),
+    ):
+        tampered = claimed.items[0].model_copy(update={field: value})
+        with pytest.raises(ValueError, match="no longer matches its reward definition"):
+            GameState.model_validate({
+                **claimed.model_dump(),
+                "items": [tampered.model_dump()],
+            })
+
+
+def test_quest_currency_and_item_claim_ids_share_one_unique_namespace():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+
+    state = reward_claim_state()
+    state = claim_quest_currency_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        total_amount_wen=100, payer_id="player",
+        claim_id="shared-claim-id", transaction_id="tx-shared",
+        event_id="event-shared", occurred_at="시각", current_shijin=3,
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(
+            reward_definition_id="reward-herb", category="영약",
+            name="설령초", quantity=1,
+        ).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    with pytest.raises(ValueError, match="duplicate quest reward claim ID across reward types"):
+        claim_quest_item_reward(
+            state, quest_id="quest-1", character_id="npc-a",
+            reward_definition_id="reward-herb", total_quantity=5,
+            claim_id="shared-claim-id", item_id="item-shared", event_id="event-item-shared",
+            occurred_at="시각", location_id="reward-hall", current_shijin=3,
+        )

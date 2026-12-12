@@ -645,6 +645,7 @@ class GameState(CanonicalModel):
         reward_claim_keys = [(claim.quest_id, claim.character_id) for claim in self.quest_reward_claims]
         item_reward_claim_ids = [claim.claim_id for claim in self.quest_item_reward_claims]
         item_reward_claim_keys = [(claim.quest_id, claim.character_id, claim.reward_definition_id) for claim in self.quest_item_reward_claims]
+        all_reward_claim_ids = reward_claim_ids + item_reward_claim_ids
         martial_art_ids = [
             art.martial_art_id
             for character in ([self.player] if self.player is not None else []) + self.npcs
@@ -786,6 +787,8 @@ class GameState(CanonicalModel):
                         f"unexecuted schedule {schedule.schedule_id} reuses an acquisition result ID"
                     )
 
+        if len(all_reward_claim_ids) != len(set(all_reward_claim_ids)):
+            raise ValueError("duplicate quest reward claim ID across reward types")
         if len(participation_keys) != len(set(participation_keys)):
             raise ValueError("duplicate quest participation for character")
         if len(reward_claim_keys) != len(set(reward_claim_keys)):
@@ -925,6 +928,19 @@ class GameState(CanonicalModel):
                 item = next(item for item in self.items if item.item_id == claim.item_id)
                 if item.acquisition_event_id != claim.event_id or item.quantity != claim.quantity:
                     raise ValueError("quest item reward claim does not match its item")
+                template = next(
+                    reward for reward in self.reward_definitions
+                    if reward.reward_definition_id == claim.reward_definition_id
+                )
+                if (
+                    item.category != template.category
+                    or item.name != template.name
+                    or str(item.weight) != str(template.weight)
+                    or item.status != template.status
+                    or item.effect != template.effect
+                    or item.information_confidence != template.information_confidence
+                ):
+                    raise ValueError("quest reward item no longer matches its reward definition")
                 source = item.source
                 provenance_matches = False
                 while isinstance(source, dict):
@@ -1114,6 +1130,12 @@ class GameState(CanonicalModel):
                 if overlap:
                     raise ValueError("a character cannot participate in multiple active combat encounters")
                 active_combatants.update(encounter.participant_ids)
+                for participant_id in encounter.participant_ids:
+                    participant = character_by_id[participant_id]
+                    if participant.hp is None or participant.hp <= 0:
+                        raise ValueError("active combat participants must have positive HP")
+        if active_combatants.intersection(active_travel_npc_ids):
+            raise ValueError("an NPC cannot be moving during an active combat encounter")
         for action in self.combat_actions:
             encounter = combat_encounters_by_id.get(action.encounter_id)
             if encounter is None:

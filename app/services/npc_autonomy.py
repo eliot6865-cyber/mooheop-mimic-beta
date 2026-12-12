@@ -44,6 +44,11 @@ def _event_exists(state: GameState, event_id: str) -> bool:
     return any(event.event_id == event_id for event in state.events)
 
 
+def _require_current_tick(state: GameState, value: int, operation: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value != state.world_tick_shijin:
+        raise ValueError(f"{operation} must use the current world tick")
+
+
 def _opportunity_is_open(state: GameState, npc, opportunity) -> bool:
     if opportunity.acquisition is not None:
         return False
@@ -458,8 +463,7 @@ def start_npc_travel(
         raise ValueError("NPC is not at the route origin")
     if any(item.npc_id == npc_id and item.status == "이동중" for item in state.npc_travels):
         raise ValueError("NPC is already moving")
-    if started_at_shijin != state.world_tick_shijin:
-        raise ValueError("travel must start at the current world tick")
+    _require_current_tick(state, started_at_shijin, "travel must start")
     if _event_exists(state, event_id):
         raise ValueError("duplicate event_id")
 
@@ -641,8 +645,7 @@ def record_opportunity_discovery(
     occurred_at: str,
     source: str = "현장",
 ) -> GameState:
-    if current_shijin != state.world_tick_shijin:
-        raise ValueError("opportunity discovery must use the current world tick")
+    _require_current_tick(state, current_shijin, "opportunity discovery")
     if any(travel.npc_id == character_id and travel.status == "이동중" for travel in state.npc_travels):
         raise ValueError("a moving NPC cannot discover an opportunity")
     opportunity = next((item for item in state.opportunities if item.opportunity_id == opportunity_id), None)
@@ -718,8 +721,7 @@ def record_opportunity_acquisition(
     event_id: str,
     occurred_at: str,
 ) -> GameState:
-    if current_shijin != state.world_tick_shijin:
-        raise ValueError("opportunity acquisition must use the current world tick")
+    _require_current_tick(state, current_shijin, "opportunity acquisition")
     if any(travel.npc_id == character_id and travel.status == "이동중" for travel in state.npc_travels):
         raise ValueError("a moving NPC cannot acquire an opportunity")
     opportunity = next((item for item in state.opportunities if item.opportunity_id == opportunity_id), None)
@@ -847,8 +849,7 @@ def execute_npc_schedule(
     schedule = next((item for item in state.npc_schedules if item.schedule_id == schedule_id), None)
     if schedule is None:
         raise ValueError("unknown NPC schedule")
-    if current_shijin != state.world_tick_shijin:
-        raise ValueError("schedule execution must use the current world tick")
+    _require_current_tick(state, current_shijin, "schedule execution")
     if schedule.status != "pending" or schedule.due_at_shijin > current_shijin:
         return state
     if any(

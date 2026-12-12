@@ -243,9 +243,9 @@ def test_combat_cannot_start_with_a_zero_hp_participant():
 def test_combat_action_rejects_participant_reduced_to_zero_hp_after_start():
     state = start(combat_state())
     incapacitated = state.npcs[0].model_copy(update={"hp": 0})
-    state = GameState.model_validate({
+    state = GameState.model_construct(**{
         **state.model_dump(),
-        "npcs": [incapacitated.model_dump()],
+        "npcs": [incapacitated],
     })
     with pytest.raises(ValueError, match="zero HP cannot take a combat action"):
         attack(state)
@@ -364,10 +364,10 @@ def test_status_recovery_rejects_encounter_with_incapacitated_opponent():
         "status_conditions": [{"condition_id": "poison-1", "name": "독"}]
     })
     npc = state.npcs[0].model_copy(update={"hp": 0})
-    state = GameState.model_validate({
+    state = GameState.model_construct(**{
         **state.model_dump(),
-        "player": player.model_dump(),
-        "npcs": [npc.model_dump()],
+        "player": player,
+        "npcs": [npc],
     })
     with pytest.raises(ValueError, match="all combat participants must have positive HP"):
         attempt_status_recovery(
@@ -431,4 +431,44 @@ def test_game_state_rejects_combat_action_with_tampered_event_linkage():
                 forged_event.model_dump() if item.event_id == action.event_id else item.model_dump()
                 for item in updated.events
             ],
+        })
+
+
+def test_game_state_rejects_active_combat_with_incapacitated_participant():
+    state = start(combat_state())
+    incapacitated = state.npcs[0].model_copy(update={"hp": 0})
+    with pytest.raises(ValueError, match="active combat participants must have positive HP"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "npcs": [incapacitated.model_dump()],
+        })
+
+
+def test_game_state_rejects_active_combat_and_active_npc_travel_overlap():
+    from decimal import Decimal
+    from app.domain.npc_models import NpcTravelRecord, TravelRouteRecord, TravelSegmentRecord
+
+    state = start(combat_state())
+    route = TravelRouteRecord(
+        route_id="route-overlap",
+        origin_location_id="yard",
+        destination_location_id="road",
+        segments=[TravelSegmentRecord(
+            origin_location_id="yard",
+            destination_location_id="road",
+            distance_li=10,
+            travel_time_shijin=2,
+            travel_mode="도보",
+        )],
+    )
+    travel = NpcTravelRecord(
+        travel_id="travel-overlap", npc_id="npc-a", route_id="route-overlap",
+        started_at_shijin=1, elapsed_shijin=0, current_location_id="yard",
+        distance_traveled_li=Decimal("0"), status="이동중",
+    )
+    with pytest.raises(ValueError, match="cannot be moving during an active combat encounter"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "travel_routes": [route.model_dump()],
+            "npc_travels": [travel.model_dump()],
         })

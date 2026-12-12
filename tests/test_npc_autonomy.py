@@ -1998,3 +1998,69 @@ def test_due_npc_schedule_remains_pending_while_npc_is_in_active_combat():
     assert deferred.npc_schedules[0].status == "pending"
     assert deferred.npc_travels == []
     assert deferred.schedule_executions == []
+
+
+@pytest.mark.parametrize("operation", ["discovery", "acquisition", "travel", "schedule"])
+def test_npc_autonomy_rejects_boolean_world_tick(operation):
+    from app.services.npc_autonomy import start_npc_travel
+
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-bool-tick",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+        discoveries=[
+            OpportunityDiscoveryRecord(
+                discovery_id="discovery-existing",
+                character_id="npc-a",
+                discovered_at_shijin=0,
+                event_id="source-event",
+                source="현장",
+            )
+        ] if operation == "acquisition" else [],
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-bool-tick",
+        npc_id="npc-a",
+        due_at_shijin=1,
+        action_type="discover",
+        target_id=opportunity.opportunity_id,
+        precondition_key="npc_ready",
+        execution_id="execution-bool-tick",
+        event_id="event-bool-tick",
+        result_id="discovery-bool-tick",
+    )
+    state = npc_state(
+        schedule=schedule if operation == "schedule" else None,
+        opportunity=opportunity if operation in {"discovery", "acquisition", "schedule"} else None,
+    )
+    state = GameState.model_validate({**state.model_dump(), "world_tick_shijin": 1})
+    with pytest.raises(ValueError, match="current world tick"):
+        if operation == "discovery":
+            record_opportunity_discovery(
+                state, opportunity_id=opportunity.opportunity_id,
+                character_id="npc-a", location_id="place-a",
+                current_shijin=True, preconditions={"opportunity_open": True},
+                discovery_id="discovery-bool", event_id="event-discovery-bool",
+                occurred_at="서기 900년 1월 1일 축시",
+            )
+        elif operation == "acquisition":
+            record_opportunity_acquisition(
+                state, opportunity_id=opportunity.opportunity_id,
+                character_id="npc-a", location_id="place-a",
+                current_shijin=True, preconditions={"opportunity_open": True},
+                acquisition_id="acquisition-bool", event_id="event-acquisition-bool",
+                occurred_at="서기 900년 1월 1일 축시",
+            )
+        elif operation == "travel":
+            start_npc_travel(
+                state, npc_id="npc-a", route_id="route-ab",
+                travel_id="travel-bool", event_id="event-travel-bool",
+                occurred_at="서기 900년 1월 1일 축시", started_at_shijin=True,
+            )
+        else:
+            execute_npc_schedule(
+                state, schedule_id=schedule.schedule_id, current_shijin=True,
+                occurred_at="서기 900년 1월 1일 축시",
+                world_preconditions={"npc_ready": True, "opportunity_open": True},
+            )
