@@ -13,6 +13,8 @@ APPROVED_ADDENDUM = Path("docs/APPROVED_RULES_ADDENDUM_2026-12-11.md")
 def compute_canonical_rules_hash(repo_root: str | Path | None = None) -> str:
     """Hash the seven immutable source books plus the separately approved addendum."""
     root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parents[2]
+    if repo_root is None and not (root / "docs" / "canon").is_dir():
+        root = Path.cwd()
     canonical_dir = root / "docs" / "canon"
     canonical_files = sorted(canonical_dir.glob("*.md"), key=lambda item: item.name)
     if len(canonical_files) != CANONICAL_DOCUMENT_COUNT:
