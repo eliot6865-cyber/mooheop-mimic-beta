@@ -12,7 +12,7 @@ from app.services.npc_autonomy import (
 )
 
 
-def couple_state(*, age_a=20, age_b=20, affection_ab=80, affection_ba=80, location_a="place-a", location_b="place-a"):
+def couple_state(*, age_a=20, age_b=20, affection_ab=80, affection_ba=80, location_a="place-a", location_b="place-a", consent_a=True, consent_b=True):
     first = CharacterRecord(
         character_id="npc-a",
         name="이안",
@@ -36,11 +36,13 @@ def couple_state(*, age_a=20, age_b=20, affection_ab=80, affection_ba=80, locati
             subject_id="npc-a",
             target_id="npc-b",
             affection=affection_ab,
+            promises=([{"type": "혼인 동의", "partner_id": "npc-b", "status": "동의"}] if consent_a else []),
         ),
         RelationshipRecord(
             subject_id="npc-b",
             target_id="npc-a",
             affection=affection_ba,
+            promises=([{"type": "혼인 동의", "partner_id": "npc-a", "status": "동의"}] if consent_b else []),
         ),
     ]
     return GameState(npcs=[first, second], relationships=relationships)
@@ -228,3 +230,60 @@ def test_npc_marriage_rejects_direct_parent_child_kinship():
     )
 
     assert goals.npc_goals == []
+
+
+
+def test_npc_marriage_requires_explicit_mutual_consent_not_affection_alone():
+    no_consent = generate_npc_marriage_goals(
+        couple_state(affection_ab=100, affection_ba=100, consent_a=False, consent_b=False),
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+    one_sided = generate_npc_marriage_goals(
+        couple_state(affection_ab=100, affection_ba=100, consent_a=True, consent_b=False),
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+
+    assert no_consent.npc_goals == []
+    assert one_sided.npc_goals == []
+
+
+def test_npc_marriage_consent_withdrawal_blocks_goal_and_execution():
+    initial = couple_state()
+    goals = generate_npc_marriage_goals(
+        initial,
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+    planned = plan_npc_goal_schedules(goals, current_shijin=0)
+    schedule = next(item for item in planned.npc_schedules if item.action_type == "marry")
+    withdrawn_relationships = [
+        item.model_copy(update={
+            "promises": [
+                {"type": "혼인 동의", "partner_id": "npc-a", "status": "동의"},
+                {"type": "혼인 동의", "partner_id": "npc-a", "status": "철회"},
+            ],
+        }).model_dump()
+        if item.subject_id == "npc-b" else item.model_dump()
+        for item in planned.relationships
+    ]
+    withdrawn = GameState.model_validate({
+        **planned.model_dump(),
+        "relationships": withdrawn_relationships,
+    })
+
+    unchanged = execute_npc_schedule(
+        withdrawn,
+        schedule_id=schedule.schedule_id,
+        current_shijin=0,
+        occurred_at="tick-0",
+        world_preconditions={"marriage_ready": True},
+    )
+
+    assert unchanged.families == []
+    assert unchanged.schedule_executions == []
+    assert next(
+        item for item in unchanged.npc_schedules
+        if item.schedule_id == schedule.schedule_id
+    ).status == "pending"
