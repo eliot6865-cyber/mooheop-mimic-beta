@@ -42,6 +42,9 @@
   const refreshPlayerViewButton = document.getElementById("refresh-player-view");
   const advanceWorldTimeButton = document.getElementById("advance-world-time");
   const worldTimeActionResult = document.getElementById("world-time-action-result");
+  const questAcceptControls = document.getElementById("quest-accept-controls");
+  const questAcceptForm = document.getElementById("quest-accept-form");
+  const questAcceptResult = document.getElementById("quest-accept-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
@@ -66,6 +69,7 @@
     if (!playerReadModel) return;
     const entry = playerPanelData[index];
     playerDataTitle.textContent = panels[index][0];
+    questAcceptControls.hidden = index !== 13;
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
       playerDataContent.textContent = "현재 서버가 제공하는 안전한 플레이어 읽기 모델에 해당 항목이 없습니다.";
@@ -228,6 +232,36 @@
       campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
     } finally {
       campaignCreateSubmit.disabled = false;
+    }
+  });
+
+  questAcceptForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!questAcceptForm.reportValidity() || !playerReadModel) return;
+    const questId = document.getElementById("quest-accept-id").value.trim();
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    questAcceptResult.textContent = "퀘스트 수락 처리 중...";
+    const submit = questAcceptForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/accept-quest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      questAcceptResult.textContent = `퀘스트 ${questId} 수락 완료 · 계정 SQLite 자동 저장`;
+      questAcceptForm.reset();
+    } catch (error) {
+      questAcceptResult.textContent = `퀘스트 수락 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
     }
   });
 
