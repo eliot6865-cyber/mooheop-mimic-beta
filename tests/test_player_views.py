@@ -547,6 +547,10 @@ def test_player_quest_journal_excludes_other_characters_item_reward_claims():
         "quests": [QuestRecord(
             quest_id="shared-item-quest", objective="공동 임무", status="완료",
         )],
+        "reward_definitions": [
+            {"reward_definition_id": "herb", "category": "영약", "name": "약초", "quantity": 1},
+            {"reward_definition_id": "manual", "category": "비급", "name": "비급", "quantity": 1},
+        ],
         "quest_participations": [
             QuestParticipationRecord(
                 quest_id="shared-item-quest", character_id="player",
