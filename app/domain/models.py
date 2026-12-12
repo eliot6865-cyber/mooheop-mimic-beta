@@ -192,6 +192,7 @@ class CharacterRecord(CanonicalModel):
     core_stats: dict[str, StrictInt] = Field(default_factory=dict)
     xp: dict[str, StrictInt] = Field(default_factory=dict)
     insights: dict[str, StrictInt] = Field(default_factory=dict)
+    insight_xp: dict[str, StrictInt] = Field(default_factory=dict)
     meridians_dantian: dict[str, Any] = Field(default_factory=dict)
     martial_arts: list[MartialArtRecord] = Field(default_factory=list)
     injuries: list[Any] = Field(default_factory=list)
@@ -253,6 +254,48 @@ class CharacterRecord(CanonicalModel):
         for area, progress in value.items():
             if isinstance(progress, bool) or not isinstance(progress, int) or not 1 <= progress <= 100:
                 raise ValueError(f"insight progress for {area} must be from 1 to 100")
+        return value
+
+    @field_validator("insight_xp")
+    @classmethod
+    def validate_insight_xp(cls, value: dict[str, int]) -> dict[str, int]:
+        allowed = {
+            "internal_cultivation", "sword", "saber", "spear", "fist_palm",
+            "finger_claw", "lightness_footwork", "external_body",
+            "combat_practice", "martial_principles",
+        }
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown insight XP areas: {sorted(unknown)}")
+        for area, progress in value.items():
+            if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress < 100:
+                raise ValueError(f"insight XP for {area} must be from 0 to 99 after carryover")
+        return value
+
+    @field_validator("meridians_dantian")
+    @classmethod
+    def validate_meridians_dantian(cls, value: dict[str, Any]) -> dict[str, Any]:
+        allowed = {
+            "meridian_capacity", "meridian_capacity_xp", "meridian_condition",
+            "dantian_capacity", "dantian_capacity_xp",
+        }
+        unknown = set(value) - allowed
+        if unknown:
+            raise ValueError(f"unknown meridian/dantian fields: {sorted(unknown)}")
+        for key in ("meridian_capacity", "dantian_capacity"):
+            if key in value and (
+                isinstance(value[key], bool) or not isinstance(value[key], int) or value[key] < 1
+            ):
+                raise ValueError(f"{key} must be a positive integer")
+        for key in ("meridian_capacity_xp", "dantian_capacity_xp"):
+            if key in value and (
+                isinstance(value[key], bool) or not isinstance(value[key], int) or not 0 <= value[key] < 100
+            ):
+                raise ValueError(f"{key} must be from 0 to 99 after carryover")
+        if "meridian_condition" in value and (
+            not isinstance(value["meridian_condition"], str) or not value["meridian_condition"].strip()
+        ):
+            raise ValueError("meridian_condition must be a non-empty string")
         return value
 
     @field_validator("status_conditions")

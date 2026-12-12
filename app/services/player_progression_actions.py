@@ -53,6 +53,32 @@ class PlayerProgressionActions:
             expected_world_tick=expected_world_tick,
         )
 
+    def apply_insight_xp(
+        self,
+        area: str,
+        gained_xp: int,
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        from app.services.character_development import apply_insight_xp
+        return self._apply_player(
+            lambda player: apply_insight_xp(player, area=area, gained_xp=gained_xp),
+            expected_world_tick=expected_world_tick,
+        )
+
+    def apply_meridian_dantian_xp(
+        self,
+        channel: str,
+        gained_xp: int,
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        from app.services.character_development import apply_meridian_dantian_xp
+        return self._apply_player(
+            lambda player: apply_meridian_dantian_xp(player, channel=channel, gained_xp=gained_xp),
+            expected_world_tick=expected_world_tick,
+        )
+
     def apply_martial_art_mastery_xp(
         self,
         martial_art_id: str,

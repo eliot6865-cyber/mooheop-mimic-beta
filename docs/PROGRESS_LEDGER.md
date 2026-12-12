@@ -196,3 +196,12 @@
 - 규칙 문서: docs/CONSTITUTION_YINYANG_COMPATIBILITY.md.
 - CI run 48976189032, commit 2121d0c89f7f98fee0f171288009e72714824226: **876 passed, 0 failed**; browser JavaScript syntax check passed.
 - 이전 시도 d8dae24b의 CI는 부동소수점 표현 테스트 1건 실패했다. 반올림을 명시해 후속 커밋에서 수정했고, 최종 CI는 성공했다.
+
+
+## 2026-12-12 경맥·단전·통찰 성장 전이
+
+- 경맥·단전은 각각 100 XP당 용량 +1, 현재 경지별 상한(삼류 20 → 생사경 100)을 적용한다. 비정상 경맥 상태에서는 성장을 차단한다.
+- 통찰 10개 영역은 각 100 XP당 점수 +1, 1~100 범위를 적용하고 잔여 XP를 별도 저장한다.
+- 경맥·단전 용량 변경 시 기존 최대 MP 공식을 재계산하되 현재 MP는 회복시키지 않는다.
+- 기존 저장본 호환을 위해 XP 필드는 선택적이며, XP를 제출하는 공개 API는 추가하지 않았다. 신뢰된 서비스 전이만 구현했다.
+- 규칙: docs/CHARACTER_DEVELOPMENT_RULE.md; 서비스: app/services/character_development.py; 회귀 테스트: tests/test_character_development.py.

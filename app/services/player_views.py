@@ -362,6 +362,7 @@ def get_player_character_sheet(state: GameState) -> dict[str, Any]:
             "core_stats": dict(player.core_stats),
             "core_stat_xp": dict(player.xp),
             "insights": dict(player.insights),
+            "insight_xp": dict(player.insight_xp),
         },
         "martial_arts": [_json(item) for item in player.martial_arts],
         "condition": {
