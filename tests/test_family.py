@@ -197,3 +197,42 @@ def test_game_state_rejects_succession_event_with_wrong_type_or_participants():
     ]
     with pytest.raises(ValueError, match="invalid succession event"):
         GameState.model_validate({**state.model_dump(), "events": tampered})
+
+
+
+def _state_with_recorded_childbirth():
+    state = create_family(
+        _state(), family_id="f-lineage", name="가문", founder_id="a",
+        event=_event("lineage-family", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f-lineage", marriage_id="m-lineage", partner_ids=["a", "b"],
+        event=_event("lineage-marriage", "혼인", "a", "b"), current_shijin=10,
+    )
+    return record_childbirth(
+        state, family_id="f-lineage", relation_id="r-lineage", parent_ids=["a", "b"],
+        child_id="c", event=_event("lineage-birth", "출생", "a", "b", "c"),
+        current_shijin=10,
+    )
+
+
+def test_game_state_rejects_child_birth_tick_that_differs_from_lineage_record():
+    state = _state_with_recorded_childbirth()
+    changed_npcs = [
+        npc.model_copy(update={"birth_tick": 9}).model_dump()
+        if npc.character_id == "c" else npc.model_dump()
+        for npc in state.npcs
+    ]
+    with pytest.raises(ValueError, match="differs from the child's birth tick"):
+        GameState.model_validate({**state.model_dump(), "npcs": changed_npcs})
+
+
+def test_game_state_rejects_parent_born_after_recorded_child():
+    state = _state_with_recorded_childbirth()
+    changed_player = state.player.model_copy(update={"birth_tick": 11}).model_dump()
+    with pytest.raises(ValueError, match="parent was born after the child"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "player": changed_player,
+            "world_tick_shijin": 12,
+        })
