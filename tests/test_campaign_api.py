@@ -364,4 +364,5 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/economy/barter-compare", "POST"),
         ("/api/v1/character/roll-preview", "POST"),
         ("/api/v1/character/roll-preview/random", "POST"),
+        ("/api/v1/auth/logout", "POST"),
     }
