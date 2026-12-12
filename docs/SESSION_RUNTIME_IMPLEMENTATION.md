@@ -31,3 +31,13 @@
 - The package export is an internal Python service boundary only. It does not add public HTTP routes, authenticate callers, select account sessions, or make the in-memory session durable.
 - Authentication, account/session ownership, durable action commits, external validation, and verified restore activation remain explicit readiness blockers.
 - `tests/test_public_service_exports.py` guards the package import surface and keeps the read projections discoverable without weakening the HTTP boundary.
+
+
+## Persist-before-activate session transitions
+
+- `GameSession.apply_and_save` validates an ordinary action, asks a trusted record factory for metadata around the exact candidate state, appends that snapshot to SQLite, and only then replaces the active in-memory state.
+- `GameSession.advance_time_and_save` applies the same ordering to canonical world-clock advancement and NPC/world scheduled processing.
+- If the transition, GameState validation, SaveRecord validation, snapshot equality check, or SQLite append fails, the live session remains unchanged.
+- The record factory receives a detached candidate snapshot. Save validation status remains caller-supplied; these methods do not execute or impersonate the external validator and never mark a save as verified.
+- These are trusted server-side primitives. The application must authenticate the account and select its session before passing `account_id`; no public HTTP route is added.
+- Regression tests cover successful action persistence, duplicate save IDs, mismatched record snapshots, canonical time persistence, and preservation of the in-memory state on failure.
