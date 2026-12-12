@@ -43,6 +43,46 @@ class CanonicalModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class CharacterCreationDraftRecord(CanonicalModel):
+    """Account-scoped, server-rolled character creation draft before campaign commit."""
+
+    draft_id: str = Field(min_length=1)
+    background_id: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=80)
+    age: StrictInt = Field(ge=0)
+    gender: str = Field(min_length=1, max_length=40)
+    created_at_shijin: StrictInt = Field(ge=0)
+    rolls: dict[str, StrictInt]
+    rerolled_fields: list[str] = Field(default_factory=list)
+
+    @field_validator("rolls")
+    @classmethod
+    def validate_character_rolls(cls, value: dict[str, StrictInt]) -> dict[str, StrictInt]:
+        dice = {
+            "talent_roll": 100, "STR": 100, "AGI": 100, "STA": 100,
+            "DUR": 100, "SENSE": 100, "weapon_affinity_roll": 100,
+            "constitution_roll": 1000, "yin_yang_roll": 100,
+        }
+        if set(value) != set(dice):
+            raise ValueError("character draft must contain every canonical creation roll")
+        for field, sides in dice.items():
+            roll = value[field]
+            if not 1 <= roll <= sides:
+                raise ValueError(f"{field} must be from 1 to {sides}")
+        return value
+
+    @field_validator("rerolled_fields")
+    @classmethod
+    def validate_rerolled_fields(cls, value: list[str]) -> list[str]:
+        allowed = {
+            "talent_roll", "STR", "AGI", "STA", "DUR", "SENSE",
+            "weapon_affinity_roll", "constitution_roll", "yin_yang_roll",
+        }
+        if len(value) > 2 or len(value) != len(set(value)) or any(item not in allowed for item in value):
+            raise ValueError("character draft may reroll at most two distinct eligible fields")
+        return value
+
+
 class ItemRecord(CanonicalModel):
     """Item fields explicitly listed in DATA_SCHEMA_AND_SAVE.md."""
 
@@ -671,6 +711,8 @@ def _location_id_for_validation(location: Any) -> str | None:
 class GameState(CanonicalModel):
     """Single shared game-state view; UI-specific state stores are not modeled."""
 
+    character_creation_draft: CharacterCreationDraftRecord | None = None
+
     player: CharacterRecord | None = None
     npcs: list[CharacterRecord] = Field(default_factory=list)
     items: list[ItemRecord] = Field(default_factory=list)
@@ -707,6 +749,8 @@ class GameState(CanonicalModel):
 
     @model_validator(mode="after")
     def ensure_unique_canonical_ids(self) -> "GameState":
+        if self.character_creation_draft is not None and self.player is not None:
+            raise ValueError("a committed player character cannot retain an active creation draft")
         character_ids = [
             character.character_id
             for character in ([self.player] if self.player is not None else []) + self.npcs
