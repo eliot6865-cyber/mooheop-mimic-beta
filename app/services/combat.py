@@ -77,6 +77,8 @@ def start_combat_encounter(
             raise ValueError("combat AP requires a known cultivation realm and substage")
         if character.hp is None or character.mp is None or set(character.core_stats) != {"STR", "AGI", "STA", "DUR", "SENSE"}:
             raise ValueError("combat requires HP, MP, and complete core stats")
+        if character.hp <= 0:
+            raise ValueError("a character with zero HP cannot enter combat")
         if _location_id(character.location) != location_id:
             raise ValueError("all combat participants must be at the encounter location")
     first, second = (characters[item] for item in participant_ids)
@@ -165,6 +167,10 @@ def resolve_attack_action(
         raise ValueError("target must be the other combat participant")
     characters = {character.character_id: character for character in _characters(state)}
     attacker, target = characters[actor_id], characters[target_id]
+    if attacker.hp is None or target.hp is None:
+        raise ValueError("combat participants must have known HP")
+    if attacker.hp <= 0 or target.hp <= 0:
+        raise ValueError("a character with zero HP cannot take a combat action")
     martial_art = next((art for art in attacker.martial_arts if art.martial_art_id == martial_art_id), None)
     if martial_art is None:
         raise ValueError("attacker does not know the selected martial art")

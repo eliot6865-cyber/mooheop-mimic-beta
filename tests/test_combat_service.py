@@ -228,3 +228,26 @@ def test_combat_ends_when_target_hp_reaches_zero_without_marking_death():
     assert encounter.winner_id == "player"
     assert encounter.current_actor_id is None
     assert updated.npcs[0].life_status is None
+
+
+def test_combat_cannot_start_with_a_zero_hp_participant():
+    state = GameState(
+        player=fighter("player", "甲", hp=0, arts=[attacking_art()]),
+        npcs=[fighter("npc-a", "乙")],
+        world_tick_shijin=1,
+    )
+    with pytest.raises(ValueError, match="zero HP cannot enter combat"):
+        start(state)
+
+
+def test_combat_action_rejects_participant_reduced_to_zero_hp_after_start():
+    state = start(combat_state())
+    incapacitated = state.npcs[0].model_copy(update={"hp": 0})
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [incapacitated.model_dump()],
+    })
+    with pytest.raises(ValueError, match="zero HP cannot take a combat action"):
+        attack(state)
+    assert state.player.mp == 100
+    assert state.combat_actions == []
