@@ -68,6 +68,7 @@
     18: ["economy", "개인 화폐 및 거래 기록"],
 
     25: ["opportunity_journal", "발견한 기연 및 단서"],
+    26: ["known_information", "플레이어가 확인한 정보와 전달 가능한 정보"],
     27: ["chronicle", "종합 사건 연대기"]
   };
   function populateInformationShareOptions() {
