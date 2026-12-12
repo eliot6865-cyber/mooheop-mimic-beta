@@ -56,10 +56,14 @@ def test_callback_creates_signed_account_cookie_without_persisting_provider_toke
 
     login = client.get("/api/v1/auth/kakao/login", follow_redirects=False)
     state = parse_qs(urlparse(login.headers["location"]).query)["state"][0]
+    client.cookies.set(
+        kakao_auth.OAUTH_STATE_COOKIE_NAME,
+        login.cookies[kakao_auth.OAUTH_STATE_COOKIE_NAME],
+        path="/api/v1/auth/kakao",
+    )
     callback = client.get(
         "/api/v1/auth/kakao/callback",
         params={"code": "one-time-code", "state": state},
-        cookies={kakao_auth.OAUTH_STATE_COOKIE_NAME: login.cookies[kakao_auth.OAUTH_STATE_COOKIE_NAME]},
         follow_redirects=False,
     )
 
@@ -76,10 +80,8 @@ def test_me_requires_authentication_and_returns_only_local_account(client, monke
     assert client.get("/api/v1/auth/me").status_code == 401
 
     cookie = kakao_auth.issue_session_cookie("kakao:123456789", kakao_auth.load_config())
-    response = client.get(
-        "/api/v1/auth/me",
-        cookies={kakao_auth.SESSION_COOKIE_NAME: cookie},
-    )
+    client.cookies.set(kakao_auth.SESSION_COOKIE_NAME, cookie, path="/")
+    response = client.get("/api/v1/auth/me")
     assert response.status_code == 200
     assert response.json() == {
         "authenticated": True,
