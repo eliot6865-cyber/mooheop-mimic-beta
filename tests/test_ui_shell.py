@@ -139,3 +139,9 @@ def test_family_history_is_not_misplaced_in_time_and_schedule_panel():
     assert "family_history: playerReadModel.family_history || []" in script
     assert '1: ["character_sheet.growth", "능력치·경험치·통찰"]' in script
     assert "cultivation: playerReadModel.character_sheet.cultivation" in script
+
+def test_known_information_is_displayed_in_the_canonical_correspondence_panel():
+    script = client.get("/static/app.js").text
+    assert '26: ["known_information", "플레이어가 확인한 정보와 전달 가능한 정보"]' in script
+    assert "informationShareControls.hidden = index !== 26" in script
+    assert "populateInformationShareOptions()" in script
