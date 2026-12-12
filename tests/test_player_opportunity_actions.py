@@ -1,0 +1,56 @@
+"""Player opportunity discovery tests."""
+import pytest
+
+from app.domain.models import CharacterRecord, GameState
+from app.domain.npc_models import OpportunityRecord
+from app.services.player_opportunity_actions import PlayerOpportunityActions
+from app.services.session import GameSession
+
+
+def opportunity_session(*, location="here", available=0, expiry=10, precondition="opportunity_open"):
+    player = CharacterRecord(
+        character_id="player", name="주인공", talent="수재",
+        realm="삼류", realm_stage="초입", hp=100, max_hp=100,
+        mp=90, max_mp=90,
+        core_stats={"STR": 40, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+        location=location,
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="cache", location_id="here",
+        available_from_shijin=available, expires_at_shijin=expiry,
+        precondition_key=precondition,
+    )
+    return GameSession(GameState(player=player, opportunities=[opportunity]))
+
+
+def test_player_can_discover_only_while_present_and_within_availability_window():
+    session = opportunity_session()
+    result = PlayerOpportunityActions(session).discover("cache", expected_world_tick=0)
+    discovery = result.opportunities[0].discoveries[0]
+    assert discovery.character_id == "player"
+    assert discovery.source == "현장"
+    assert discovery.discovered_at_shijin == 0
+    assert any(event.event_type == "기연 현장 발견" for event in result.events)
+
+
+def test_player_discovery_rejects_wrong_location_duplicate_expiry_and_stale_tick():
+    for session, expected_message in [
+        (opportunity_session(location="elsewhere"), "physically present"),
+        (opportunity_session(available=1), "not available"),
+        (opportunity_session(expiry=0), "expired"),
+        (opportunity_session(precondition="unknown"), "unsupported discovery precondition"),
+    ]:
+        before = session.snapshot()
+        with pytest.raises(ValueError, match=expected_message):
+            PlayerOpportunityActions(session).discover("cache", expected_world_tick=0)
+        assert session.snapshot() == before
+
+    session = opportunity_session()
+    actions = PlayerOpportunityActions(session)
+    actions.discover("cache", expected_world_tick=0)
+    before = session.snapshot()
+    with pytest.raises(ValueError, match="already discovered"):
+        actions.discover("cache", expected_world_tick=0)
+    with pytest.raises(ValueError, match="world clock changed"):
+        actions.discover("cache", expected_world_tick=1)
+    assert session.snapshot() == before

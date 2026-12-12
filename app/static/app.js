@@ -46,6 +46,9 @@
   const worldTimeActionResult = document.getElementById("world-time-action-result");
   const playerRecoveryControls = document.getElementById("player-recovery-controls");
   const playerTravelControls = document.getElementById("player-travel-controls");
+  const playerOpportunityControls = document.getElementById("player-opportunity-controls");
+  const playerOpportunityForm = document.getElementById("player-opportunity-form");
+  const playerOpportunityResult = document.getElementById("player-opportunity-result");
   const playerTravelForm = document.getElementById("player-travel-form");
   const playerTravelStop = document.getElementById("player-travel-stop");
   const playerTravelResult = document.getElementById("player-travel-result");
@@ -160,6 +163,7 @@
     playerDataTitle.textContent = panels[index][0];
     playerRecoveryControls.hidden = index !== 21;
     playerTravelControls.hidden = index !== 19;
+    playerOpportunityControls.hidden = index !== 25;
     questAcceptControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     informationShareControls.hidden = index !== 26;
@@ -698,6 +702,35 @@
     }
   });
 
+
+
+  playerOpportunityForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!playerReadModel || !playerOpportunityForm.reportValidity()) return;
+    const submit = playerOpportunityForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    playerOpportunityResult.textContent = "현재 위치와 기연의 공개 시기를 서버에서 확인합니다...";
+    try {
+      const response = await fetch("/api/v1/player/actions/opportunities/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          opportunity_id: String(new FormData(playerOpportunityForm).get("opportunity_id")).trim(),
+          expected_world_tick: playerReadModel.dashboard.world_clock.tick
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      playerReadModel = result.player;
+      playerOpportunityResult.textContent = "현장 발견을 기록했습니다. 획득 여부와 보상은 별도 조건을 충족해야 합니다.";
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      playerOpportunityResult.textContent = `발견 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
 
   async function submitPlayerTravel(path, payload, resultMessage) {
     const response = await fetch(path, {

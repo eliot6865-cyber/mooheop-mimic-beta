@@ -23,6 +23,7 @@ from app.services.player_progression_actions import PlayerProgressionActions
 from app.services.player_combat_actions import PlayerCombatActions
 from app.services.player_training_actions import PlayerTrainingActions
 from app.services.player_travel_actions import PlayerTravelActions
+from app.services.player_opportunity_actions import PlayerOpportunityActions
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -270,6 +271,12 @@ class CombatResponseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     encounter_id: str = Field(min_length=1, max_length=128)
     response: Literal["evade", "stand"]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
+class DiscoverOpportunityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    opportunity_id: str = Field(min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
@@ -684,6 +691,28 @@ def player_combat_respond(payload: CombatResponseRequest, request: Request) -> d
         status_code = 409 if "world clock changed" in str(exc) or "awaiting" in str(exc) or "pending" in str(exc) else 422
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     return {"resolved": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/opportunities/discover", tags=["player-actions"])
+def discover_player_opportunity(payload: DiscoverOpportunityRequest, request: Request) -> dict:
+    """Record an on-site discovery for the authenticated player only."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        PlayerOpportunityActions(session).discover(
+            payload.opportunity_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "discovered": True,
+        "opportunity_id": payload.opportunity_id,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "player": session.read_player_view(),
+    }
 
 
 @app.post("/api/v1/player/actions/travel/start", tags=["player-actions"])

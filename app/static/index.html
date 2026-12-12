@@ -223,6 +223,15 @@
           <button type="button" id="advance-world-time" class="preview-submit">시간 1시진 경과</button>
         </div>
         <p id="world-time-action-result" class="pending-footnote" role="status">세계 시계 진행은 기존 NPC·일정 자동 처리 규칙을 실행합니다.</p>
+        <div id="player-opportunity-controls" class="preview-card" hidden>
+          <h4>기연 현장 발견</h4>
+          <p>해당 기연의 실제 위치에 도착해 있고 공개 가능 시기 안일 때만 발견 사실이 기록됩니다. 보상·내용은 발견만으로 공개되거나 자동 획득되지 않습니다.</p>
+          <form id="player-opportunity-form">
+            <label>기연 ID <input id="player-opportunity-id" name="opportunity_id" type="text" minlength="1" maxlength="128" required></label>
+            <button type="submit" class="preview-submit">현장 조사 및 발견 기록</button>
+          </form>
+          <p id="player-opportunity-result" class="pending-footnote" role="status">공개 소문이나 직접 확인한 단서에서 기연 ID를 확인하세요.</p>
+        </div>
         <div id="player-travel-controls" class="preview-card" hidden>
           <h4>경로 이동</h4>
           <p>목적지만 선택하면 서버가 정본 경로와 소지 중량을 기준으로 이동 시간·위치를 계산합니다. 이동 중 세계 시계가 진행되면 실제 위치가 갱신됩니다.</p>

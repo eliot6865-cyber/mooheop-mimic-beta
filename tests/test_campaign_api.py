@@ -395,6 +395,7 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/player/actions/combat/npc-turn", "POST"),
         ("/api/v1/player/actions/combat/respond", "POST"),
         ("/api/v1/player/actions/train", "POST"),
+        ("/api/v1/player/actions/opportunities/discover", "POST"),
         ("/api/v1/player/actions/travel/start", "POST"),
         ("/api/v1/player/actions/travel/stop", "POST"),
         ("/api/v1/player/actions/recover", "POST"),
@@ -664,3 +665,39 @@ def test_authenticated_player_travel_api_starts_and_stops_server_selected_route(
     })
     assert stopped.status_code == 200
     assert stopped.json()["player"]["player_travel"][0]["status"] == "중단"
+
+
+
+def test_player_opportunity_discovery_api_requires_server_side_location_and_rejects_forgery(monkeypatch):
+    from app.domain.models import CharacterRecord, GameState
+    from app.domain.npc_models import OpportunityRecord
+    from app.services.session import GameSession
+    import app.main as main_module
+
+    player = CharacterRecord(
+        character_id="player", name="주인공", talent="수재",
+        realm="삼류", realm_stage="초입", hp=100, max_hp=100,
+        mp=90, max_mp=90,
+        core_stats={"STR": 40, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+        location="here",
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="hidden-cache", location_id="here",
+        available_from_shijin=0, expires_at_shijin=10,
+        precondition_key="opportunity_open",
+    )
+    session = GameSession(GameState(player=player, opportunities=[opportunity]))
+    monkeypatch.setattr(main_module, "get_authenticated_game_session", lambda request: session)
+    client = TestClient(main_module.app)
+
+    forged = client.post("/api/v1/player/actions/opportunities/discover", json={
+        "opportunity_id": "hidden-cache", "expected_world_tick": 0,
+        "source": "현장", "reward_id": "forged",
+    })
+    assert forged.status_code == 422
+    response = client.post("/api/v1/player/actions/opportunities/discover", json={
+        "opportunity_id": "hidden-cache", "expected_world_tick": 0,
+    })
+    assert response.status_code == 200
+    assert response.json()["discovered"] is True
+    assert response.json()["player"]["opportunity_journal"][0]["knowledge_status"] == "발견"
