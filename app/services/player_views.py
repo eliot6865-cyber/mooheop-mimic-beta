@@ -226,6 +226,19 @@ def get_player_family_history(state: GameState) -> list[dict[str, Any]]:
     return result
 
 
+def get_player_public_rumors(state: GameState) -> list[dict[str, Any]]:
+    """Return only explicitly public information for the world-status panel."""
+    _require_player(state)
+    result = []
+    for item in state.information:
+        if item.visibility != "공개":
+            continue
+        projected = _json(item)
+        projected.pop("known_by", None)
+        result.append(projected)
+    return result
+
+
 def get_player_known_information(state: GameState) -> list[dict[str, Any]]:
     """Return public information and private information explicitly known by the player."""
     player_id = _require_player(state)
@@ -385,6 +398,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "relationships": get_player_relationships(state),
         "family_history": get_player_family_history(state),
         "known_information": get_player_known_information(state),
+        "public_rumors": get_player_public_rumors(state),
         "opportunity_journal": get_player_opportunity_journal(state),
         "combat_history": get_player_combat_history(state),
         "chronicle": [_json(event) for event in relevant_events],
@@ -401,6 +415,7 @@ __all__ = [
     "get_player_relationships",
     "get_player_family_history",
     "get_player_known_information",
+    "get_player_public_rumors",
     "get_player_opportunity_journal",
     "get_player_combat_history",
     "get_player_read_model",
