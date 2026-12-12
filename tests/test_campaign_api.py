@@ -428,6 +428,7 @@ def test_authenticated_campaign_creation_builds_player_and_starting_package_once
     assert payload["player"]["dashboard"]["character"]["name"] == "검객"
     assert payload["world_seed"]["npc_count"] == 10
     assert payload["world_seed"]["faction_count"] == 21
+    assert main_module._account_sessions.save_count("kakao:9001") == 1
     assert payload["world_seed"]["quests"] == "not_seeded_no_canonical_individual_records"
     assert payload["world_seed"]["opportunities"] == "not_seeded_no_canonical_individual_records"
 
@@ -474,6 +475,7 @@ def test_authenticated_player_can_advance_canonical_world_time_once_per_fresh_ti
     assert payload["persistence"] == "sqlite_autosave_unverified_restore_gated"
     assert payload["player"]["dashboard"]["world_clock"]["tick"] == 1
     assert main_module._account_sessions.get_or_create("kakao:9010").snapshot().world_tick_shijin == 1
+    assert main_module._account_sessions.save_count("kakao:9010") == 2
 
     stale = client.post(
         "/api/v1/player/actions/advance-time",
