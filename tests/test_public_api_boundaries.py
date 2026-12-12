@@ -422,3 +422,115 @@ def test_information_panel_has_authenticated_exact_sharing_controls():
     assert 'id="information-share-form"' in html
     assert '"/api/v1/player/actions/share-information"' in javascript
     assert "playerReadModel?.known_information" in javascript
+
+
+
+def test_player_can_gift_only_their_own_currency_through_the_authenticated_session(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.domain.models import CharacterRecord, GameState
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    session = registry.get_or_create("kakao:1001")
+    session._state = GameState(
+        player=CharacterRecord(
+            character_id="player-a", name="주인공", currency_wen=1000,
+            location="장안",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        npcs=[CharacterRecord(character_id="npc-a", name="동행인", currency_wen=50)],
+    )
+    config = kakao_auth.load_config()
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    response = client.post(
+        "/api/v1/player/actions/gift-currency",
+        json={"recipient_id": "npc-a", "amount_wen": 300, "expected_world_tick": 0},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["transferred"] is True
+    assert payload["amount_wen"] == 300
+    assert payload["transaction_type"] == "증여"
+    assert session.snapshot().player.currency_wen == 700
+    assert session.snapshot().npcs[0].currency_wen == 350
+    assert session.snapshot().currency_transactions[0].transaction_type == "증여"
+
+
+def test_currency_gift_rejects_forged_transaction_fields_stale_clock_and_overspending(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.domain.models import CharacterRecord, GameState
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    session = registry.get_or_create("kakao:1001")
+    session._state = GameState(
+        player=CharacterRecord(
+            character_id="player-a", name="주인공", currency_wen=100,
+            location="장안",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        npcs=[CharacterRecord(character_id="npc-a", name="동행인", currency_wen=0)],
+    )
+    config = kakao_auth.load_config()
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    forged = client.post(
+        "/api/v1/player/actions/gift-currency",
+        json={
+            "recipient_id": "npc-a", "amount_wen": 10, "expected_world_tick": 0,
+            "transaction_type": "대여",
+        },
+    )
+    assert forged.status_code == 422
+    stale = client.post(
+        "/api/v1/player/actions/gift-currency",
+        json={"recipient_id": "npc-a", "amount_wen": 10, "expected_world_tick": 1},
+    )
+    assert stale.status_code == 409
+    overspend = client.post(
+        "/api/v1/player/actions/gift-currency",
+        json={"recipient_id": "npc-a", "amount_wen": 101, "expected_world_tick": 0},
+    )
+    assert overspend.status_code == 422
+    assert session.snapshot().player.currency_wen == 100
+    assert session.snapshot().currency_transactions == []
+
+
+def test_economy_panel_has_authenticated_currency_gift_control():
+    from pathlib import Path
+
+    static_dir = Path(__file__).parents[1] / "app" / "static"
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    javascript = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="currency-gift-controls" class="preview-card" hidden' in html
+    assert 'id="currency-gift-form"' in html
+    assert '"/api/v1/player/actions/gift-currency"' in javascript
+    assert "playerReadModel.economy.balance_wen" in javascript
