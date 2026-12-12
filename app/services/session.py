@@ -82,6 +82,98 @@ class GameSession:
             allow_clock_advance=False,
         )
 
+    def _apply_and_save_transition(
+        self,
+        transition: Callable[[GameState], GameState],
+        *,
+        store: SQLiteSaveStore,
+        account_id: str,
+        record_factory: Callable[[GameState], SaveRecord],
+        expected_world_tick: int | None,
+        allow_clock_advance: bool,
+    ) -> GameState:
+        """Persist a candidate snapshot before making it the active session state.
+
+        The record factory receives an isolated, already validated candidate.
+        Save metadata is caller-supplied; this method never claims external
+        validation or promotes a save to a verified status.
+        """
+        if not callable(transition):
+            raise TypeError("transition must be callable")
+        if not isinstance(store, SQLiteSaveStore):
+            raise TypeError("store must be a SQLiteSaveStore")
+        if not callable(record_factory):
+            raise TypeError("record_factory must be callable")
+        with self._lock:
+            self._check_expected_tick(self._state, expected_world_tick)
+            candidate = transition(self._state.model_copy(deep=True))
+            if not isinstance(candidate, GameState):
+                raise TypeError("game transition must return GameState")
+            validated = GameState.model_validate(candidate.model_dump())
+            if (
+                validated.world_tick_shijin != self._state.world_tick_shijin
+                and not allow_clock_advance
+            ):
+                raise ValueError("ordinary game actions cannot change world time; use advance_time")
+            proposed_record = record_factory(validated.model_copy(deep=True))
+            if not isinstance(proposed_record, SaveRecord):
+                raise TypeError("record_factory must return SaveRecord")
+            persisted_record = SaveRecord.model_validate(proposed_record.model_dump())
+            if persisted_record.state != validated:
+                raise ValueError("save snapshot state must exactly match the candidate session state")
+            # SQLite commits first. If validation or persistence fails, the live
+            # in-memory session remains untouched.
+            store.save(account_id, persisted_record)
+            self._state = validated
+            return self._state.model_copy(deep=True)
+
+    def apply_and_save(
+        self,
+        transition: Callable[[GameState], GameState],
+        *,
+        store: SQLiteSaveStore,
+        account_id: str,
+        record_factory: Callable[[GameState], SaveRecord],
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Apply an ordinary action and append its exact resulting snapshot.
+
+        This is a trusted server-side primitive. The caller must supply an
+        account identity already authenticated by the application boundary.
+        """
+        return self._apply_and_save_transition(
+            transition,
+            store=store,
+            account_id=account_id,
+            record_factory=record_factory,
+            expected_world_tick=expected_world_tick,
+            allow_clock_advance=False,
+        )
+
+    def advance_time_and_save(
+        self,
+        elapsed_shijin: int,
+        *,
+        store: SQLiteSaveStore,
+        account_id: str,
+        record_factory: Callable[[GameState], SaveRecord],
+        world_preconditions_by_tick: dict[int, dict[str, bool]] | None = None,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Advance canonical world/NPC time and persist it before activation."""
+        return self._apply_and_save_transition(
+            lambda state: advance_world_time_on_canonical_calendar(
+                state,
+                elapsed_shijin=elapsed_shijin,
+                world_preconditions_by_tick=world_preconditions_by_tick or {},
+            ),
+            store=store,
+            account_id=account_id,
+            record_factory=record_factory,
+            expected_world_tick=expected_world_tick,
+            allow_clock_advance=True,
+        )
+
     def advance_time(
         self,
         elapsed_shijin: int,
