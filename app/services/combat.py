@@ -393,6 +393,75 @@ def _next_turn(
     return encounter.round_number + 1, first_active, refreshed
 
 
+
+def _advance_combat_round_statuses(
+    state: GameState,
+    *,
+    previous_encounter: CombatEncounterRecord,
+    updated_encounter: CombatEncounterRecord,
+    occurred_at: str,
+) -> GameState:
+    """Decrement explicit round-based conditions once when a new round begins."""
+    if updated_encounter.round_number <= previous_encounter.round_number:
+        return state
+    characters = {item.character_id: item for item in _characters(state)}
+    player = state.player
+    npcs = list(state.npcs)
+    events = list(state.events)
+    changed = False
+    for character_id in previous_encounter.participant_ids:
+        character = characters[character_id]
+        remaining = []
+        for raw in character.status_conditions:
+            if not isinstance(raw, dict) or raw.get("duration_unit") != "전투 라운드":
+                remaining.append(raw)
+                continue
+            condition = dict(raw)
+            duration = condition.get("remaining_duration")
+            if isinstance(duration, bool) or not isinstance(duration, int) or duration < 1:
+                raise ValueError("round-based status requires a positive remaining duration")
+            if duration > 1:
+                condition["remaining_duration"] = duration - 1
+                remaining.append(condition)
+                changed = True
+                continue
+            event_id = (
+                f"combat-status-expiry:{previous_encounter.encounter_id}:"
+                f"{character_id}:{condition['condition_id']}:{previous_encounter.round_number}"
+            )
+            if any(event.event_id == event_id for event in events):
+                raise ValueError("combat status expiry event ID already exists")
+            events.append(EventRecord(
+                event_id=event_id,
+                occurred_at=occurred_at,
+                location=previous_encounter.location_id,
+                cause=f"{character.name}의 {condition.get('name', '상태 이상')} 지속시간 만료",
+                related_entities=[previous_encounter.encounter_id, character_id, condition["condition_id"]],
+                actor_id=character_id,
+                event_type="상태 이상 만료",
+                conditions={
+                    "condition_id": condition["condition_id"],
+                    "duration_unit": "전투 라운드",
+                    "expired_after_round": previous_encounter.round_number,
+                },
+                result=f"{condition.get('name', '상태 이상')}의 전투 라운드 지속시간이 만료되어 제거됨",
+            ))
+            changed = True
+        if remaining != character.status_conditions:
+            replacement = character.model_copy(update={"status_conditions": remaining})
+            if player is not None and player.character_id == character_id:
+                player = replacement
+            else:
+                npcs = [replacement if item.character_id == character_id else item for item in npcs]
+    if not changed:
+        return state
+    return GameState.model_validate({
+        **state.model_dump(),
+        "player": player.model_dump() if player is not None else None,
+        "npcs": [item.model_dump() for item in npcs],
+        "events": [item.model_dump() for item in events],
+    })
+
 def activate_active_defense(state: GameState, *, encounter_id: str, character_id: str, martial_art_id: str, technique_id: str, event_id: str, occurred_at: str, current_shijin: int) -> GameState:
     """Activate a data-defined defense for its declared number of incoming attacks."""
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
@@ -431,7 +500,8 @@ def activate_active_defense(state: GameState, *, encounter_id: str, character_id
     next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining)
     updated_encounter = encounter.model_copy(update={"active_defenses": defenses, "ap_remaining": ap_remaining, "round_number": next_round, "current_actor_id": next_actor})
     event = EventRecord(event_id=event_id, occurred_at=occurred_at, location=encounter.location_id, cause=f"{character.name}의 {technique.name}", related_entities=[encounter_id, character_id, martial_art_id, technique_id], event_type="전투 행동", conditions={"active_defense": defense}, result=f"{technique.name} 발동: 피해 감소 {reduction}%, 피격 {duration}회 지속")
-    return GameState.model_validate({**state.model_dump(), "player": player.model_dump() if player is not None else None, "npcs": [npc.model_dump() for npc in npcs], "combat_encounters": [updated_encounter.model_dump() if item.encounter_id == encounter_id else item.model_dump() for item in state.combat_encounters], "events": [*state.events, event.model_dump()]})
+    updated_state = GameState.model_validate({**state.model_dump(), "player": player.model_dump() if player is not None else None, "npcs": [npc.model_dump() for npc in npcs], "combat_encounters": [updated_encounter.model_dump() if item.encounter_id == encounter_id else item.model_dump() for item in state.combat_encounters], "events": [*state.events, event.model_dump()]})
+    return _advance_combat_round_statuses(updated_state, previous_encounter=encounter, updated_encounter=updated_encounter, occurred_at=occurred_at)
 
 def resolve_attack_action(
     state: GameState,
@@ -654,7 +724,7 @@ def resolve_attack_action(
         }],
         result=action.result,
     )
-    return GameState.model_validate({
+    updated_state = GameState.model_validate({
         **intermediate.model_dump(),
         "player": player.model_dump() if player is not None else None,
         "npcs": [npc.model_dump() for npc in npcs],
@@ -665,6 +735,7 @@ def resolve_attack_action(
         "combat_actions": [*intermediate.combat_actions, action.model_dump()],
         "events": [*intermediate.events, event.model_dump()],
     })
+    return _advance_combat_round_statuses(updated_state, previous_encounter=encounter, updated_encounter=updated_encounter, occurred_at=occurred_at)
 
 
 
@@ -741,7 +812,7 @@ def attempt_status_recovery(
         },
         result="상태 이상 회복 성공" if resolution.succeeded else "상태 이상 회복 실패",
     )
-    return GameState.model_validate({
+    updated_state = GameState.model_validate({
         **state.model_dump(),
         "player": player.model_dump() if player is not None else None,
         "npcs": [npc.model_dump() for npc in npcs],
@@ -751,6 +822,7 @@ def attempt_status_recovery(
         ],
         "events": [*state.events, event.model_dump()],
     })
+    return _advance_combat_round_statuses(updated_state, previous_encounter=encounter, updated_encounter=updated_encounter, occurred_at=occurred_at)
 
 
 __all__ = ["start_combat_encounter", "resolve_attack_action", "attempt_status_recovery"]

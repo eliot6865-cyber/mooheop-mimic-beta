@@ -218,6 +218,42 @@ def test_combat_round_resets_ap_after_both_fighters_exhaust_their_turns():
     assert encounter.current_actor_id == "player"
 
 
+def test_round_based_statuses_decrement_and_expire_when_next_combat_round_begins():
+    state = combat_state()
+    player = state.player.model_copy(update={"status_conditions": [{
+        "condition_id": "player-round-1", "name": "기절 직전", "duration_unit": "전투 라운드", "remaining_duration": 1,
+    }]})
+    npc = state.npcs[0].model_copy(update={"status_conditions": [{
+        "condition_id": "npc-round-2", "name": "둔화", "duration_unit": "전투 라운드", "remaining_duration": 2,
+    }]})
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump(), "npcs": [npc.model_dump()]})
+    state = start(state)
+    state = attack(state)
+    npc_art = attacking_art().model_copy(update={
+        "martial_art_id": "art-sword-npc",
+        "techniques": [attacking_art().techniques[0].model_copy(update={"technique_id": "tech-slash-npc"})],
+    })
+    npc = state.npcs[0].model_copy(update={"martial_arts": [npc_art]})
+    state = GameState.model_validate({**state.model_dump(), "npcs": [npc.model_dump()]})
+    for suffix in ("one", "two"):
+        state = resolve_attack_action(
+            state, action_id=f"npc-action-{suffix}", encounter_id="fight-1",
+            actor_id="npc-a", target_id="player", martial_art_id="art-sword-npc",
+            technique_id="tech-slash-npc", hit_roll=1, critical_roll=None,
+            evasion_selected=False, evasion_roll=None, event_id=f"npc-event-{suffix}",
+            occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+        )
+        if suffix == "one":
+            state = attack(state, action_id="player-action-two", event_id="player-event-two")
+    assert state.combat_encounters[0].round_number == 2
+    assert state.player.status_conditions == []
+    assert state.npcs[0].status_conditions[0]["remaining_duration"] == 1
+    expiry = [event for event in state.events if event.event_type == "상태 이상 만료"]
+    assert len(expiry) == 1
+    assert expiry[0].conditions["expired_after_round"] == 1
+    assert expiry[0].related_entities == ["fight-1", "player", "player-round-1"]
+
+
 def test_combat_ends_when_target_hp_reaches_zero_without_marking_death():
     state = combat_state()
     npc = state.npcs[0].model_copy(update={"hp": 1})

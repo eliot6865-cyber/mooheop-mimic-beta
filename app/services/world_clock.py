@@ -114,7 +114,7 @@ def _advance_shijin_status_durations(state: GameState, *, first_tick: int, last_
             if unit == "영구":
                 remaining_conditions.append(condition)
                 continue
-            if active_ticks < elapsed:
+            if active_ticks < duration:
                 condition["remaining_duration"] = duration - active_ticks
                 remaining_conditions.append(condition)
                 continue
