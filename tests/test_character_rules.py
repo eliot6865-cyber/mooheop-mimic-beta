@@ -313,3 +313,26 @@ def test_constitution_subtype_rejects_invalid_rolls(roll):
     from app.rules.character import classify_constitution_subtype_roll
     with pytest.raises(ValueError):
         classify_constitution_subtype_roll(roll)
+
+
+def test_yin_yang_tendency_modifies_only_matching_or_clashing_martial_damage():
+    from app.rules.character import resolve_yin_yang_martial_affinity
+
+    assert resolve_yin_yang_martial_affinity(
+        martial_attribute="음", yin_yang={"type": "편음"},
+    )["damage_multiplier"] == 1.02
+    assert resolve_yin_yang_martial_affinity(
+        martial_attribute="양", yin_yang={"type": "편음"},
+    )["damage_multiplier"] == 0.99
+    assert resolve_yin_yang_martial_affinity(
+        martial_attribute="음", yin_yang={"type": "극음"},
+    )["damage_multiplier"] == 1.06
+    assert resolve_yin_yang_martial_affinity(
+        martial_attribute="양", yin_yang={"type": "극음"},
+    )["damage_multiplier"] == 0.94
+    assert resolve_yin_yang_martial_affinity(
+        martial_attribute="음", yin_yang={"type": "음양동체"},
+    )["damage_multiplier"] == 1.05
+    assert resolve_yin_yang_martial_affinity(
+        martial_attribute="중성", yin_yang={"type": "극음"},
+    )["damage_multiplier"] == 1.0

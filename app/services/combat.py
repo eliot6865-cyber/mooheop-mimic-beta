@@ -9,7 +9,10 @@ from app.domain.models import (
     GameState,
 )
 from app.services.encumbrance import calculate_encumbrance
-from app.rules.character import resolve_constitution_martial_affinity
+from app.rules.character import (
+    resolve_constitution_martial_affinity,
+    resolve_yin_yang_martial_affinity,
+)
 from app.rules.combat import (
     CultivationPosition,
     CultivationRealm,
@@ -330,9 +333,17 @@ def resolve_attack_action(
         martial_attribute=martial_art.yin_yang_attribute,
         constitution=target.constitution,
     )
+    tendency_affinity = resolve_yin_yang_martial_affinity(
+        martial_attribute=martial_art.yin_yang_attribute,
+        yin_yang=attacker.yin_yang,
+    )
     raw_damage = int(resolution.attack.final_damage)
     damage = (
-        max(1, int(raw_damage * affinity["damage_multiplier"]))
+        max(1, int(
+            raw_damage
+            * affinity["damage_multiplier"]
+            * tendency_affinity["damage_multiplier"]
+        ))
         if raw_damage > 0 else 0
     )
     active_defenses = {key: dict(value) for key, value in encounter.active_defenses.items()}
@@ -405,6 +416,12 @@ def resolve_attack_action(
         cause=f"{attacker.name}의 {technique.name}",
         related_entities=[action_id, encounter_id, actor_id, target_id],
         event_type="전투 행동",
+        conditions=[{
+            "constitution_affinity": affinity,
+            "attacker_yin_yang_affinity": tendency_affinity,
+            "raw_damage": raw_damage,
+            "final_damage": damage,
+        }],
         result=action.result,
     )
     return GameState.model_validate({

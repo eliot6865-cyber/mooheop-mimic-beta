@@ -211,7 +211,8 @@ def create_initial_campaign(
             "type": yin_yang_type.value,
             "roll": yin_yang_roll,
             "rarity": YIN_YANG_RARITY[yin_yang_type],
-            "effect_status": "미확정",
+            "effect_status": "확정",
+            "mechanical_effect": "무공 음양 속성 상응/상극에 따른 피해 배율",
         },
         weapon_affinity=WeaponAffinityRecord(
             weapon_type=background.weapon_type,

@@ -133,6 +133,53 @@ def classify_yin_yang_roll(roll: int) -> YinYangTendency:
     return YinYangTendency.DUAL_HARMONY
 
 
+YIN_YANG_DAMAGE_AFFINITY = {
+    "중화": {"음": 1.00, "양": 1.00},
+    "편음": {"음": 1.02, "양": 0.99},
+    "편양": {"음": 0.99, "양": 1.02},
+    "순음": {"음": 1.04, "양": 0.97},
+    "순양": {"음": 0.97, "양": 1.04},
+    "극음": {"음": 1.06, "양": 0.94},
+    "극양": {"음": 0.94, "양": 1.06},
+    "음양동체": {"음": 1.05, "양": 1.05},
+}
+
+
+def resolve_yin_yang_martial_affinity(
+    *, martial_attribute: str | None, yin_yang: dict | None,
+) -> dict[str, object]:
+    """Resolve a fighter's own yin-yang tendency against a technique attribute.
+
+    The modifier affects damage only. It does not change MP costs, recovery,
+    mastery gain, or learning speed.
+    """
+    if martial_attribute is None or martial_attribute == "중성":
+        return {"compatibility": "중성", "damage_multiplier": 1.0}
+    if martial_attribute not in {"음", "양"}:
+        raise ValueError("martial_attribute must be 음, 양, 중성, or None")
+    if not isinstance(yin_yang, dict):
+        return {"compatibility": "미확인", "damage_multiplier": 1.0}
+    tendency = yin_yang.get("type")
+    modifiers = YIN_YANG_DAMAGE_AFFINITY.get(tendency)
+    if modifiers is None:
+        return {"compatibility": "미확인", "damage_multiplier": 1.0}
+    multiplier = modifiers[martial_attribute]
+    if tendency == "음양동체":
+        compatibility = "조화"
+    elif multiplier > 1.0:
+        compatibility = "상응"
+    elif multiplier < 1.0:
+        compatibility = "상극"
+    else:
+        compatibility = "중화"
+    return {
+        "compatibility": compatibility,
+        "damage_multiplier": multiplier,
+        "tendency": tendency,
+        "martial_attribute": martial_attribute,
+    }
+
+
 class TalentGrade(str, Enum):
     COMMON = "범부"
     GIFTED = "수재"

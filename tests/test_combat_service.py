@@ -618,3 +618,25 @@ def test_active_defense_reduces_damage_and_expires_after_declared_hits():
     )
     assert result.combat_encounters[0].active_defenses["player"]["attacks_remaining"] == 1
     assert result.player.hp > 0
+
+
+def test_attacker_yin_yang_tendency_changes_damage_and_is_recorded_in_event():
+    neutral_state = combat_state()
+    neutral_art = neutral_state.player.martial_arts[0].model_copy(update={"yin_yang_attribute": "음"})
+    neutral_player = neutral_state.player.model_copy(update={
+        "martial_arts": [neutral_art], "yin_yang": {"type": "중화"},
+    })
+    neutral_state = neutral_state.model_copy(update={"player": neutral_player})
+    neutral_result = attack(start(neutral_state))
+
+    aligned_state = combat_state()
+    aligned_art = aligned_state.player.martial_arts[0].model_copy(update={"yin_yang_attribute": "음"})
+    aligned_player = aligned_state.player.model_copy(update={
+        "martial_arts": [aligned_art], "yin_yang": {"type": "극음"},
+    })
+    aligned_state = aligned_state.model_copy(update={"player": aligned_player})
+    aligned_result = attack(start(aligned_state))
+
+    assert aligned_result.combat_actions[-1].damage >= neutral_result.combat_actions[-1].damage
+    event = next(item for item in aligned_result.events if item.event_id == "event-attack")
+    assert event.conditions[0]["attacker_yin_yang_affinity"]["damage_multiplier"] == 1.06
