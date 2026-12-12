@@ -211,7 +211,7 @@ class PlayerCombatActions:
                 if art.martial_realm_stars is None or art.overall_mastery_stars is None:
                     continue
                 for technique_index, technique in enumerate(art.techniques):
-                    if technique.kind not in ("攻撃", "공격", "공격 초식"):
+                    if technique.kind not in ("공격", "공격 초식"):
                         continue
                     if any(value is None for value in (technique.mastery_stars, technique.ap_cost, technique.mp_cost, technique.base_damage)):
                         continue

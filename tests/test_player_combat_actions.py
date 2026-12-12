@@ -329,7 +329,16 @@ def npc_attack_session() -> GameSession:
             )],
         ),
     ]})
-    state = state.model_copy(update={"npcs": [npc], "combat_encounters": [], "events": []})
+    player = state.player.model_copy(update={"martial_arts": [
+        *state.player.martial_arts,
+        MartialArtRecord(
+            martial_art_id="player-footwork",
+            name="유운보",
+            category="경공",
+            overall_mastery_stars=1,
+        ),
+    ]})
+    state = state.model_copy(update={"player": player, "npcs": [npc], "combat_encounters": [], "events": []})
     state = start_combat_encounter(
         state, encounter_id="npc-fight", participant_ids=["npc", "player"],
         turn_order=["npc", "player"], location_id="yard",
@@ -418,3 +427,22 @@ def test_pending_npc_attack_requires_player_to_choose_evasion_or_stand():
         npc = state.npcs[0].model_copy(update={"martial_arts": state.npcs[0].martial_arts[:1]})
         session._state = state.model_copy(update={"npcs": [npc]})
         actions.take_npc_turn(encounter_id="npc-fight", expected_world_tick=7)
+
+
+def test_player_evasion_failure_generates_critical_roll_after_evasion_roll(monkeypatch):
+    import app.services.player_combat_actions as combat_module
+
+    rolls = iter([99, 0, 99])
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: next(rolls))
+    session = npc_attack_session()
+    actions = PlayerCombatActions(session)
+    actions.take_npc_turn(encounter_id="npc-fight", expected_world_tick=7)
+    result = actions.respond_to_npc_attack(
+        encounter_id="npc-fight", response="evade", expected_world_tick=7,
+    )
+    action = result.combat_actions[-1]
+    assert action.evasion_attempted is True
+    assert action.evasion_succeeded is False
+    assert action.critical_roll == 100
+    assert action.defender_ap_spent == 1
+    assert result.combat_encounters[0].ap_remaining["player"] == 1
