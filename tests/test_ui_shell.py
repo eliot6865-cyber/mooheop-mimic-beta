@@ -109,7 +109,7 @@ def test_character_setup_supports_preset_and_direct_draft_modes():
 
 def test_family_history_and_creation_are_attached_to_the_general_chronicle_panel():
     script = client.get("/static/app.js")
-    assert "familyCreateControls.hidden = index !== 28" in script.text
+    assert "familyCreateControls.hidden = index !== 27" in script.text
     assert "family_history: playerReadModel.family_history || []" in script.text
     assert "플레이어 관련 사건 및 가족·가문 기록" in script.text
 
