@@ -277,12 +277,12 @@ def test_game_state_rejects_marriage_end_event_with_wrong_type_or_partners():
     )
     state = end_marriage(
         state, family_id="f-end-event", marriage_id="end-marriage",
-        status="사별",
-        event=_event("end-marriage-event", "사별", "a", "b"),
+        status="해소",
+        event=_event("end-marriage-event", "혼인 해소", "a", "b"),
         current_shijin=10,
     )
     wrong_type = [
-        event.model_copy(update={"event_type": "혼인 해소"}).model_dump()
+        event.model_copy(update={"event_type": "사별"}).model_dump()
         if event.event_id == "end-marriage-event" else event.model_dump()
         for event in state.events
     ]
