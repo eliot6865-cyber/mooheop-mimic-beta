@@ -1,6 +1,6 @@
 # 다수 적 전투 설계 및 기능 연결 범위
 
-상태: 1대2 개별 전투 기본 흐름 구현 / 1대3+ 집단 행동 구현 전
+상태: 1대2 개별 전투 기본 흐름 검증 완료 / 1대3+ 집단 분류·initiative block·읽기 모델 구현, 집단 행동 원장/실행 통합 검증 진행 중
 기준 브랜치: `rebuild/canonical-specs-and-foundation`
 기준 구현: `app/rules/combat.py`, `app/services/combat.py`, `app/services/player_combat_actions.py`, `CombatEncounterRecord`, `CombatActionRecord`
 정본: 기존 7개 원본 설정집은 수정하지 않는다. 이 문서는 사용자 승인 전투 정책과 기존 전투 계약을 연결하는 구현 명세다.
@@ -124,3 +124,10 @@
 - AP는 각 참가자의 경지와 가장 강한 상대 진영 참가자의 경지를 기존 calculate_round_ap 공식으로 비교한다. 1대1은 기존 선공 계산을 유지하고, 다수 참가자는 AGI/경공 점수와 근접 점수 D100 동률 보정을 사용한다.
 - 1대2 전투에서 플레이어 → 첫 NPC 격파 → 두 번째 NPC 행동 → 플레이어의 최종 격파까지 개별 턴/승리 진영을 검증하는 통합 테스트를 추가했다. 다음 CI에서 검증한다.
 - 아직 미완료: 1대3+ 일반 적 집단 행동/집단 행동 원장, 주요 적 개별 처리와 일반 적 집단 혼합 순서표, 집단 내 개별 상태 영향, 전투 UI의 상세 참가자/진영/턴 표시.
+
+## 2026-12-13 다수 전투 현재 검증 상태
+
+- GitHub Actions run 48999175030 / commit acc574d1e3a23581300e1bf5f7651be737e572df: **1027 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
+- 1대2는 실제 전투에서 첫 적 전투 불능 후 두 번째 적의 개별 행동이 이어지고, 적 진영 전원이 전투 불능이 되면 승리 진영으로 종료되는 흐름을 검증했다.
+- 1대3+는 핵심 적/일반 적 분류, 플레이어 측 아군 개별 유지, 집단별 initiative block, 구성원별 개별 행동 순서, 전투 읽기 모델의 집단 요약을 연결했다.
+- 집단 구성원의 실제 행동·방어 응답·AP/MP·개별 영향은 각 캐릭터별 CombatActionRecord로 보존한다. 별도 집단 행동 원장과 이 원장/상세 행동의 교차 검증은 아직 남아 있다.

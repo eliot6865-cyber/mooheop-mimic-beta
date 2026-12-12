@@ -1374,3 +1374,11 @@
 - 전투 준비 UI/읽기 모델에 진영, 현재 행동자, 행동 순서, 패배한 적 여부, 집단 구성/처리 방식 정보를 연결했다. 전투 이력 요약에도 집단 구조와 승리 진영을 포함한다.
 - 핵심 적/일반 적 분류, 일반 적 집단 생성, 아군 개별 처리, 집단 initiative block, 읽기 모델 요약 테스트를 추가했다. CI `48998898480`: 1,027 passed, JS syntax, Docker build, /health smoke test 모두 성공.
 - 아직 집단 구성원의 실제 동시/일괄 공격을 단일 행동으로 처리하지는 않는다. 각 구성원은 집단 initiative block 안에서 개별 행동하고, 피격 시 기존 플레이어 방어 선택을 유지한다. 상세 원장과 자원 검증을 깨지 않도록 이 방식으로 유지한다.
+
+## 2026-12-13 다수 전투 현재 검증 상태
+
+- GitHub Actions run 48999175030 / commit acc574d1e3a23581300e1bf5f7651be737e572df: **1027 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
+- 1대2는 실제 전투에서 첫 적 전투 불능 후 두 번째 적의 개별 행동이 이어지고, 적 진영 전원이 전투 불능이 되면 승리 진영으로 종료되는 흐름을 검증했다.
+- 1대3+는 핵심 적/일반 적 분류, 플레이어 측 아군 개별 유지, 집단별 initiative block, 구성원별 개별 행동 순서, 전투 읽기 모델의 집단 요약을 연결했다.
+- 집단 구성원의 실제 행동·방어 응답·AP/MP·개별 영향은 각 캐릭터별 CombatActionRecord로 보존한다. 별도 집단 행동 원장과 이 원장/상세 행동의 교차 검증은 아직 남아 있다.
+- 베타 차단 항목: 집단 행동 원장/교차 검증, 부상·상태 수명주기, 범용 NPC 목표 매핑, 잔여 도감/UI·이미지, 외부 검증기 실제 연결, 0원 영속 호스팅 운영 검증. playable_beta=false.

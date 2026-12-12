@@ -619,3 +619,11 @@
 - GitHub Actions run 48998235350 / commit 242b59537b4f46440b7a6fa95d04da4e92353af9: **1022 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test all passed.
 - 1대2 개별 행동/진영 승리 흐름 및 추가 상대 시작 API/UI, 진영·행동자 읽기 모델을 통합 검증했다.
 - 1대3+ 일반 적 집단 행동과 그룹 원장은 미구현이며, 이를 완료하기 전 playable_beta=false 유지.
+
+## 2026-12-13 다수 전투 현재 검증 상태
+
+- GitHub Actions run 48999175030 / commit acc574d1e3a23581300e1bf5f7651be737e572df: **1027 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
+- 1대2는 실제 전투에서 첫 적 전투 불능 후 두 번째 적의 개별 행동이 이어지고, 적 진영 전원이 전투 불능이 되면 승리 진영으로 종료되는 흐름을 검증했다.
+- 1대3+는 핵심 적/일반 적 분류, 플레이어 측 아군 개별 유지, 집단별 initiative block, 구성원별 개별 행동 순서, 전투 읽기 모델의 집단 요약을 연결했다.
+- 집단 구성원의 실제 행동·방어 응답·AP/MP·개별 영향은 각 캐릭터별 CombatActionRecord로 보존한다. 별도 집단 행동 원장과 이 원장/상세 행동의 교차 검증은 아직 남아 있다.
+- PR #1 Draft + Open 유지. 사용자 승인 없이 병합/공개 배포하지 않음.
