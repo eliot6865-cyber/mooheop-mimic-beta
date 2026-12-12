@@ -45,6 +45,8 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert "verified_save_activation_and_rollback" in payload["blockers"]
     assert set(payload["blockers"]) == set(payload["blocker_messages"])
     assert all(payload["blocker_messages"].values())
+    assert "생성 API" in payload["blocker_messages"]["character_creation_rules_incomplete"]
+    assert "초기 NPC" in payload["blocker_messages"]["campaign_initialization_from_confirmed_character"]
 
 
 def test_character_roll_preview_uses_supplied_d100_without_committing_state():
@@ -262,6 +264,9 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     script = client.get("/static/app.js")
     assert page.status_code == 200
     assert script.status_code == 200
+    assert 'id="campaign-create-card"' in page.text
+    assert 'id="campaign-create-form"' in page.text
+    assert "/api/v1/campaign/initialize" in script.text
     assert 'id="random-character-roll"' in page.text
     assert 'id="character-roll-preview-form"' in page.text
     assert "const renderCharacterPreview" in script.text
