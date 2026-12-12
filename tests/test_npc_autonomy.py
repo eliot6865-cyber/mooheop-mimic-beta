@@ -2074,3 +2074,48 @@ def test_npc_autonomy_rejects_boolean_world_tick(operation):
                 occurred_at="서기 900년 1월 1일 축시",
                 world_preconditions={"npc_ready": True, "opportunity_open": True},
             )
+
+
+
+def test_npc_autonomy_does_not_create_opportunity_goals_during_combat_or_at_zero_hp():
+    from app.domain.models import CombatEncounterRecord
+
+    opportunity = OpportunityRecord(
+        opportunity_id="autonomous-opportunity",
+        location_id="place-a",
+        available_from_shijin=0,
+        expires_at_shijin=8,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity)
+    encounter = CombatEncounterRecord(
+        encounter_id="combat-autonomy-block",
+        participant_ids=["player", "npc-a"],
+        turn_order=["player", "npc-a"],
+        ap_per_round={"player": 2, "npc-a": 2},
+        ap_remaining={"player": 2, "npc-a": 2},
+        current_actor_id="player",
+        round_number=1,
+        location_id="place-a",
+        started_at_shijin=0,
+        status="진행중",
+    )
+    fighting = GameState.model_validate({
+        **state.model_dump(),
+        "combat_encounters": [encounter.model_dump()],
+    })
+    blocked = generate_npc_opportunity_goals(
+        fighting, current_shijin=0, occurred_at="서기 900년 1월 1일 자시",
+    )
+    assert blocked.npc_goals == []
+    assert blocked.events == fighting.events
+
+    incapacitated = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [state.npcs[0].model_copy(update={"hp": 0}).model_dump()],
+    })
+    blocked = generate_npc_opportunity_goals(
+        incapacitated, current_shijin=0, occurred_at="서기 900년 1월 1일 자시",
+    )
+    assert blocked.npc_goals == []
+    assert blocked.events == incapacitated.events

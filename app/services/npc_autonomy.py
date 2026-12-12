@@ -210,6 +210,16 @@ def create_npc_goal(
     return _replace_state(state, npc_goals=[*state.npc_goals, goal])
 
 
+def _npc_is_unable_to_act(state: GameState, npc: CharacterRecord) -> bool:
+    """Combatants and characters with known zero HP cannot start autonomous actions."""
+    if npc.hp is not None and npc.hp <= 0:
+        return True
+    return any(
+        encounter.status == "진행중" and npc.character_id in encounter.participant_ids
+        for encounter in state.combat_encounters
+    )
+
+
 def _npc_goal_score(goal: NpcGoalRecord, current_shijin: int) -> int:
     deadline_pressure = 0
     if goal.deadline_shijin is not None:
@@ -251,6 +261,8 @@ def generate_npc_opportunity_goals(
     new_goals = list(state.npc_goals)
     new_events = []
     for npc in sorted(state.npcs, key=lambda item: item.character_id):
+        if _npc_is_unable_to_act(state, npc):
+            continue
         if any(
             travel.npc_id == npc.character_id and travel.status == "이동중"
             for travel in state.npc_travels
@@ -353,7 +365,8 @@ def generate_npc_information_goals(state: GameState, *, current_shijin: int) -> 
             for goal in goals
         ):
             continue
-        if not any(npc.character_id == plan.sender_id for npc in state.npcs):
+        sender = next((npc for npc in state.npcs if npc.character_id == plan.sender_id), None)
+        if sender is None or _npc_is_unable_to_act(state, sender):
             continue
         goals.append(
             NpcGoalRecord(
@@ -391,10 +404,7 @@ def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameSta
             continue
         if any(travel.npc_id == npc.character_id and travel.status == "이동중" for travel in state.npc_travels):
             continue
-        if any(
-            encounter.status == "진행중" and npc.character_id in encounter.participant_ids
-            for encounter in state.combat_encounters
-        ):
+        if _npc_is_unable_to_act(state, npc):
             continue
         candidates = [goal for goal in goals if goal.npc_id == npc.character_id and goal.status == "활성"]
         if not candidates:
@@ -863,6 +873,8 @@ def execute_npc_schedule(
     npc = next((item for item in state.npcs if item.character_id == schedule.npc_id), None)
     if npc is None:
         raise ValueError("scheduled NPC does not exist")
+    if _npc_is_unable_to_act(state, npc):
+        return state
 
     updated_travels = list(state.npc_travels)
     updated_opportunities = list(state.opportunities)
