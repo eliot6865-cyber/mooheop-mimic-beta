@@ -10,13 +10,26 @@ def test_session_commits_valid_transition_and_returns_isolated_snapshots():
     updated = session.apply(
         lambda state: GameState.model_validate({
             **state.model_dump(),
-            "world_tick_shijin": 1,
+            "world_state": {"committed": True},
         }),
         expected_world_tick=0,
     )
-    assert updated.world_tick_shijin == 1
+    assert updated.world_tick_shijin == 0
     updated.world_state["mutated"] = True
-    assert session.snapshot().world_state == {}
+    assert session.snapshot().world_state == {"committed": True}
+
+
+def test_ordinary_session_transition_cannot_skip_world_time_and_npc_processing():
+    session = GameSession(GameState())
+    with pytest.raises(ValueError, match="use advance_time"):
+        session.apply(
+            lambda state: GameState.model_validate({
+                **state.model_dump(),
+                "world_tick_shijin": 3,
+            }),
+            expected_world_tick=0,
+        )
+    assert session.snapshot().world_tick_shijin == 0
 
 
 def test_failed_transition_leaves_previous_state_unchanged():

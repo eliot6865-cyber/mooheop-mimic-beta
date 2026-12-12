@@ -38,13 +38,13 @@ class GameSession:
         if state.world_tick_shijin != expected_world_tick:
             raise ValueError("session world clock changed; refresh the state before retrying")
 
-    def apply(
+    def _apply_transition(
         self,
         transition: Callable[[GameState], GameState],
         *,
-        expected_world_tick: int | None = None,
+        expected_world_tick: int | None,
+        allow_clock_advance: bool,
     ) -> GameState:
-        """Run one pure service transition and atomically commit its validated result."""
         if not callable(transition):
             raise TypeError("transition must be callable")
         with self._lock:
@@ -53,10 +53,23 @@ class GameSession:
             if not isinstance(candidate, GameState):
                 raise TypeError("game transition must return GameState")
             validated = GameState.model_validate(candidate.model_dump())
-            if validated.world_tick_shijin < self._state.world_tick_shijin:
-                raise ValueError("ordinary game actions cannot move the world clock backwards")
+            if validated.world_tick_shijin != self._state.world_tick_shijin and not allow_clock_advance:
+                raise ValueError("ordinary game actions cannot change world time; use advance_time")
             self._state = validated
             return self._state.model_copy(deep=True)
+
+    def apply(
+        self,
+        transition: Callable[[GameState], GameState],
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Commit a validated game action without allowing it to bypass world-time systems."""
+        return self._apply_transition(
+            transition,
+            expected_world_tick=expected_world_tick,
+            allow_clock_advance=False,
+        )
 
     def advance_time(
         self,
@@ -66,13 +79,14 @@ class GameSession:
         expected_world_tick: int | None = None,
     ) -> GameState:
         """Advance world/NPC systems and commit the complete result atomically."""
-        return self.apply(
+        return self._apply_transition(
             lambda state: advance_world_time_on_canonical_calendar(
                 state,
                 elapsed_shijin=elapsed_shijin,
                 world_preconditions_by_tick=world_preconditions_by_tick or {},
             ),
             expected_world_tick=expected_world_tick,
+            allow_clock_advance=True,
         )
 
     def save_snapshot(
