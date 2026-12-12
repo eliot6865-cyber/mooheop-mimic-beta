@@ -246,3 +246,13 @@
 - 2026-12-12: pending NPC information-transmission plans now generate deterministic `share_information` goals automatically; existing location/knowledge preconditions and transmission ledger govern execution.
 
 - 2026-12-12 CI verification: commit `e3f7452337c3bb08f02d81a0778f8e50fd63b060` — 394 passed, 0 failed, 1 Starlette/httpx deprecation warning.
+
+
+## 퀘스트 공동 실물 보상 (2026-12-12)
+
+- 서비스: `claim_quest_item_reward` in `app/services/quests.py`.
+- 모델: `QuestItemRewardClaimRecord`, `GameState.quest_item_reward_claims`.
+- 입력: 완료 퀘스트·완료 참여자·등록된 RewardDefinitionRecord·고정 총량·수령자 현재 위치·신규 아이템/사건 식별자.
+- 처리: 기여도 기반 정수 배분 → 보상 템플릿 복제 → 아이템 취득 원장/사건/소유·보유·위치/퀘스트 출처를 원자 기록.
+- 무결성: 중복 청구·보상 총량 변경·초과 지급·참조 불일치 차단. 개인별 고유 조건 보상은 미구현.
+- 검증: CI 399 passed, 0 failed, 1 warning (run 48910776685).
