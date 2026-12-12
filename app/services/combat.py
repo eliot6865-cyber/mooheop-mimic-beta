@@ -10,7 +10,7 @@ from app.domain.models import (
     GameState,
 )
 from app.services.encumbrance import calculate_encumbrance
-from app.services.injury_adjudication import adjudicate_combat_injury
+from app.services.injury_adjudication import adjudicate_combat_injury, calculate_injury_stat_penalties
 from app.rules.character import (
     resolve_constitution_martial_affinity,
     resolve_yin_yang_martial_affinity,
@@ -596,11 +596,16 @@ def resolve_attack_action(
     )
     attacker_load = calculate_encumbrance(attacker, state.items)
     defender_load = calculate_encumbrance(target, state.items)
-    attacker_agi = max(1, attacker.core_stats["AGI"] - (attacker_load["agi_penalty"] or 0))
-    defender_agi = max(1, target.core_stats["AGI"] - (defender_load["agi_penalty"] or 0))
+    attacker_injury = calculate_injury_stat_penalties(attacker)
+    defender_injury = calculate_injury_stat_penalties(target)
+    attacker_agi = max(1, attacker.core_stats["AGI"] - (attacker_load["agi_penalty"] or 0) - attacker_injury.get("AGI", 0))
+    defender_agi = max(1, target.core_stats["AGI"] - (defender_load["agi_penalty"] or 0) - defender_injury.get("AGI", 0))
+    attacker_sense = max(1, attacker.core_stats["SENSE"] - attacker_injury.get("SENSE", 0))
+    defender_sense = max(1, target.core_stats["SENSE"] - defender_injury.get("SENSE", 0))
+    target_dur = max(1, target.core_stats["DUR"] - defender_injury.get("DUR", 0))
     hit_threshold = calculate_combat_hit_threshold(
         attacker_agi,
-        attacker.core_stats["SENSE"],
+        attacker_sense,
         martial_art.overall_mastery_stars,
         martial_art.overall_mastered,
         technique.mastery_stars,
@@ -616,7 +621,7 @@ def resolve_attack_action(
         critical_roll=critical_roll,
         hit_threshold=hit_threshold,
         attacker_agi=attacker_agi,
-        attacker_sense=attacker.core_stats["SENSE"],
+        attacker_sense=attacker_sense,
         base_damage=technique.base_damage,
         martial_realm_stars=martial_art.martial_realm_stars,
         martial_realm_mastered=martial_art.martial_realm_mastered,
@@ -624,9 +629,9 @@ def resolve_attack_action(
         overall_mastered=martial_art.overall_mastered,
         technique_mastery_stars=technique.mastery_stars,
         technique_mastered=technique.mastered,
-        target_defense=target.core_stats["DUR"],
+        target_defense=target_dur,
         defender_agi=defender_agi,
-        defender_sense=target.core_stats["SENSE"],
+        defender_sense=defender_sense,
         movement_mastery_stars=movement_stars,
         movement_mastered=movement_mastered,
         defender_current_ap=encounter.ap_remaining[target_id],
