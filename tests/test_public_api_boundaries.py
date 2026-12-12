@@ -269,3 +269,17 @@ def test_player_can_voluntarily_abandon_only_their_own_active_quest(monkeypatch)
         json={"quest_id": "quest-1", "expected_world_tick": 0},
     )
     assert duplicate.status_code == 422
+
+
+
+def test_quest_panel_exposes_authenticated_accept_and_voluntary_abandon_controls():
+    from pathlib import Path
+
+    static_dir = Path(__file__).parents[1] / "app" / "static"
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    javascript = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="quest-abandon-controls" hidden' in html
+    assert 'id="quest-abandon-form"' in html
+    assert '"/api/v1/player/actions/abandon-quest"' in javascript
+    assert 'document.getElementById("quest-abandon-controls").hidden = index !== 13' in javascript
