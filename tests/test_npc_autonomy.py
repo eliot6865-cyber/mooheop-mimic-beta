@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models import CharacterRecord, EventRecord, GameState, QuestRecord, RewardDefinitionRecord
+from app.domain.models import CharacterRecord, CombatEncounterRecord, EventRecord, GameState, QuestRecord, RewardDefinitionRecord
 from app.domain.npc_models import (
     InformationRecord,
     NpcGoalRecord,
@@ -1958,3 +1958,43 @@ def test_message_record_rejects_invalid_participants_and_timeline(overrides, mat
     values.update(overrides)
     with pytest.raises(ValidationError, match=match):
         NpcMessageRecord(**values)
+
+
+
+def test_due_npc_schedule_remains_pending_while_npc_is_in_active_combat():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel-combat",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel-combat",
+        event_id="event-travel-combat",
+        result_id="travel-combat",
+    )
+    state = npc_state(schedule=schedule)
+    encounter = CombatEncounterRecord(
+        encounter_id="combat-npc-a",
+        participant_ids=["npc-a", "player"],
+        turn_order=["npc-a", "player"],
+        ap_per_round={"npc-a": 2, "player": 2},
+        ap_remaining={"npc-a": 2, "player": 2},
+        current_actor_id="npc-a",
+        location_id="place-a",
+        started_at_shijin=0,
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "combat_encounters": [encounter.model_dump()],
+    })
+    deferred = execute_npc_schedule(
+        state,
+        schedule_id="schedule-travel-combat",
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": True},
+    )
+    assert deferred.npc_schedules[0].status == "pending"
+    assert deferred.npc_travels == []
+    assert deferred.schedule_executions == []
