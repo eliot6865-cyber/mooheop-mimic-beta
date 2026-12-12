@@ -95,12 +95,21 @@ def adjudicate_combat_injury(
         severity == "중증" and body_part in ("머리", "몸통")
     )
     injury_id = f"injury:{action_id}"
+    affected_stat = {
+        "머리": "SENSE",
+        "몸통": "DUR",
+        "왼팔": "STR",
+        "오른팔": "STR",
+        "왼다리": "AGI",
+        "오른다리": "AGI",
+    }[body_part]
     injury = InjuryRecord(
         injury_id=injury_id,
         name=f"{body_part} {severity} 부상",
         severity=severity,
         body_part=body_part,
         description=f"{attacker_name}의 공격으로 발생한 {body_part} 부상",
+        effects={"stat_penalties": {affected_stat: _SEVERITIES.index(severity) + 1}},
         status="진행중",
         incapacitated=incapacitated,
         cause_event_id=combat_event_id,
@@ -132,4 +141,26 @@ def adjudicate_combat_injury(
     return updated, event
 
 
-__all__ = ["adjudicate_combat_injury"]
+
+def calculate_injury_stat_penalties(character: CharacterRecord) -> dict[str, int]:
+    """Return the strongest active structured injury penalty for each core stat."""
+    allowed = {"STR", "AGI", "STA", "DUR", "SENSE"}
+    penalties: dict[str, int] = {}
+    for raw in character.injuries:
+        raw_id = raw.get("injury_id") if isinstance(raw, dict) else getattr(raw, "injury_id", None)
+        if raw_id is None:
+            continue
+        injury = InjuryRecord.model_validate(raw)
+        if injury.status not in ("진행중", "치료중", "영구"):
+            continue
+        values = injury.effects.get("stat_penalties", {})
+        if not isinstance(values, dict):
+            raise ValueError("injury stat penalties must be a mapping")
+        for stat, amount in values.items():
+            if stat not in allowed or isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+                raise ValueError("injury stat penalties must use non-negative integer core-stat values")
+            penalties[stat] = max(penalties.get(stat, 0), amount)
+    return penalties
+
+
+__all__ = ["adjudicate_combat_injury", "calculate_injury_stat_penalties"]
