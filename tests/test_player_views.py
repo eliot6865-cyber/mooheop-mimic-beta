@@ -10,6 +10,7 @@ from app.domain.models import (
     QuestRecord,
     RelationshipRecord,
 )
+from app.domain.npc_models import NpcMessageRecord, TravelRouteRecord, TravelSegmentRecord
 from app.services.player_views import (
     get_player_dashboard,
     get_player_character_sheet,
@@ -18,6 +19,7 @@ from app.services.player_views import (
     get_player_family_history,
     get_player_inventory,
     get_player_known_information,
+    get_player_messages,
     get_player_public_rumors,
     get_player_quest_journal,
     get_player_read_model,
@@ -914,3 +916,132 @@ def test_public_rumors_exclude_private_information_even_when_player_knows_other_
     assert rumors[0]["summary"] == "북쪽 산중에 오래된 유적이 있다는 소문"
     assert "known_by" not in rumors[0]
     assert get_player_read_model(state)["public_rumors"] == rumors
+
+def test_player_message_projection_shows_only_outgoing_and_delivered_incoming_messages():
+    state = base_state()
+    route_ab = TravelRouteRecord(
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        segments=[TravelSegmentRecord(
+            origin_location_id="place-a",
+            destination_location_id="place-b",
+            distance_li=10,
+            travel_time_shijin=1,
+            travel_mode="도보",
+        )],
+    )
+    route_ba = TravelRouteRecord(
+        route_id="route-ba",
+        origin_location_id="place-b",
+        destination_location_id="place-a",
+        segments=[TravelSegmentRecord(
+            origin_location_id="place-b",
+            destination_location_id="place-a",
+            distance_li=10,
+            travel_time_shijin=1,
+            travel_mode="도보",
+        )],
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "world_tick_shijin": 1,
+        "player": state.player.model_copy(update={"location": "place-b"}).model_dump(),
+        "npcs": [
+            state.npcs[0].model_copy(update={"location": "place-a"}).model_dump(),
+            state.npcs[1].model_copy(update={"location": "place-a"}).model_dump(),
+        ],
+        "travel_routes": [route_ab, route_ba],
+        "information": [
+            InformationRecord(
+                information_id="private-received",
+                subject_id="subject-a",
+                source_event_id="source-event",
+                confidence="확인",
+                visibility="비공개",
+                summary="실제로 전달받은 비밀",
+                known_by=["npc", "player"],
+            ),
+            InformationRecord(
+                information_id="private-outgoing",
+                subject_id="subject-b",
+                source_event_id="source-event",
+                confidence="확인",
+                visibility="비공개",
+                summary="플레이어가 발신한 비밀",
+                known_by=["player"],
+            ),
+            InformationRecord(
+                information_id="private-undelivered",
+                subject_id="subject-c",
+                source_event_id="source-event",
+                confidence="확인",
+                visibility="비공개",
+                summary="아직 전달받지 못한 비밀",
+                known_by=["npc2"],
+            ),
+        ],
+        "npc_messages": [
+            NpcMessageRecord(
+                message_id="incoming-delivered",
+                sender_id="npc",
+                recipient_id="player",
+                route_id="route-ab",
+                origin_location_id="place-a",
+                destination_location_id="place-b",
+                information_ids=["private-received"],
+                sent_at_shijin=0,
+                arrival_at_shijin=1,
+                delivered_at_shijin=1,
+                sent=True,
+            ),
+            NpcMessageRecord(
+                message_id="incoming-pending",
+                sender_id="npc2",
+                recipient_id="player",
+                route_id="route-ab",
+                origin_location_id="place-a",
+                destination_location_id="place-b",
+                information_ids=["private-undelivered"],
+                sent_at_shijin=0,
+                arrival_at_shijin=2,
+                sent=True,
+            ),
+            NpcMessageRecord(
+                message_id="outgoing-player",
+                sender_id="player",
+                recipient_id="npc",
+                route_id="route-ba",
+                origin_location_id="place-b",
+                destination_location_id="place-a",
+                information_ids=["private-outgoing"],
+                sent_at_shijin=1,
+                arrival_at_shijin=2,
+                sent=True,
+            ),
+            NpcMessageRecord(
+                message_id="third-party",
+                sender_id="npc",
+                recipient_id="npc2",
+                route_id="route-ab",
+                origin_location_id="place-a",
+                destination_location_id="place-b",
+                information_ids=["private-received"],
+                sent_at_shijin=0,
+                arrival_at_shijin=1,
+                sent=True,
+            ),
+        ],
+    })
+
+    messages = get_player_messages(state)
+    assert [item["message_id"] for item in messages] == [
+        "incoming-delivered", "outgoing-player"
+    ]
+    assert messages[0]["status"] == "전달 완료"
+    assert messages[0]["information"][0]["summary"] == "실제로 전달받은 비밀"
+    assert messages[1]["status"] == "전달 대기"
+    assert messages[1]["information"][0]["summary"] == "플레이어가 발신한 비밀"
+    assert "private-undelivered" not in str(messages)
+    assert "third-party" not in str(messages)
+    assert get_player_read_model(state)["messages"] == messages
