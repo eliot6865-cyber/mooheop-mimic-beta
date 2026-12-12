@@ -1,6 +1,7 @@
 import pytest
 
-from app.domain.models import CharacterRecord, GameState, QuestRecord
+from app.domain.models import CharacterRecord, EventRecord, GameState, QuestRecord
+from app.domain.calendar import format_world_datetime
 from app.services.player_quest_actions import PlayerQuestActions
 from app.services.session import GameSession
 
@@ -311,3 +312,75 @@ def test_player_and_npc_claim_the_same_completed_quest_reward_pools_consistently
     session.apply(lambda _: npc_item_claimed, expected_world_tick=0)
     assert len(session.snapshot().quest_reward_claims) == 2
     assert len(session.snapshot().quest_item_reward_claims) == 2
+
+
+def _quest_with_player_evidence(*, with_npc=False):
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공"),
+        npcs=[CharacterRecord(character_id="npc", name="NPC")] if with_npc else [],
+        quests=[QuestRecord(
+            quest_id="quest-1",
+            acceptance_mode="협력",
+            status="모집중",
+            objective={"evidence_requirements": [{
+                "event_type": "기연 발견",
+                "related_entity_id": "opportunity-1",
+                "minimum_count": 1,
+                "result_equals": "발견",
+            }]},
+        )],
+    )
+    session = GameSession(state)
+    actions = PlayerQuestActions(session)
+    actions.accept("quest-1", expected_world_tick=0)
+    if with_npc:
+        from app.services.quests import accept_quest
+        session.apply(lambda current: accept_quest(
+            current, quest_id="quest-1", character_id="npc", current_shijin=0
+        ), expected_world_tick=0)
+    return session, actions
+
+
+def _record_player_quest_evidence(session):
+    event = EventRecord(
+        event_id="player-quest-evidence",
+        occurred_at=format_world_datetime(0),
+        related_entities=["player", "opportunity-1"],
+        event_type="기연 발견",
+        result="발견",
+        quest_id="quest-1",
+        actor_id="player",
+    )
+    session.apply(lambda current: GameState.model_validate({
+        **current.model_dump(),
+        "events": [*current.events, event],
+    }), expected_world_tick=0)
+
+
+def test_player_quest_completion_requires_actor_scoped_confirmed_evidence():
+    session, actions = _quest_with_player_evidence()
+    before = session.snapshot()
+    with pytest.raises(ValueError, match="evidence is not sufficient"):
+        actions.complete_from_evidence("quest-1", expected_world_tick=0)
+    assert session.snapshot() == before
+
+    _record_player_quest_evidence(session)
+    completed = actions.complete_from_evidence("quest-1", expected_world_tick=0)
+    assert completed.quest_participations[0].status == "완료"
+    assert completed.quests[0].status == "완료"
+    result_event = completed.events[-1]
+    assert result_event.event_type == "퀘스트 결과"
+    assert result_event.quest_id == "quest-1"
+    assert result_event.actor_id == "player"
+
+
+def test_player_completion_does_not_finalize_while_npc_participation_is_active():
+    session, actions = _quest_with_player_evidence(with_npc=True)
+    _record_player_quest_evidence(session)
+    completed = actions.complete_from_evidence("quest-1", expected_world_tick=0)
+    assert {p.character_id: p.status for p in completed.quest_participations} == {
+        "player": "완료",
+        "npc": "수락",
+    }
+    assert completed.quests[0].status == "진행중"
+    assert not any(event.event_type == "퀘스트 결과" for event in completed.events)
