@@ -1388,6 +1388,18 @@ class GameState(CanonicalModel):
                     or not set(marriage.partner_ids).issubset(set(marriage_event.related_entities))
                 ):
                     raise ValueError(f"family {family.family_id} has an invalid marriage event")
+                if marriage.status == "혼인":
+                    if marriage.ended_event_id is not None or marriage.ended_at_shijin is not None:
+                        raise ValueError(f"family {family.family_id} active marriage has an end record")
+                else:
+                    end_event = events_by_id.get(marriage.ended_event_id)
+                    expected_end_type = "혼인 해소" if marriage.status == "해소" else "사별"
+                    if (
+                        end_event is None
+                        or end_event.event_type != expected_end_type
+                        or not set(marriage.partner_ids).issubset(set(end_event.related_entities))
+                    ):
+                        raise ValueError(f"family {family.family_id} has an invalid marriage end event")
             for relation in family.parent_child:
                 if relation.child_id not in members or not set(relation.parent_ids).issubset(members):
                     raise ValueError(f"family {family.family_id} parentage references a non-member")
