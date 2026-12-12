@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
@@ -83,7 +83,10 @@ def runtime_readiness() -> dict:
 def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
     """Resolve only canonical D100 fields already supported by the rule engine."""
     talent = classify_talent_roll(payload.talent_roll)
-    core_stats = resolve_initial_core_stats(payload.core_stat_rolls)
+    try:
+        core_stats = resolve_initial_core_stats(payload.core_stat_rolls)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "committed": False,
         "preview_only": True,
