@@ -265,6 +265,8 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     assert page.status_code == 200
     assert script.status_code == 200
     assert 'id="campaign-create-card"' in page.text
+    assert 'id="advance-world-time"' in page.text
+    assert "/api/v1/player/actions/advance-time" in script.text
     assert 'id="campaign-create-form"' in page.text
     assert "/api/v1/campaign/initialize" in script.text
     assert 'id="random-character-roll"' in page.text
@@ -379,6 +381,7 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
     }
     assert mutating_routes == {
         ("/api/v1/campaign/initialize", "POST"),
+        ("/api/v1/player/actions/advance-time", "POST"),
         ("/api/v1/economy/market-quote", "POST"),
         ("/api/v1/economy/barter-compare", "POST"),
         ("/api/v1/character/roll-preview", "POST"),
@@ -443,6 +446,44 @@ def test_authenticated_campaign_creation_builds_player_and_starting_package_once
     )
     assert repeated.status_code == 409
     assert session.snapshot().player.name == "검객"
+
+
+def test_authenticated_player_can_advance_canonical_world_time_once_per_fresh_tick(monkeypatch):
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch, "kakao:9010")
+    create = client.post(
+        "/api/v1/campaign/initialize",
+        json={"background_id": "wandering_martial_artist", "name": "행객", "age": 24, "gender": "남"},
+    )
+    assert create.status_code == 200
+
+    advanced = client.post(
+        "/api/v1/player/actions/advance-time",
+        json={"elapsed_shijin": 1, "expected_world_tick": 0},
+    )
+    assert advanced.status_code == 200
+    payload = advanced.json()
+    assert payload["advanced"] is True
+    assert payload["elapsed_shijin"] == 1
+    assert payload["persistence"] == "process_memory_only"
+    assert payload["player"]["dashboard"]["world_clock"]["tick"] == 1
+    assert main_module._account_sessions.get_or_create("kakao:9010").snapshot().world_tick_shijin == 1
+
+    stale = client.post(
+        "/api/v1/player/actions/advance-time",
+        json={"elapsed_shijin": 1, "expected_world_tick": 0},
+    )
+    assert stale.status_code == 409
+    assert main_module._account_sessions.get_or_create("kakao:9010").snapshot().world_tick_shijin == 1
+
+
+def test_world_time_action_requires_authentication_and_an_existing_player(monkeypatch):
+    unauthenticated = TestClient(app)
+    payload = {"elapsed_shijin": 1, "expected_world_tick": 0}
+    assert unauthenticated.post("/api/v1/player/actions/advance-time", json=payload).status_code == 401
+
+    client, _ = _configure_authenticated_campaign_client(monkeypatch, "kakao:9011")
+    empty = client.post("/api/v1/player/actions/advance-time", json=payload)
+    assert empty.status_code == 409
 
 
 def test_campaign_creation_requires_authentication_and_approved_background(monkeypatch):
