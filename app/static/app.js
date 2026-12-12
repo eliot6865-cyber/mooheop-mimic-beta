@@ -191,7 +191,7 @@
       Object.entries(rolls).forEach(([name, value]) => {
         previewForm.elements.namedItem(name).value = value;
       });
-      previewResult.textContent = JSON.stringify(result, null, 2);
+      previewResult.textContent = renderCharacterPreview(result);
     } catch (error) {
       previewResult.textContent = `주사위 판정 실패: ${error.message}`;
     } finally {
