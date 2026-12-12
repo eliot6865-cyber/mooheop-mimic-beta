@@ -237,6 +237,12 @@
         "세부 체질 유형과 실제 효과는 미확정"
       );
     }
+    if (result.yin_yang_tendency) {
+      lines.push(
+        `음양 성향: ${result.yin_yang_tendency.type} · ${result.yin_yang_tendency.rarity} (D100 ${result.yin_yang_tendency.roll})`,
+        "유형별 수치 효과는 미확정"
+      );
+    }
     if (result.hp_preview) {
       lines.push(
         "",
@@ -256,6 +262,7 @@
       resolved: "확정",
       raw_roll_only: "원시 주사위만 확보",
       rarity_classified_subtype_unresolved: "희귀도 판정 완료·세부 유형 미확정",
+      resolved_type_effect_unresolved: "유형 판정 완료·수치 효과 미확정",
       partial: "일부 계산",
       unresolved: "미확정"
     };
@@ -302,7 +309,7 @@
         SENSE: result.core_stats.SENSE.roll,
         weapon_affinity_roll: result.weapon_affinity.roll,
         constitution_roll: result.constitution_rarity.roll,
-        yin_yang_roll: result.unclassified_rolls.yin_yang.roll
+        yin_yang_roll: result.yin_yang_tendency.roll
       };
       Object.entries(rolls).forEach(([name, value]) => {
         previewForm.elements.namedItem(name).value = value;
