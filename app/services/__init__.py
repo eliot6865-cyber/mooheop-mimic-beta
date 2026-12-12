@@ -21,6 +21,7 @@ from app.services.persistence import (
     SQLiteSaveStore,
     create_unverified_save_record,
     restore_verified_game_state,
+    restore_verified_save_record,
 )
 from app.services.family import (
     create_family,
@@ -82,6 +83,7 @@ __all__ = [
     "SQLiteSaveStore",
     "create_unverified_save_record",
     "restore_verified_game_state",
+    "restore_verified_save_record",
     "create_family",
     "end_marriage",
     "record_childbirth",
