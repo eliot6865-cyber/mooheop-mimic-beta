@@ -270,6 +270,8 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     assert "/api/v1/player/actions/advance-time" in script.text
     assert 'id="campaign-create-form"' in page.text
     assert "/api/v1/campaign/initialize" in script.text
+    assert "초기 NPC" in script.text
+    assert "세력" in script.text
     assert 'id="random-character-roll"' in page.text
     assert 'id="character-roll-preview-form"' in page.text
     assert "const renderCharacterPreview" in script.text
