@@ -218,8 +218,8 @@ def restore_verified_save_record(
     ):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name} must be a non-empty string")
-    if record.validation_result != "검증 통과":
-        raise ValueError("only externally verified saves can be restored")
+    if record.validation_result not in {"검증 통과", "롤백 완료"}:
+        raise ValueError("only externally verified saves or verified rollback snapshots can be restored")
     if record.rule_version != expected_rule_version:
         raise ValueError("save rule version does not match the active rules")
     if record.world_version != expected_world_version:
