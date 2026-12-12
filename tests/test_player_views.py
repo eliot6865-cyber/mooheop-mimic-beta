@@ -391,6 +391,8 @@ def test_player_character_sheet_detaches_all_nested_mutable_character_fields():
     state = base_state()
     player = state.player.model_copy(update={
         "personality": ["신중함"],
+        "origin": {"region": "강남"},
+        "constitution": {"type": "양맥"},
         "goals": ["강호 유람"],
         "meridians_dantian": {"단전": {"상태": "안정"}},
         "injuries": [{"body_part": "왼팔", "severity": "경미"}],
@@ -399,12 +401,16 @@ def test_player_character_sheet_detaches_all_nested_mutable_character_fields():
     state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
 
     sheet = get_player_character_sheet(state)
+    sheet["identity"]["origin"]["region"] = "변경된 지역"
+    sheet["cultivation"]["constitution"]["type"] = "변경된 체질"
     sheet["identity"]["personality"].append("충동적")
     sheet["identity"]["goals"].append("무단 변경")
     sheet["cultivation"]["meridians_dantian"]["단전"]["상태"] = "손상"
     sheet["condition"]["injuries"][0]["severity"] = "중상"
     sheet["condition"]["status_conditions"][0]["name"] = "기절"
 
+    assert state.player.origin == {"region": "강남"}
+    assert state.player.constitution == {"type": "양맥"}
     assert state.player.personality == ["신중함"]
     assert state.player.goals == ["강호 유람"]
     assert state.player.meridians_dantian == {"단전": {"상태": "안정"}}
