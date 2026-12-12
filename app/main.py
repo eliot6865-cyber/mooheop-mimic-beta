@@ -115,17 +115,22 @@ def campaign_blueprint() -> dict:
 @app.get("/api/v1/runtime/readiness", tags=["runtime"])
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
-    blockers = [
-        "authenticated_account_identity",
-        "campaign_initialization_from_confirmed_character",
-        "external_save_validator",
-        "verified_save_activation_and_rollback",
-    ]
+    blocker_messages = {
+        "authenticated_account_identity": "계정 인증과 계정별 세션 선택 정책이 필요합니다.",
+        "player_read_api_session_binding": "인증된 세션에 플레이어 읽기 모델을 연결해야 합니다.",
+        "character_creation_rules_incomplete": "체질·음양 분류, 초기 경지·MP·경맥/단전, 출신·시작 위치 규칙이 미확정입니다.",
+        "campaign_initialization_from_confirmed_character": "확정된 캐릭터로 초기 캠페인과 세계 상태를 생성해야 합니다.",
+        "gameplay_action_api_and_ui_integration": "전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
+        "external_save_validator": "외부 저장 검증기가 아직 연결되지 않았습니다.",
+        "verified_save_activation_and_rollback": "검증된 저장본의 활성화와 롤백 완료 판정이 필요합니다.",
+    }
+    blockers = list(blocker_messages)
     return {
         "api": "ready",
         "gameplay_session": "not_ready",
         "playable_beta": False,
         "blockers": blockers,
+        "blocker_messages": blocker_messages,
     }
 
 

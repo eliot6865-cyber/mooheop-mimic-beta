@@ -30,7 +30,12 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert payload["gameplay_session"] == "not_ready"
     assert payload["playable_beta"] is False
     assert "authenticated_account_identity" in payload["blockers"]
+    assert "player_read_api_session_binding" in payload["blockers"]
+    assert "character_creation_rules_incomplete" in payload["blockers"]
+    assert "gameplay_action_api_and_ui_integration" in payload["blockers"]
     assert "external_save_validator" in payload["blockers"]
+    assert set(payload["blockers"]) == set(payload["blocker_messages"])
+    assert all(payload["blocker_messages"].values())
 
 
 def test_character_roll_preview_uses_supplied_d100_without_committing_state():

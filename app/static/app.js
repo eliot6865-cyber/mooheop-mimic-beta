@@ -81,8 +81,9 @@
       pendingTitle.textContent = "신규 캠페인 시작 준비";
       pendingText.textContent =
         `정본 시작 시점은 ${blueprint.start.gregorian.replace("T", " ")} (${blueprint.start.shijin}), ${blueprint.start.dynasty} ${blueprint.start.emperor} · ${blueprint.start.reign}입니다. 플레이어 캐릭터와 초기 세계 상태는 아직 생성되지 않았습니다.`;
+      const blockerMessages = readiness.blocker_messages || {};
       pendingFootnote.textContent =
-        `실제 플레이 전 남은 연동: ${readiness.blockers.join(", ")}. 이 화면은 임의의 캐릭터·NPC·수치 데이터를 만들지 않습니다.`;
+        `실제 플레이 전 남은 연동: ${readiness.blockers.map((code) => blockerMessages[code] || code).join(" / ")} 이 화면은 임의의 캐릭터·NPC·수치 데이터를 만들지 않습니다.`;
     } catch (_error) {
       connection.textContent = "게임 API 연결 실패";
       pendingTitle.textContent = "게임 데이터 연결 대기";
