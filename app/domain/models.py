@@ -816,7 +816,7 @@ class GameState(CanonicalModel):
                     raise ValueError(
                         f"unexecuted schedule {schedule.schedule_id} reuses an acquisition result ID"
                     )
-                if schedule.action_type == "marry" and schedule.result_id in marriage_id_set:
+                if schedule.action_type == "marry" and f"marriage:{schedule.result_id}" in marriage_id_set:
                     raise ValueError(
                         f"unexecuted schedule {schedule.schedule_id} reuses a marriage result ID"
                     )
@@ -1611,7 +1611,7 @@ class GameState(CanonicalModel):
                     (family, marriage)
                     for family in self.families
                     for marriage in family.marriages
-                    if marriage.marriage_id == schedule.result_id
+                    if marriage.marriage_id == f"marriage:{schedule.result_id}"
                 ]
                 if schedule.status == "executed":
                     execution = next(
