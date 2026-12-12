@@ -14,7 +14,7 @@ from app.rules.character import (
     simultaneous_meditation_method_limit,
     resolve_initial_core_stats,
 )
-from app.rules.combat import classify_weapon_affinity_roll
+from app.rules.combat import classify_weapon_affinity_roll, weapon_affinity_numeric_modifier
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -155,10 +155,16 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     weapon_affinity = None
     if payload.weapon_affinity_roll is not None:
+        grade = classify_weapon_affinity_roll(payload.weapon_affinity_roll)
+        modifier = weapon_affinity_numeric_modifier(grade)
         weapon_affinity = {
             "weapon_type": payload.weapon_type,
             "roll": payload.weapon_affinity_roll,
-            "grade": classify_weapon_affinity_roll(payload.weapon_affinity_roll).value,
+            "grade": grade.value,
+            "modifier": {
+                "hit_bonus_percentage_points": modifier.hit_bonus_percentage_points,
+                "damage_bonus_percent": str(modifier.damage_bonus_percent),
+            },
         }
     unresolved = [
         "constitution", "yin_yang", "weapon_affinity", "realm_and_substage",

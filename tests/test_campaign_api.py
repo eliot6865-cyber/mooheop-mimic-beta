@@ -108,7 +108,10 @@ def test_character_roll_preview_resolves_supplied_weapon_affinity_for_selected_w
     )
     assert response.status_code == 200
     payload = response.json()
-    assert payload["weapon_affinity"] == {"weapon_type": "검", "roll": 100, "grade": "절대 적성"}
+    assert payload["weapon_affinity"] == {
+        "weapon_type": "검", "roll": 100, "grade": "절대 적성",
+        "modifier": {"hit_bonus_percentage_points": 4, "damage_bonus_percent": "3"},
+    }
     assert "weapon_affinity" not in payload["unresolved_creation_fields"]
 
 
