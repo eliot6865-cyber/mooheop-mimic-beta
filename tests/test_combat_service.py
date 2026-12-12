@@ -320,3 +320,38 @@ def test_game_state_rejects_combat_action_from_future_round():
             **state.model_dump(),
             "combat_actions": [action.model_dump()],
         })
+
+
+def test_game_state_rejects_combat_action_ap_cost_above_round_allowance():
+    state = attack(start(combat_state()))
+    action = state.combat_actions[0].model_copy(update={"ap_spent": 3})
+    with pytest.raises(ValueError, match="actor's round allowance"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "combat_actions": [action.model_dump()],
+        })
+
+
+def test_game_state_rejects_remaining_combat_ap_above_round_allowance():
+    state = start(combat_state())
+    encounter = state.combat_encounters[0].model_copy(update={
+        "ap_remaining": {"player": 3, "npc-a": 2},
+    })
+    with pytest.raises(ValueError, match="within the round allowance"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "combat_encounters": [encounter.model_dump()],
+        })
+
+
+def test_game_state_rejects_nonpositive_round_ap_allowance():
+    state = start(combat_state())
+    encounter = state.combat_encounters[0].model_copy(update={
+        "ap_per_round": {"player": 0, "npc-a": 2},
+        "ap_remaining": {"player": 0, "npc-a": 2},
+    })
+    with pytest.raises(ValueError, match="must be positive"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "combat_encounters": [encounter.model_dump()],
+        })

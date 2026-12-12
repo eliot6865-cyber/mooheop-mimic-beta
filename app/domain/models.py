@@ -296,8 +296,13 @@ class CombatEncounterRecord(CanonicalModel):
             raise ValueError("combat encounter requires two unique participants and a complete turn order")
         if set(self.ap_per_round) != participants or set(self.ap_remaining) != participants:
             raise ValueError("combat AP maps must contain exactly the encounter participants")
-        if any(value < 0 for value in self.ap_per_round.values()) or any(value < 0 for value in self.ap_remaining.values()):
-            raise ValueError("combat AP values must be non-negative")
+        if any(value <= 0 for value in self.ap_per_round.values()):
+            raise ValueError("combat AP per round must be positive")
+        if any(
+            value < 0 or value > self.ap_per_round[character_id]
+            for character_id, value in self.ap_remaining.items()
+        ):
+            raise ValueError("remaining combat AP must be within the round allowance")
         if self.status == "진행중":
             if self.current_actor_id not in participants or self.ap_remaining[self.current_actor_id] <= 0:
                 raise ValueError("active combat encounter requires a current actor with remaining AP")
@@ -1067,6 +1072,10 @@ class GameState(CanonicalModel):
                 raise ValueError(f"combat action {action.action_id} predates its encounter")
             if action.round_number > encounter.round_number:
                 raise ValueError(f"combat action {action.action_id} is ahead of its encounter round")
+            if action.ap_spent > encounter.ap_per_round[action.actor_id]:
+                raise ValueError(f"combat action {action.action_id} spends more AP than its actor's round allowance")
+            if action.defender_ap_spent > encounter.ap_per_round[action.target_id]:
+                raise ValueError(f"combat action {action.action_id} spends more AP than its target's round allowance")
             event = events_by_id.get(action.event_id)
             if event is None or event.event_type != "전투 행동" or not {
                 action.action_id, action.encounter_id, action.actor_id, action.target_id
