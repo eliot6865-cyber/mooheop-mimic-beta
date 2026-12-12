@@ -5,6 +5,7 @@ import secrets
 from app.domain.models import (
     CombatActionRecord,
     CombatEncounterRecord,
+    CombatGroupRecord,
     EventRecord,
     GameState,
 )
@@ -53,6 +54,85 @@ def _replace_character(state: GameState, replacement):
             for npc in npcs
         ]
     return player, npcs
+
+
+def _text_values(value):
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [item for item in value.values() if isinstance(item, str)]
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
+def _combatant_is_key_enemy(character) -> bool:
+    key_titles = (
+        "문주", "장문인", "장문", "장로", "호법", "당주", "방주",
+        "맹주", "교주", "장군", "통솔", "지휘관", "대장", "수장",
+        "부대장", "총관", "단주", "주요 적",
+    )
+    source = [character.name, *_text_values(character.occupation)]
+    return any(title in value for value in key_titles for value in source)
+
+
+def _faction_group_key(character) -> str:
+    faction = character.faction
+    if isinstance(faction, str) and faction.strip():
+        return faction.strip()
+    if isinstance(faction, dict):
+        for key in ("faction_id", "id", "name"):
+            value = faction.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return "same-side"
+
+
+def _build_combat_groups(state, participant_ids, side_by_participant, characters):
+    # The 1-vs-2 case remains fully individual. With at least three
+    # opponents, named/commanding enemies stay individual while ordinary
+    # opponents sharing a faction are resolved as one tactical unit.
+    if len(participant_ids) <= 3 or state.player is None or state.player.character_id not in participant_ids:
+        return [
+            CombatGroupRecord(
+                group_id=f"individual:{character_id}",
+                side_id=side_by_participant[character_id],
+                participant_ids=[character_id],
+                handling="개별",
+            )
+            for character_id in participant_ids
+        ]
+    grouped = {}
+    groups = []
+    for character_id in participant_ids:
+        character = characters[character_id]
+        side_id = side_by_participant[character_id]
+        if character_id == state.player.character_id or _combatant_is_key_enemy(character):
+            groups.append(CombatGroupRecord(
+                group_id=f"individual:{character_id}",
+                side_id=side_id,
+                participant_ids=[character_id],
+                handling="개별",
+            ))
+            continue
+        key = (side_id, _faction_group_key(character))
+        grouped.setdefault(key, []).append(character_id)
+    for (side_id, faction_key), member_ids in sorted(grouped.items(), key=lambda item: (item[0][0], item[0][1])):
+        if len(member_ids) == 1:
+            groups.append(CombatGroupRecord(
+                group_id=f"individual:{member_ids[0]}",
+                side_id=side_id,
+                participant_ids=member_ids,
+                handling="개별",
+            ))
+        else:
+            groups.append(CombatGroupRecord(
+                group_id=f"group:{side_id}:{faction_key}",
+                side_id=side_id,
+                participant_ids=member_ids,
+                handling="집단",
+            ))
+    return groups
 
 
 def start_combat_encounter(
@@ -104,6 +184,7 @@ def start_combat_encounter(
     if set(side_by_participant) != set(participant_ids) or len(set(side_by_participant.values())) < 2:
         raise ValueError("combat requires an explicit side assignment for every participant")
 
+    combat_groups = _build_combat_groups(state, participant_ids, side_by_participant, characters)
     initiative_evidence = None
     if turn_order is None:
         scores = {}
@@ -136,22 +217,40 @@ def start_combat_encounter(
                 "first_actor_id": turn_order[0],
             }
         else:
-            # Higher AGI/lightness initiative scores act first. Close scores
-            # receive server-side D100 tie-break rolls, persisted as evidence.
-            ordered = sorted(participant_ids, key=lambda item: (-scores[item], item))
-            for index in range(1, len(ordered)):
-                previous, current = ordered[index - 1], ordered[index]
-                if abs(scores[previous] - scores[current]) <= 10:
+            # Initiative is resolved by tactical unit first, then by AGI/
+            # lightness inside each unit. This keeps ordinary enemy groups
+            # together without merging their individual character ledgers.
+            group_scores = {
+                group.group_id: max(scores[item] for item in group.participant_ids)
+                for group in combat_groups
+            }
+            ordered_groups = sorted(combat_groups, key=lambda group: (-group_scores[group.group_id], group.group_id))
+            group_rolls = {}
+            for index in range(1, len(ordered_groups)):
+                previous, current = ordered_groups[index - 1], ordered_groups[index]
+                previous_score = group_scores[previous.group_id]
+                current_score = group_scores[current.group_id]
+                if abs(previous_score - current_score) <= 10:
                     if initiative_rolls is None:
-                        rolls[previous] = secrets.randbelow(100) + 1
-                        rolls[current] = secrets.randbelow(100) + 1
+                        group_rolls[previous.group_id] = secrets.randbelow(100) + 1
+                        group_rolls[current.group_id] = secrets.randbelow(100) + 1
                     else:
-                        rolls[previous] = initiative_rolls[previous]
-                        rolls[current] = initiative_rolls[current]
-                    if rolls[current] > rolls[previous]:
-                        ordered[index - 1], ordered[index] = current, previous
-            turn_order = ordered
-            initiative_evidence = {"method": "multi_participant_agi_lightness_with_d100_ties", "scores": scores, "rolls": rolls, "first_actor_id": turn_order[0]}
+                        group_rolls[previous.group_id] = max(initiative_rolls[item] for item in previous.participant_ids)
+                        group_rolls[current.group_id] = max(initiative_rolls[item] for item in current.participant_ids)
+                    if group_rolls[current.group_id] > group_rolls[previous.group_id]:
+                        ordered_groups[index - 1], ordered_groups[index] = current, previous
+            turn_order = [
+                character_id
+                for group in ordered_groups
+                for character_id in sorted(group.participant_ids, key=lambda item: (-scores[item], item))
+            ]
+            initiative_evidence = {
+                "method": "multi_participant_tactical_group_agi_lightness_with_d100_ties",
+                "scores": scores,
+                "group_scores": group_scores,
+                "group_rolls": group_rolls,
+                "first_actor_id": turn_order[0],
+            }
     else:
         if not isinstance(turn_order, list) or len(turn_order) != len(participant_ids) or set(turn_order) != set(participant_ids):
             raise ValueError("turn order must list every participant exactly once")
@@ -179,12 +278,19 @@ def start_combat_encounter(
         ap_per_round=ap_by_id, ap_remaining=ap_by_id, current_actor_id=turn_order[0],
         round_number=1, location_id=location_id, started_at_shijin=current_shijin,
         status="진행중", side_by_participant=side_by_participant,
+        combat_groups=combat_groups,
     )
     event = EventRecord(
         event_id=f"{encounter_id}:start", occurred_at=occurred_at, location=location_id,
         cause="전투 개시", related_entities=[encounter_id, *participant_ids],
         event_type="전투 시작",
-        conditions={"initiative": initiative_evidence} if initiative_evidence is not None else {"initiative": {"method": "trusted_explicit_order", "first_actor_id": turn_order[0]}, "sides": side_by_participant},
+        conditions={
+            "initiative": initiative_evidence if initiative_evidence is not None else {
+                "method": "trusted_explicit_order", "first_actor_id": turn_order[0]
+            },
+            "sides": side_by_participant,
+            "combat_groups": [group.model_dump() for group in combat_groups],
+        },
         result=f"{len(participant_ids)}인 다수 전투 시작" if len(participant_ids) > 2 else "1대1 전투 시작",
     )
     return GameState.model_validate({
