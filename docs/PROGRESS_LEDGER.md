@@ -168,3 +168,10 @@
 - 전투 중, 최대 HP/MP 미확정, 잘못된 활동은 거부한다. 실패 시 세계 시계와 플레이어 자원은 모두 원상태로 유지한다. 부상/상태 이상 자동 치료는 하지 않는다.
 - 인증 API와 22번 시간·일정·생활 패널 UI를 연결했다. 클라이언트는 활동 종류·경과 시진·예상 tick만 제출하며 회복량·자원·행위자는 서버 세션이 결정한다.
 - 회귀 테스트: tests/test_player_action_loop.py, tests/test_campaign_api.py. 최신 CI 실행은 이 변경을 포함한 새 커밋에서 확인한다.
+
+
+## 휴식·수면·집중 좌공 기능 검증
+
+- 검증 코드 커밋: a643e0d5f8c6579be7a0a642cd9671206f3ac140.
+- GitHub Actions run 48973722960: **829 passed, 0 failed**. Browser JavaScript syntax checks passed.
+- 테스트는 Python 3.14 환경에서 수행되었다. 이 CI는 코드 커밋을 검증하며 외부 저장 검증기·검증본 활성화·실제 배포를 증명하지 않는다.
