@@ -57,3 +57,6 @@
 | 2026-12-12 | 시작 엔터티 UUIDv4 | 시작 캐릭터·무공·사건·무기/의복 ID를 호출자 입력에서 서버 내부 UUIDv4 자동 발급으로 전환하고, 다섯 ID의 UUIDv4 형식·상호 고유성 테스트를 추가. 생성 API·저장 연결은 여전히 미완료. | `app/services/character_creation.py`, `tests/test_character_creation.py`, CI run `48963273051`: 783 passed, 0 failed (commit `12a780f`) |
 
 | 2026-12-12 | 시작 배경 패키지 | 기존 캠페인 초기 상태 작업 패키지 안에 8개 배경·초기 수치·물품·기초 무학 생성 서비스와 선택 UI를 추가. 공개 생성 API·ID 정책·세계 초기 데이터·외부 검증은 미완료로 유지. | `docs/STARTING_BACKGROUND_RULE.md`, `app/services/character_creation.py`, CI run `48962367178`: 782 passed, 0 failed, 0 warnings (커밋 `9790b50`) |
+
+
+| 2026-12-12 | 인증 캐릭터 생성 연결 | 카카오 인증 계정 전용 최초 캐릭터 생성 API와 UI를 연결했다. 승인된 8개 배경만 허용하고 서버 난수로 기존 판정/생성 서비스를 호출하며 계정당 1회만 생성한다. 현재 세션은 프로세스 메모리 전용으로 영속 저장/복원 완료로 계산하지 않는다. | `app/main.py`, `app/static/index.html`, `app/static/app.js`, `tests/test_campaign_api.py`; CI run `48963880957`: 785 passed, 0 failed (commit `b3c3de1`) |
