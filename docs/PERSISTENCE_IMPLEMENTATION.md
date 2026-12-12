@@ -104,3 +104,11 @@
 - 서버 설정: `WUXIA_RULE_VERSION`(기본 `1.1`), `WUXIA_WORLD_VERSION`(기본 `2.0`), `WUXIA_RULES_HASH`(필수), `WUXIA_VALIDATOR_VERSION`(선택). `WUXIA_RULES_HASH`가 없으면 검증 저장본 활성화 및 롤백을 차단한다.
 - 외부 검증기의 실제 실행·서명/결과 제출 연결은 아직 미완료다. 현재 구현은 외부 검증기가 append-only 저장소에 기록한 검증 결과를 안전하게 활성화·롤백하는 런타임 경로다. 외부 검증기를 연결하기 전까지 미검증 저장본은 계속 비활성 상태다.
 - CI run `48989704329` / commit `b485e46cdf6a6683aaa8429710d7fb5c6ea75a67`: **972 passed / 0 failed**, 브라우저 JavaScript 문법 검사 통과.
+
+
+## 정본 해시 및 외부 검증기 버전 고정 (2026-12-12)
+
+- `app.services.canonical_rules_hash.compute_canonical_rules_hash`는 7개 원본 설정집과 승인 추가 명세를 파일 경로·내용 순서로 SHA-256 해시한다. `python -m app.services.canonical_rules_hash`로 값을 확인할 수 있다.
+- 운영 앱은 시작 시 해시를 자동 계산한다. 선택적으로 지정한 `WUXIA_RULES_HASH`가 계산값과 다르면 시작을 거부한다.
+- `WUXIA_VALIDATOR_VERSION`은 verified save activation/rollback을 허용하기 위해 필수다. 해시와 검증기 버전이 모두 일치해야 한다.
+- 외부 검증기 자체 및 attestation 제출은 미연결 상태다. 검증기 버전을 환경 변수로 지정하는 것만으로 검증 결과가 만들어지지는 않는다.
