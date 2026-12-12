@@ -8,6 +8,29 @@ from enum import Enum
 from app.rules.calculations import CORE_STATS, apply_realm_advancement, validate_d100_roll
 
 
+class ConstitutionRarity(str, Enum):
+    COMMON = "일반"
+    RARE = "희귀"
+    SPECIAL = "특수"
+    EXTREMELY_RARE = "극희귀"
+    LEGENDARY = "전설"
+
+
+def classify_constitution_rarity_roll(roll: int) -> ConstitutionRarity:
+    """Classify approved weighted D1000 rarity bands, not subtype or effect."""
+    if isinstance(roll, bool) or not isinstance(roll, int) or not 1 <= roll <= 1000:
+        raise ValueError("constitution rarity roll must be an integer from 1 to 1000")
+    if roll <= 700:
+        return ConstitutionRarity.COMMON
+    if roll <= 900:
+        return ConstitutionRarity.RARE
+    if roll <= 980:
+        return ConstitutionRarity.SPECIAL
+    if roll <= 998:
+        return ConstitutionRarity.EXTREMELY_RARE
+    return ConstitutionRarity.LEGENDARY
+
+
 class TalentGrade(str, Enum):
     COMMON = "범부"
     GIFTED = "수재"
