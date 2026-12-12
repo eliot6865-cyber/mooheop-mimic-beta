@@ -292,3 +292,46 @@ def test_session_restore_rejects_stale_expected_tick_before_activation(tmp_path)
         )
     assert session.snapshot().world_tick_shijin == 3
     assert session.snapshot().world_state == {"active": True}
+
+
+
+def test_failed_world_and_npc_advance_keeps_entire_session_unchanged(monkeypatch):
+    import app.services.session as session_module
+
+    session = GameSession(GameState(
+        world_tick_shijin=3,
+        world_state={"stable": True},
+    ))
+    before = session.snapshot()
+
+    def fail_during_world_processing(*_args, **_kwargs):
+        raise RuntimeError("npc world processing failed")
+
+    monkeypatch.setattr(
+        session_module,
+        "advance_world_time_on_canonical_calendar",
+        fail_during_world_processing,
+    )
+    with pytest.raises(RuntimeError, match="npc world processing failed"):
+        session.advance_time(2, expected_world_tick=3)
+
+    assert session.snapshot() == before
+
+
+def test_stale_world_tick_is_rejected_before_world_or_npc_processing(monkeypatch):
+    import app.services.session as session_module
+
+    session = GameSession(GameState(world_tick_shijin=5))
+
+    def should_not_run(*_args, **_kwargs):
+        raise AssertionError("world processing must not run for a stale request")
+
+    monkeypatch.setattr(
+        session_module,
+        "advance_world_time_on_canonical_calendar",
+        should_not_run,
+    )
+    with pytest.raises(ValueError, match="world clock changed"):
+        session.advance_time(1, expected_world_tick=4)
+
+    assert session.snapshot().world_tick_shijin == 5
