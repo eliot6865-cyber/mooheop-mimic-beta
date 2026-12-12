@@ -268,6 +268,8 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     assert 'id="campaign-create-card"' in page.text
     assert 'id="advance-world-time"' in page.text
     assert "/api/v1/player/actions/advance-time" in script.text
+    assert 'id="player-recovery-form"' in page.text
+    assert "/api/v1/player/actions/recover" in script.text
     assert 'id="campaign-create-form"' in page.text
     assert "/api/v1/campaign/initialize" in script.text
     assert "초기 NPC" in script.text
@@ -493,6 +495,70 @@ def test_authenticated_player_can_advance_canonical_world_time_once_per_fresh_ti
     )
     assert stale.status_code == 409
     assert main_module._account_sessions.get_or_create("kakao:9010").snapshot().world_tick_shijin == 1
+
+
+
+def test_authenticated_player_recovery_is_atomic_and_uses_server_session_state(monkeypatch):
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch, "kakao:9012")
+    create = client.post(
+        "/api/v1/campaign/initialize",
+        json={"background_id": "wandering_martial_artist", "name": "휴식객", "age": 24, "gender": "남"},
+    )
+    assert create.status_code == 200
+    session = main_module._account_sessions.get_or_create("kakao:9012")
+    session.apply(
+        lambda state: state.model_copy(update={
+            "player": state.player.model_copy(update={"hp": 10, "mp": 10})
+        }),
+        expected_world_tick=0,
+    )
+    before = session.snapshot().player
+    response = client.post(
+        "/api/v1/player/actions/recover",
+        json={"activity": "rest", "elapsed_shijin": 2, "expected_world_tick": 0},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["recovered"] is True
+    assert payload["activity"] == "rest"
+    assert payload["elapsed_shijin"] == 2
+    assert payload["player"]["dashboard"]["world_clock"]["tick"] == 2
+    after = session.snapshot().player
+    assert after.hp == min(before.max_hp, 10 + max(1, int(before.max_hp * 0.02)) * 2)
+    assert after.mp == min(before.max_mp, 10 + int(before.max_mp * 0.05) * 2)
+    assert main_module._account_sessions.save_count("kakao:9012") == 3
+
+    stale = client.post(
+        "/api/v1/player/actions/recover",
+        json={"activity": "sleep", "elapsed_shijin": 1, "expected_world_tick": 0},
+    )
+    assert stale.status_code == 409
+    assert session.snapshot().world_tick_shijin == 2
+    assert main_module._account_sessions.save_count("kakao:9012") == 3
+
+
+def test_player_recovery_api_requires_authentication_player_and_valid_activity(monkeypatch):
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    unauthenticated = TestClient(app)
+    payload = {"activity": "rest", "elapsed_shijin": 1, "expected_world_tick": 0}
+    assert unauthenticated.post("/api/v1/player/actions/recover", json=payload).status_code == 401
+
+    client, _ = _configure_authenticated_campaign_client(monkeypatch, "kakao:9013")
+    assert client.post("/api/v1/player/actions/recover", json=payload).status_code == 409
+    invalid = client.post(
+        "/api/v1/player/actions/recover",
+        json={**payload, "activity": "full_heal"},
+    )
+    assert invalid.status_code == 422
+    extra = client.post(
+        "/api/v1/player/actions/recover",
+        json={**payload, "restore_all": True},
+    )
+    assert extra.status_code == 422
 
 
 def test_world_time_action_requires_authentication_and_an_existing_player(monkeypatch):
