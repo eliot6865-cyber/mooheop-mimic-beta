@@ -257,9 +257,15 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
     }
     relevant_events = [
         event for event in state.events
-        if player_id in event.related_entities
-        or player_id in event.witnesses
-        or event.event_id in relevant_event_ids
+        if (
+            player_id in event.related_entities
+            or player_id in event.witnesses
+            or event.event_id in relevant_event_ids
+        )
+        # Explicitly private event records are not made visible by a
+        # participant/witness link alone. Unknown legacy visibility values
+        # remain unchanged until their canonical shape is defined.
+        and event.information_visibility != "비공개"
     ]
     return {
         "dashboard": get_player_dashboard(state),
