@@ -388,6 +388,47 @@ def claim_quest_item_reward(
     )
     return GameState.model_validate({**updated.model_dump(), "quest_item_reward_claims": [*updated.quest_item_reward_claims, claim.model_dump()]})
 
+
+def finalize_quest(
+    state: GameState, *, quest_id: str, outcome: str,
+    event: EventRecord, current_shijin: int,
+) -> GameState:
+    """Close a quest only after every recorded participant has a terminal result.
+
+    The caller supplies the adjudicated outcome and its event; this service
+    does not infer objective completion, failure, or cancellation.
+    """
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("quest finalization must use the current world clock")
+    if outcome not in {"완료", "실패", "취소"}:
+        raise ValueError("unsupported quest final outcome")
+    quest = next((item for item in state.quests if item.quest_id == quest_id), None)
+    if quest is None:
+        raise ValueError("unknown quest")
+    if quest.status in {"완료", "실패", "취소"}:
+        raise ValueError("quest is already finalized")
+    participants = [p for p in state.quest_participations if p.quest_id == quest_id]
+    if not participants:
+        raise ValueError("quest cannot be finalized without recorded participants")
+    if any(p.status in _ACTIVE for p in participants):
+        raise ValueError("all quest participants must reach a terminal status before finalization")
+    if outcome == "완료" and not any(p.status == "완료" for p in participants):
+        raise ValueError("a completed quest requires at least one completed participant")
+    if not isinstance(event, EventRecord) or event.event_type != "퀘스트 결과" or quest_id not in event.related_entities:
+        raise ValueError("quest finalization requires an event referencing the quest")
+    if any(existing.event_id == event.event_id for existing in state.events):
+        raise ValueError("quest finalization event ID already exists")
+    if not event.occurred_at.strip():
+        raise ValueError("quest finalization event requires an occurrence timestamp")
+    changed = quest.model_copy(update={"status": outcome, "result": event.result})
+    quests = [changed if item.quest_id == quest_id else item for item in state.quests]
+    return GameState.model_validate({
+        **state.model_dump(),
+        "quests": [item.model_dump() for item in quests],
+        "events": [*state.events, event.model_dump()],
+    })
+
+
 __all__ = [
     "accept_quest",
     "update_quest_participation",
@@ -395,4 +436,5 @@ __all__ = [
     "allocate_quest_shared_reward",
     "claim_quest_currency_reward",
     "claim_quest_item_reward",
+    "finalize_quest",
 ]

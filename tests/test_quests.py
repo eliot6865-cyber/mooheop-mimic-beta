@@ -373,3 +373,41 @@ def test_quest_item_reward_zero_share_creates_no_item_but_records_claim():
     result = claim_quest_item_reward(state, quest_id="quest-1", character_id="npc-b", reward_definition_id="reward-herb", total_quantity=5, claim_id="item-claim-b", item_id=None, event_id=None, occurred_at="시각", location_id="reward-hall", current_shijin=3)
     assert result.items == []
     assert result.quest_item_reward_claims[0].quantity == 0
+
+
+def test_finalize_quest_requires_terminal_participants_and_records_outcome():
+    from app.domain.models import EventRecord
+    from app.services.quests import finalize_quest
+    state = reward_claim_state()
+    event = EventRecord(
+        event_id="quest-result", occurred_at="서기 900년 1월 1일 진시",
+        related_entities=["quest-1"], event_type="퀘스트 결과",
+        result="의뢰 목표 달성",
+    )
+    finalized = finalize_quest(
+        state, quest_id="quest-1", outcome="완료",
+        event=event, current_shijin=3,
+    )
+    assert finalized.quests[0].status == "완료"
+    assert finalized.quests[0].result == "의뢰 목표 달성"
+    assert finalized.events[-1].event_id == "quest-result"
+    with pytest.raises(ValueError, match="already finalized"):
+        finalize_quest(finalized, quest_id="quest-1", outcome="완료", event=event, current_shijin=3)
+
+
+def test_finalize_quest_rejects_active_or_unearned_completion():
+    from app.domain.models import EventRecord
+    from app.services.quests import finalize_quest
+    state = quest_state(mode="협력")
+    state = accept_quest(state, quest_id="quest-1", character_id="npc-a", current_shijin=0)
+    event = EventRecord(
+        event_id="quest-result", occurred_at="시각",
+        related_entities=["quest-1"], event_type="퀘스트 결과", result="완료",
+    )
+    with pytest.raises(ValueError, match="all quest participants"):
+        finalize_quest(state, quest_id="quest-1", outcome="완료", event=event, current_shijin=0)
+    state = update_quest_participation(
+        state, quest_id="quest-1", character_id="npc-a", status="포기", current_shijin=0,
+    )
+    with pytest.raises(ValueError, match="at least one completed participant"):
+        finalize_quest(state, quest_id="quest-1", outcome="완료", event=event, current_shijin=0)
