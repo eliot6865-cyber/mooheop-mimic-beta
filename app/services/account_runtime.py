@@ -91,7 +91,7 @@ class AccountSessionRegistry:
             if latest is not None:
                 if self._expected_rules_hash is None:
                     raise UnverifiedSaveOnRestart(
-                        "A durable save exists but the active rules hash is not configured; verified activation is blocked"
+                        "A durable save exists but is not externally verified or the active rules hash is not configured; activation is blocked"
                     )
                 try:
                     restored = restore_verified_save_record(
@@ -166,6 +166,25 @@ class AccountSessionRegistry:
                 )
             return session
 
+    def activate_configured_verified_save(
+        self,
+        account_id: str,
+        save_id: str,
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameSession:
+        if self._expected_rules_hash is None:
+            raise UnverifiedSaveOnRestart("active rules hash is not configured; verified activation is blocked")
+        return self.activate_verified_save(
+            account_id,
+            save_id,
+            expected_rule_version=self._expected_rule_version,
+            expected_world_version=self._expected_world_version,
+            expected_rules_hash=self._expected_rules_hash,
+            expected_validator_version=self._expected_validator_version,
+            expected_world_tick=expected_world_tick,
+        )
+
     def rollback_to_verified_save(
         self,
         account_id: str,
@@ -227,6 +246,25 @@ class AccountSessionRegistry:
             )
             self._sessions[account] = session
             return session
+
+    def rollback_to_configured_verified_save(
+        self,
+        account_id: str,
+        save_id: str,
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameSession:
+        if self._expected_rules_hash is None:
+            raise UnverifiedSaveOnRestart("active rules hash is not configured; verified rollback is blocked")
+        return self.rollback_to_verified_save(
+            account_id,
+            save_id,
+            expected_rule_version=self._expected_rule_version,
+            expected_world_version=self._expected_world_version,
+            expected_rules_hash=self._expected_rules_hash,
+            expected_validator_version=self._expected_validator_version,
+            expected_world_tick=expected_world_tick,
+        )
 
     def account_count(self) -> int:
         with self._lock:
