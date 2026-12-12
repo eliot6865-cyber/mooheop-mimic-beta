@@ -116,3 +116,42 @@ def test_player_family_actions_reject_stale_world_tick_without_mutation():
             expected_world_tick=1,
         )
     assert game.snapshot() == before
+
+
+def test_all_player_family_actions_reject_stale_world_tick_before_transition():
+    game = session()
+    actions = PlayerFamilyActions(game)
+    before = game.snapshot()
+    stale = 1
+
+    calls = [
+        lambda: actions.record_marriage(
+            family_id="family-1", marriage_id="marriage-1",
+            partner_ids=["player", "spouse"],
+            event=event("stale-marriage", "혼인", ["player", "spouse"], "혼인"),
+            expected_world_tick=stale,
+        ),
+        lambda: actions.record_childbirth(
+            family_id="family-1", relation_id="lineage-1",
+            parent_ids=["player"], child_id="child",
+            event=event("stale-birth", "출생", ["player", "child"], "출생"),
+            expected_world_tick=stale,
+        ),
+        lambda: actions.end_marriage(
+            family_id="family-1", marriage_id="marriage-1",
+            status="해소",
+            event=event("stale-divorce", "혼인 종료", ["player"], "해소"),
+            expected_world_tick=stale,
+        ),
+        lambda: actions.record_succession(
+            family_id="family-1", succession_id="succession-1",
+            predecessor_id="player", successor_id="spouse",
+            event=event("stale-succession", "가주 승계", ["player", "spouse"], "승계"),
+            expected_world_tick=stale,
+        ),
+    ]
+
+    for call in calls:
+        with pytest.raises(ValueError, match="world clock changed"):
+            call()
+        assert game.snapshot() == before
