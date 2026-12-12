@@ -3680,3 +3680,62 @@ def test_npc_opportunity_planner_auto_links_unambiguous_active_quest_objective()
     assert evidence.actor_id == "npc-a"
     assert completed.quest_participations[0].status == "완료"
     assert completed.quests[0].status == "완료"
+
+
+
+def test_npc_travel_goal_matches_only_exact_unambiguous_structured_quest_target():
+    from app.services.npc_autonomy import _matching_npc_opportunity_quest_id
+
+    state = npc_state()
+    quest = QuestRecord(
+        quest_id="quest-route-evidence",
+        objective={
+            "evidence_requirements": [{
+                "event_type": "NPC 이동 시작",
+                "related_entity_id": "route-place-a-place-b",
+                "minimum_count": 1,
+                "result_equals": "이동중",
+                "actor_id": "npc-a",
+            }]
+        },
+        status="진행중",
+        acceptance_mode="협력",
+    )
+    participation = QuestParticipationRecord(
+        quest_id=quest.quest_id,
+        character_id="npc-a",
+        accepted_at_shijin=0,
+        status="수락",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [quest],
+        "quest_participations": [participation],
+    })
+
+    assert _matching_npc_opportunity_quest_id(
+        state,
+        npc_id="npc-a",
+        related_entity_ids={"opportunity-1", "route-place-a-place-b"},
+        action_type="travel",
+    ) == quest.quest_id
+    assert _matching_npc_opportunity_quest_id(
+        state,
+        npc_id="npc-a",
+        related_entity_ids={"opportunity-1"},
+        action_type="travel",
+    ) is None
+
+    second_quest = quest.model_copy(update={"quest_id": "quest-route-evidence-2"})
+    second_participation = participation.model_copy(update={"quest_id": second_quest.quest_id})
+    ambiguous = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [quest, second_quest],
+        "quest_participations": [participation, second_participation],
+    })
+    assert _matching_npc_opportunity_quest_id(
+        ambiguous,
+        npc_id="npc-a",
+        related_entity_ids={"opportunity-1", "route-place-a-place-b"},
+        action_type="travel",
+    ) is None
