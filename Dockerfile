@@ -9,6 +9,8 @@ WORKDIR /app
 RUN addgroup --system wuxia && adduser --system --ingroup wuxia wuxia
 COPY --chown=wuxia:wuxia pyproject.toml README.md ./
 COPY --chown=wuxia:wuxia app ./app
+COPY --chown=wuxia:wuxia docs/canon ./docs/canon
+COPY --chown=wuxia:wuxia docs/APPROVED_RULES_ADDENDUM_2026-12-11.md ./docs/
 
 RUN pip install --no-cache-dir .
 
