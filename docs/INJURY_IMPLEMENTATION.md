@@ -33,3 +33,11 @@
 
 - tests/test_injury_adjudication.py: 피해 임계값, 확률 경계, 부위 D100, 치명타 심각도, 동일 부위 반복 악화, 전투 불능, 사건 provenance, 잘못된 D100 및 레거시 메모 보존.
 - GitHub Actions run 49005565320, commit ef199426445253a01fe11d2ea085f6bc38437316: **1,058 passed / 0 failed**; browser JavaScript syntax, Docker build, container startup and /health smoke test 통과.
+
+
+## 부위별 능력치 페널티 1차 연결
+
+- 부상 심각도 등급에 따라 1~4의 stat_penalties 값을 기록한다.
+- 머리=SENSE, 몸통=DUR, 팔=STR, 다리=AGI에 연결한다. 같은 능력치에 여러 부상이 있으면 중첩 합산하지 않고 가장 큰 활성 페널티를 사용한다. 회복 상태는 제외하고 진행중/치료중/영구 상태만 적용한다.
+- 현재 전투 계산에 실제 반영되는 항목은 AGI(명중/회피), SENSE(명중/회피), DUR(방어)다. STR 페널티는 InjuryRecord에 기록되지만 현행 무공 피해 공식이 STR을 입력으로 사용하지 않아 피해 감소로 임의 환산하지 않는다.
+- 검증: 활성/회복 상태 필터, 동일 능력치 최대값, 잘못된 효과 데이터 거부. CI run 49005977334: **1,062 passed / 0 failed**.
