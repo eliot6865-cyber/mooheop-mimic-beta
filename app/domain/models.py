@@ -885,10 +885,17 @@ class GameState(CanonicalModel):
                         if travel is None or travel.status != "도착":
                             raise ValueError(f"travel goal {goal.goal_id} cannot complete before arrival")
 
-        from app.services.rewards import distribute_integer_reward
+        from app.services.rewards import calculate_contribution_score, distribute_integer_reward
 
         completed_contributions_by_quest: dict[str, dict[str, Any]] = {}
         for participation in self.quest_participations:
+            try:
+                calculate_contribution_score(participation.contribution)
+            except ValueError as exc:
+                raise ValueError(
+                    f"quest participation {participation.quest_id}/{participation.character_id} "
+                    f"has invalid contribution data: {exc}"
+                ) from exc
             if participation.status == "완료":
                 completed_contributions_by_quest.setdefault(participation.quest_id, {})[
                     participation.character_id

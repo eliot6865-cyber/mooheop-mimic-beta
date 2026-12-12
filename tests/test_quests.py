@@ -93,6 +93,33 @@ def test_cooperative_quest_accepts_multiple_participants_immediately():
     assert state.quests[0].reserved_by is None
 
 
+def test_game_state_rejects_invalid_contribution_data_before_quest_completion():
+    state = quest_state(mode="협력")
+    state = accept_quest(
+        state, quest_id="quest-1", character_id="npc-a", current_shijin=0
+    )
+    payload = state.model_dump()
+    payload["quest_participations"][0]["contribution"] = {
+        "combat": {"damage": 101}
+    }
+    with pytest.raises(ValueError, match="invalid contribution data"):
+        GameState.model_validate(payload)
+
+    payload = state.model_dump()
+    payload["quest_participations"][0]["contribution"] = {
+        "combat": {"unknown_component": 50}
+    }
+    with pytest.raises(ValueError, match="unknown combat contribution components"):
+        GameState.model_validate(payload)
+
+    payload = state.model_dump()
+    payload["quest_participations"][0]["contribution"] = {
+        "unrecognized_category": 50
+    }
+    with pytest.raises(ValueError, match="unknown contribution categories"):
+        GameState.model_validate(payload)
+
+
 def test_contribution_recording_and_shared_reward_allocation():
     state = quest_state(mode="협력")
     for character_id in ("npc-a", "npc-b"):
