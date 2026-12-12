@@ -121,6 +121,8 @@ class GameSession:
             persisted_record = SaveRecord.model_validate(proposed_record.model_dump())
             if persisted_record.state != validated:
                 raise ValueError("save snapshot state must exactly match the candidate session state")
+            if persisted_record.validation_result not in {"미검증", "미연결", "검증 대기"}:
+                raise ValueError("session transition saves cannot claim an external validation result")
             # SQLite commits first. If validation or persistence fails, the live
             # in-memory session remains untouched.
             store.save(account_id, persisted_record)
