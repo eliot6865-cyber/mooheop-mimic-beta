@@ -78,3 +78,10 @@ GitHub Actions 배포 시에는 GitHub repository Settings → Secrets and varia
 - 인증된 계정은 `/api/v1/player/view` 조회를 시도한다. 캐릭터가 아직 없는 경우 409를 정상적인 '캐릭터 생성 대기' 상태로 처리한다.
 - 브라우저는 same-origin HttpOnly 세션 쿠키만 사용하며 카카오 액세스 토큰을 저장하거나 읽지 않는다.
 - 전체 CI에서 758개 테스트 통과를 확인했다(run `48961473906`, 코드 커밋 `ea8b84ca18ab318227144e90f29d03f5a90f0993`).
+
+## 플레이어 데이터 UI 연결 (2026-12-12)
+
+- 인증 성공 후 `/api/v1/player/view`의 안전한 플레이어 읽기 모델을 받아 지원되는 게임 메뉴에 표시한다.
+- 서버 read model에 없는 항목은 UI가 임의 생성하지 않고 아직 연결되지 않았다고 표시한다.
+- 캐릭터가 생성되지 않은 계정은 409 응답을 받아 캠페인 준비 화면을 유지한다.
+- CI run `48961640793`: 759 passed, 0 failed, 1 deprecation warning.
