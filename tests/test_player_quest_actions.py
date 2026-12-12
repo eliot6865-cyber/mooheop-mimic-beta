@@ -303,6 +303,11 @@ def test_player_and_npc_claim_the_same_completed_quest_reward_pools_consistently
     assert sum(claim.quantity for claim in npc_item_claimed.quest_item_reward_claims) == 5
     assert {item.owner_id for item in npc_item_claimed.items} == {"player", "npc"}
     assert {item.holder_id for item in npc_item_claimed.items} == {"player", "npc"}
+    from app.services.player_views import get_player_inventory
+    player_inventory = get_player_inventory(npc_item_claimed)
+    assert [item["item_id"] for item in player_inventory["held"]] == ["player-herb"]
+    assert {entry["item_id"] for entry in player_inventory["transfer_history"]} == {"player-herb"}
+    assert "npc-herb" not in str(player_inventory)
     session.apply(lambda _: npc_item_claimed, expected_world_tick=0)
     assert len(session.snapshot().quest_reward_claims) == 2
     assert len(session.snapshot().quest_item_reward_claims) == 2
