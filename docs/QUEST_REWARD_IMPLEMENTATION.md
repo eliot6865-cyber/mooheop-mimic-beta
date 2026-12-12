@@ -54,3 +54,8 @@
 - 각 기여 항목은 완료 참여자 사이의 동일 항목 원시 단위 합계를 기준으로 0~100 비율로 정규화한다. 이미 기록된 신뢰된 수동 판정이 있으면 자동 점수와 비교해 더 높은 값만 보존한다.
 - 비공개·소문·추정·미검증 사건, 퀘스트 ID 또는 actor_id가 없는 사건, 미래/해석 불가 시각은 기여도에서 제외한다.
 - 검증 전까지 미기록 항목은 0으로 남고, 모든 참여자 점수가 0이면 기존 보상 서비스가 지급을 거부한다.
+
+## 2026-12-13 자동 기여도 1차 CI 검증
+
+- CI run 48996860370 / commit a2b746ce613220cb4ae294cc469f69b21b3f8935: **1008 passed / 0 failed**; JavaScript syntax, Docker build, container startup and /health smoke test passed.
+- 실제 플레이어 공격에 퀘스트 ID를 연결하고, 서버 생성 CombatActionRecord.damage에서 자동 점수가 계산되는 통합 회귀 테스트를 추가하는 중이다.

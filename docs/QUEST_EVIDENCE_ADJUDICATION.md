@@ -183,3 +183,8 @@
 - 자동 계산은 finalize_quest의 완료 처리, allocate_quest_shared_reward, 화폐/실물 보상 청구에서 실행한다. 수동으로 신뢰된 점수가 이미 있으면 자동 계산 점수와 비교해 더 높은 값을 유지한다.
 - 이 계산은 보상 배분을 위한 기여도일 뿐 목표 달성 증거를 대체하지 않는다. 목표 완료는 기존 evaluate_quest_objective와 최종화 조건을 통과해야 한다.
 - 원시 단위는 신뢰된 서버 사건 처리기만 기록한다. 클라이언트 요청에서 기여도 점수나 원시 단위를 직접 제출하는 API는 제공하지 않는다.
+
+## 2026-12-13 자동 기여도 1차 검증
+
+- CI run 48996860370 / commit a2b746ce613220cb4ae294cc469f69b21b3f8935: **1008 passed / 0 failed**; JavaScript syntax, Docker build, container startup and /health smoke test passed.
+- 다음 회귀 단계는 실제 플레이어 공격이 만든 quest_id/actor_id 귀속 사건과 CombatActionRecord.damage가 자동 기여도에 반영되는지 통합 검증한다.

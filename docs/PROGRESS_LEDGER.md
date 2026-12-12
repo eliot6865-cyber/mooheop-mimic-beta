@@ -592,3 +592,9 @@
 - 항목별 완료 참여자 합계를 기준으로 0~100 정규화하고, 퀘스트 최종화·배분 미리보기·화폐/실물 보상 청구 시 같은 계산을 재검증한다.
 - 비공개·저신뢰·미래·행위자/퀘스트 귀속 누락 사건은 제외하며, 클라이언트가 점수나 원시 단위를 제출할 수 없다.
 - 신규 자동 기여도 회귀 테스트를 추가했다. 해당 커밋 CI 결과는 실행 후 기록한다.
+
+## 2026-12-13 퀘스트 자동 기여도 1차 CI 검증
+
+- GitHub Actions run 48996860370 / commit a2b746ce613220cb4ae294cc469f69b21b3f8935: **1008 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test all passed.
+- 실제 퀘스트 연계 플레이어 공격의 피해량을 contribution score로 변환하는 통합 회귀 테스트를 추가했다. 후속 커밋 CI에서 검증한다.
+- 다수 전투 설계/연결 범위 문서가 추가되었다. 코드 구현 전까지 playable_beta=false 유지.

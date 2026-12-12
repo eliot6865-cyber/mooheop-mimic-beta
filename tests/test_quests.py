@@ -760,3 +760,66 @@ def test_quest_contribution_evidence_rejects_invalid_numeric_units():
     })
     with pytest.raises(ValueError, match="finite and non-negative"):
         refresh_quest_contributions_from_evidence(state, quest_id="quest-1")
+
+def test_quest_combat_damage_contribution_uses_real_quest_linked_combat_action(monkeypatch):
+    from app.domain.models import MartialArtRecord, TechniqueRecord
+    from app.domain.calendar import format_world_datetime
+    from app.services.combat import start_combat_encounter
+    from app.services.player_combat_actions import PlayerCombatActions
+    from app.services.session import GameSession
+
+    import app.services.player_combat_actions as combat_module
+
+    player = CharacterRecord(
+        character_id="player", name="주인공", realm="삼류", realm_stage="초입",
+        hp=100, mp=100, max_hp=100, max_mp=100, location="yard",
+        core_stats={"STR": 40, "AGI": 50, "STA": 40, "DUR": 30, "SENSE": 50},
+        martial_arts=[MartialArtRecord(
+            martial_art_id="player-sword", name="기초검법", category="검법",
+            martial_realm_stars=1, overall_mastery_stars=1,
+            techniques=[TechniqueRecord(
+                technique_id="slash", name="횡베기", kind="공격",
+                ap_cost=1, mp_cost=5, base_damage=20, mastery_stars=1,
+            )],
+        )],
+    )
+    npc = CharacterRecord(
+        character_id="npc-a", name="상대", realm="삼류", realm_stage="초입",
+        hp=100, mp=100, max_hp=100, max_mp=100, location="yard",
+        core_stats={"STR": 30, "AGI": 20, "STA": 30, "DUR": 20, "SENSE": 20},
+    )
+    state = GameState(
+        player=player, npcs=[npc],
+        quests=[QuestRecord(quest_id="quest-1", acceptance_mode="협력", status="모집중")],
+        world_tick_shijin=7,
+    )
+    state = accept_quest(state, quest_id="quest-1", character_id="player", current_shijin=7)
+    state = accept_quest(state, quest_id="quest-1", character_id="npc-a", current_shijin=7)
+    state = start_combat_encounter(
+        state, encounter_id="quest-fight", participant_ids=["player", "npc-a"],
+        turn_order=["player", "npc-a"], location_id="yard",
+        occurred_at=format_world_datetime(7), current_shijin=7,
+    )
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: upper - 1)
+    session = GameSession(state)
+    fought = PlayerCombatActions(session).attack(
+        encounter_id="quest-fight", target_id="npc-a",
+        martial_art_id="player-sword", technique_id="slash",
+        quest_id="quest-1", expected_world_tick=7,
+    )
+    action = fought.combat_actions[-1]
+    assert action.damage > 0
+    assert fought.events[-1].quest_id == "quest-1"
+    assert fought.events[-1].actor_id == "player"
+    fought = update_quest_participation(
+        fought, quest_id="quest-1", character_id="player", status="완료", current_shijin=7,
+    )
+    fought = update_quest_participation(
+        fought, quest_id="quest-1", character_id="npc-a", status="완료", current_shijin=7,
+    )
+    scored = refresh_quest_contributions_from_evidence(fought, quest_id="quest-1")
+    player_participation = next(
+        p for p in scored.quest_participations
+        if p.quest_id == "quest-1" and p.character_id == "player"
+    )
+    assert player_participation.contribution["combat"]["damage"] == 100.0
