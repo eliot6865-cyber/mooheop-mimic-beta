@@ -475,6 +475,8 @@ def initialize_campaign(payload: CampaignCreationRequest, request: Request) -> d
         def transition(current_state):
             if current_state.player is not None:
                 raise ValueError("campaign already initialized for this account")
+            if current_state.character_creation_draft is not None:
+                raise ValueError("character creation draft exists; confirm it before legacy initialization")
             if current_state.npcs or current_state.items or current_state.events:
                 raise ValueError("account session is not empty")
             return created_state
@@ -482,7 +484,7 @@ def initialize_campaign(payload: CampaignCreationRequest, request: Request) -> d
         session.apply(transition, expected_world_tick=0)
     except ValueError as exc:
         message = str(exc)
-        status_code = 409 if "already initialized" in message or "not empty" in message else 422
+        status_code = 409 if "already initialized" in message or "not empty" in message or "draft exists" in message else 422
         raise HTTPException(status_code=status_code, detail=message) from exc
 
     seeded_state = session.snapshot()

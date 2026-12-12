@@ -747,6 +747,11 @@ def test_authenticated_character_creation_draft_reroll_and_confirm_api(monkeypat
     loaded = client.get("/api/v1/character-creation/draft")
     assert loaded.status_code == 200
     assert loaded.json()["draft"]["draft_id"] == created.json()["draft"]["draft_id"]
+    legacy_bypass = client.post("/api/v1/campaign/initialize", json={
+        "background_id": "wudang_outer_disciple", "name": "다른 이름",
+        "age": 21, "gender": "남",
+    })
+    assert legacy_bypass.status_code == 409
 
     monkeypatch.setattr(actions_module.secrets, "randbelow", lambda upper: 0)
     rerolled = client.post("/api/v1/character-creation/draft/reroll", json={
