@@ -210,3 +210,62 @@ def test_quest_panel_exposes_only_the_authenticated_quest_acceptance_control():
     assert '"/api/v1/player/actions/accept-quest"' in javascript
     assert "playerReadModel.dashboard.world_clock.tick" in javascript
     assert "index !== 13" in javascript
+
+
+
+def test_player_can_voluntarily_abandon_only_their_own_active_quest(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.domain.models import CharacterRecord, GameState, QuestRecord
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+    from app.services.player_quest_actions import PlayerQuestActions
+    from app.services.session import GameSession
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player-a",
+            name="계정 A",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        quests=[QuestRecord(
+            quest_id="quest-1",
+            acceptance_mode="협력",
+            status="모집중",
+            objective="산길을 조사한다",
+        )],
+    )
+    session = registry.get_or_create("kakao:1001")
+    session._state = PlayerQuestActions(GameSession(state)).accept(
+        "quest-1", expected_world_tick=0,
+    )
+    config = kakao_auth.load_config()
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    abandoned = client.post(
+        "/api/v1/player/actions/abandon-quest",
+        json={"quest_id": "quest-1", "expected_world_tick": 0},
+    )
+    assert abandoned.status_code == 200
+    payload = abandoned.json()
+    assert payload["abandoned"] is True
+    assert payload["player"]["quest_journal"][0]["participation"]["status"] == "포기"
+    assert session.snapshot().quest_participations[0].status == "포기"
+
+    duplicate = client.post(
+        "/api/v1/player/actions/abandon-quest",
+        json={"quest_id": "quest-1", "expected_world_tick": 0},
+    )
+    assert duplicate.status_code == 422
