@@ -68,7 +68,7 @@ def test_character_roll_preview_uses_supplied_d100_without_committing_state():
     assert payload["talent"]["simultaneous_meditation_method_limit"] == 4
     assert payload["core_stats"]["STR"] == {"roll": 1, "value": 1}
     assert payload["core_stats"]["SENSE"] == {"roll": 100, "value": 100}
-    assert "constitution" in payload["unresolved_creation_fields"]
+    assert "constitution" not in payload["unresolved_creation_fields"]
     assert payload["hp_preview"] == {
         "sta_component": 100,
         "base_before_unresolved_bonuses": 200,
@@ -235,7 +235,8 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
     }
     assert payload["weapon_affinity"]["roll"] == 60
     assert payload["constitution_rarity"] == {
-        "roll": 35, "rarity": "일반", "subtype": None, "mechanical_effect": None,
+        "roll": 35, "rarity": "일반", "subtype": "평맥체",
+        "attribute": "중성", "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
     assert payload["yin_yang_tendency"] == {
         "roll": 80, "type": "편양", "rarity": "일반~희귀", "mechanical_effect": None,
@@ -271,15 +272,17 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     assert 'id="player-recovery-form"' in page.text
     assert "/api/v1/player/actions/recover" in script.text
     assert 'id="campaign-create-form"' in page.text
-    assert "/api/v1/campaign/initialize" in script.text
-    assert "초기 NPC" in script.text
-    assert "세력" in script.text
-    assert "SQLite 자동 저장" in script.text
-    assert "재시작 복원은 검증 대기" in script.text
+    assert "/api/v1/character-creation/draft" in script.text
+    assert "/api/v1/character-creation/draft/reroll" in script.text
+    assert "/api/v1/character-creation/confirm" in script.text
+    assert "캐릭터 생성 완료" in script.text
+    assert "SQLite 자동 저장" in page.text
+    assert "재시작 복원은 검증 대기" in page.text
     assert 'id="random-character-roll"' in page.text
     assert 'id="character-roll-preview-form"' in page.text
     assert "const renderCharacterPreview" in script.text
-    assert script.text.count("renderCharacterPreview(result)") == 2
+    assert "renderCharacterPreview(payload.preview, true)" in script.text
+    assert "renderCharacterPreview(result)" in script.text
     assert "/api/v1/character/roll-preview/random" in script.text
     assert "/api/v1/character/roll-preview" in script.text
 
@@ -314,7 +317,8 @@ def test_character_preview_classifies_constitution_rarity_but_preserves_unknown_
     assert response.status_code == 200
     payload = response.json()
     assert payload["constitution_rarity"] == {
-        "roll": 1, "rarity": "일반", "subtype": None, "mechanical_effect": None,
+        "roll": 1, "rarity": "일반", "subtype": "평맥체",
+        "attribute": "중성", "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
     assert payload["yin_yang_tendency"] == {
         "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": None,
@@ -351,7 +355,7 @@ def test_character_preview_reports_resolution_status_without_promoting_raw_rolls
     assert status["talent"]["status"] == "resolved"
     assert status["core_stats"]["status"] == "resolved"
     assert status["weapon_affinity"]["status"] == "resolved"
-    assert status["constitution"]["status"] == "rarity_classified_subtype_unresolved"
+    assert status["constitution"]["status"] == "resolved"
     assert status["yin_yang"]["status"] == "resolved_type_effect_unresolved"
     assert status["realm_and_substage"]["status"] == "unresolved"
     assert status["hp_and_mp"]["status"] == "partial"
