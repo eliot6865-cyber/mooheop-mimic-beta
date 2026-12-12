@@ -640,3 +640,45 @@ def test_attacker_yin_yang_tendency_changes_damage_and_is_recorded_in_event():
     assert aligned_result.combat_actions[-1].damage >= neutral_result.combat_actions[-1].damage
     event = next(item for item in aligned_result.events if item.event_id == "event-attack")
     assert event.conditions[0]["attacker_yin_yang_affinity"]["damage_multiplier"] == 1.06
+
+def test_one_player_against_two_npcs_resolves_individual_turns_until_enemy_side_falls():
+    player = fighter("player", "甲", arts=[attacking_art()])
+    npc_a = fighter("npc-a", "乙", hp=1, arts=[attacking_art()])
+    npc_b = fighter("npc-b", "丙", hp=1, arts=[attacking_art()])
+    state = GameState(player=player, npcs=[npc_a, npc_b], world_tick_shijin=1)
+    state = start_combat_encounter(
+        state, encounter_id="multi-fight",
+        participant_ids=["player", "npc-a", "npc-b"],
+        turn_order=["player", "npc-a", "npc-b"],
+        side_by_participant={
+            "player": "player-side", "npc-a": "opponent-side", "npc-b": "opponent-side",
+        },
+        location_id="yard", occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+    )
+
+    def act(current, action_id, event_id, actor_id, target_id):
+        return resolve_attack_action(
+            current, action_id=action_id, encounter_id="multi-fight",
+            actor_id=actor_id, target_id=target_id,
+            martial_art_id="art-sword", technique_id="tech-slash",
+            hit_roll=100, critical_roll=100, evasion_selected=False, evasion_roll=None,
+            event_id=event_id, occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+        )
+
+    state = act(state, "action-player-a", "event-player-a", "player", "npc-a")
+    encounter = state.combat_encounters[0]
+    assert next(npc for npc in state.npcs if npc.character_id == "npc-a").hp == 0
+    assert encounter.status == "진행중"
+    assert encounter.current_actor_id == "npc-b"
+
+    state = act(state, "action-b-player", "event-b-player", "npc-b", "player")
+    assert state.combat_encounters[0].status == "진행중"
+    assert state.combat_encounters[0].current_actor_id == "player"
+
+    state = act(state, "action-player-b", "event-player-b", "player", "npc-b")
+    encounter = state.combat_encounters[0]
+    assert next(npc for npc in state.npcs if npc.character_id == "npc-b").hp == 0
+    assert encounter.status == "종료"
+    assert encounter.winner_id == "player"
+    assert encounter.winner_side_id == "player-side"
+    assert len(state.combat_actions) == 3
