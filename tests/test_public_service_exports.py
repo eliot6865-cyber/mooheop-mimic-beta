@@ -8,6 +8,7 @@ def test_game_session_and_player_action_adapters_are_public_services():
         "GameSession",
         "create_unverified_save_record",
         "restore_verified_game_state",
+        "restore_verified_save_record",
         "PlayerCombatActions",
         "PlayerCurrencyActions",
         "PlayerFamilyActions",
