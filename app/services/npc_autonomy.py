@@ -1995,6 +1995,9 @@ def execute_npc_schedule(
         npc_schedules=updated_schedules,
         schedule_executions=[*state.schedule_executions, execution],
         npc_goals=updated_goals,
+        npc_travels=updated_travels,
+        opportunities=updated_opportunities,
+        npc_messages=updated_messages,
     )
 
     # An NPC is completed only when the existing actor-scoped evidence evaluator
@@ -2044,12 +2047,7 @@ def execute_npc_schedule(
                         current_shijin=current_shijin,
                     )
 
-    return _replace_state(
-        updated_state,
-        npc_travels=updated_travels,
-        opportunities=updated_opportunities,
-        npc_messages=updated_messages,
-    )
+    return updated_state
 
 
 def run_due_npc_schedules(
