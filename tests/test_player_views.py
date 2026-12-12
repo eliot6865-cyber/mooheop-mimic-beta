@@ -417,3 +417,48 @@ def test_player_character_sheet_detaches_all_nested_mutable_character_fields():
     assert state.player.meridians_dantian == {"단전": {"상태": "안정"}}
     assert state.player.injuries == [{"body_part": "왼팔", "severity": "경미"}]
     assert state.player.status_conditions == [{"condition_id": "tired", "name": "피로"}]
+
+
+def test_player_chronicle_excludes_explicitly_private_events():
+    state = base_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "events": [
+            EventRecord(
+                event_id="public-related",
+                occurred_at="시각",
+                related_entities=["player"],
+                event_type="공개 사건",
+                result="공개된 결과",
+                information_visibility="공개",
+            ),
+            EventRecord(
+                event_id="private-related",
+                occurred_at="시각",
+                related_entities=["player"],
+                event_type="비공개 사건",
+                result="숨겨진 결과",
+                information_visibility="비공개",
+            ),
+            EventRecord(
+                event_id="private-witness",
+                occurred_at="시각",
+                witnesses=["player"],
+                event_type="비공개 목격",
+                result="숨겨진 목격 내용",
+                information_visibility="비공개",
+            ),
+            EventRecord(
+                event_id="legacy-unknown",
+                occurred_at="시각",
+                related_entities=["player"],
+                event_type="기존 공개 범위 미지정 기록",
+                result="기존 기록",
+            ),
+        ],
+    })
+
+    chronicle = get_player_read_model(state)["chronicle"]
+    assert {event["event_id"] for event in chronicle} == {
+        "public-related", "legacy-unknown"
+    }
