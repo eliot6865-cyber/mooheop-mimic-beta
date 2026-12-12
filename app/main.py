@@ -133,8 +133,9 @@ def campaign_blueprint() -> dict:
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
-        "authenticated_account_session_api_binding": "카카오 인증은 구현했으나, 공개 플레이어/세션 API와 계정 런타임 연결은 기존 공개 API 경계 테스트가 허용하는 통합 단계에서 연결해야 합니다.",
-        "durable_session_action_commits": "계정별 GameSession 서비스 기반은 있으나, 인증 계정에 대한 HTTP 행동 처리·영속 저장·검증 저장본 재시작 복원이 남아 있습니다.",
+        "authenticated_account_identity": "카카오 인증은 구현했으나, 인증 계정을 게임 런타임에 연결하는 공개 API 통합은 아직 완료되지 않았습니다.",
+        "player_read_api_session_binding": "플레이어 읽기 API는 기존 공개 API 경계 및 인증 세션 선택 계약을 충족한 뒤 연결해야 합니다.",
+        "durable_session_action_commits": "계정별 GameSession 서비스 기반은 있으나, 인증 계정 HTTP 행동 처리·영속 저장·검증 저장본 재시작 복원이 남아 있습니다.",
         "character_creation_rules_incomplete": "체질·음양 분류, 초기 경지·MP·경맥/단전, 출신·시작 위치 규칙이 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "확정된 캐릭터로 초기 캠페인과 세계 상태를 생성해야 합니다.",
         "gameplay_action_api_and_ui_integration": "전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
