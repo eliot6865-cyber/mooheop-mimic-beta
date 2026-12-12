@@ -329,6 +329,20 @@ def test_general_enemy_group_turn_batches_misses_until_a_player_defense_is_neede
     assert encounter.pending_attack.actor_id == "npc-b"
     assert encounter.pending_attack.target_id == "player"
 
+    monkeypatch.setattr(actions_module.secrets, "randbelow", lambda upper: 99)
+    defended = PlayerCombatActions(session).respond_to_npc_attack(
+        encounter_id="group-turn-fight",
+        response="stand",
+        expected_world_tick=7,
+    )
+    assert defended.combat_encounters[0].current_actor_id == "npc-c"
+    continued = PlayerCombatActions(session).take_npc_turn(
+        encounter_id="group-turn-fight",
+        expected_world_tick=7,
+    )
+    assert continued.combat_encounters[0].pending_attack is not None
+    assert continued.combat_encounters[0].pending_attack.actor_id == "npc-c"
+
 
 def test_player_combat_history_includes_group_action_summaries_and_all_battle_actions():
     from app.services.player_views import get_player_combat_history
