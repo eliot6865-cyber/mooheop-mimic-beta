@@ -67,3 +67,14 @@
 
 - The save builder revalidates the mutable GameState instance before copying it, so post-construction in-memory mutation cannot bypass the canonical model checks.
 - `restore_verified_save_record` validates a detached SaveRecord directly; the store-loading wrapper delegates to this same gate.
+
+
+## Authenticated account autosave integration (2026-12-12)
+
+- The application configures a persistent file-backed SQLite database at `WUXIA_SAVE_DB_PATH`, defaulting to `data/wuxia_saves.sqlite3`.
+- Authenticated `GameSession` instances receive the shared `SQLiteSaveStore` and a server-side snapshot factory. Every successful committed session transition (including first campaign creation and canonical world-time advancement) is appended before the in-memory state is replaced.
+- Save IDs are UUIDv4; versions increase per account; each snapshot links to the preceding snapshot with `parent_save_id`. Every automatic snapshot is explicitly `미검증`; no application code can promote it.
+- A process restart that finds a prior account snapshot refuses to create an empty session or activate the unverified state. The API returns HTTP 503 until a verified restoration path is available. This prevents silent loss/overwrite and prevents unverified state activation.
+- This is durable local persistence, not a complete recovery workflow. Production deployment must provide persistent writable storage and a single application worker/process until a shared concurrency model is implemented. Ephemeral hosting disks do not provide durability.
+- The external validator, verified save activation, and rollback remain open blockers.
+- Regression coverage: `tests/test_account_runtime.py`, campaign API tests, and session/persistence suites.
