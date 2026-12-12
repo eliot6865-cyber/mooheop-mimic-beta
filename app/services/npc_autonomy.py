@@ -43,6 +43,156 @@ def _location_id(location) -> str | None:
     return None
 
 
+NPC_MARRIAGE_MIN_AGE = 16
+NPC_MARRIAGE_MUTUAL_AFFECTION_THRESHOLD = 80
+
+
+def _npc_marriage_is_eligible(
+    state: GameState,
+    first_id: str,
+    second_id: str,
+) -> bool:
+    if first_id == second_id:
+        return False
+    by_id = {npc.character_id: npc for npc in state.npcs}
+    first, second = by_id.get(first_id), by_id.get(second_id)
+    if first is None or second is None:
+        return False
+    if (
+        isinstance(first.age, bool) or not isinstance(first.age, int)
+        or isinstance(second.age, bool) or not isinstance(second.age, int)
+        or first.age < NPC_MARRIAGE_MIN_AGE
+        or second.age < NPC_MARRIAGE_MIN_AGE
+    ):
+        return False
+    if _npc_is_unable_to_act(state, first) or _npc_is_unable_to_act(state, second):
+        return False
+    if any(
+        travel.npc_id in {first_id, second_id} and travel.status == "이동중"
+        for travel in state.npc_travels
+    ):
+        return False
+    first_location = _location_id(first.location)
+    if first_location is None or first_location != _location_id(second.location):
+        return False
+    actively_married = {
+        partner_id
+        for family in state.families
+        for marriage in family.marriages
+        if marriage.status == "혼인"
+        for partner_id in marriage.partner_ids
+    }
+    if first_id in actively_married or second_id in actively_married:
+        return False
+    affection = {
+        (record.subject_id, record.target_id): record.affection
+        for record in state.relationships
+    }
+    threshold = NPC_MARRIAGE_MUTUAL_AFFECTION_THRESHOLD
+    return (
+        affection.get((first_id, second_id)) is not None
+        and affection.get((second_id, first_id)) is not None
+        and affection[(first_id, second_id)] >= threshold
+        and affection[(second_id, first_id)] >= threshold
+    )
+
+
+def generate_npc_marriage_goals(
+    state: GameState,
+    *,
+    current_shijin: int,
+    occurred_at: str | None = None,
+) -> GameState:
+    """Create mutual-interest marriage goals for eligible adult NPC pairs.
+
+    This first family-life policy uses adulthood, mutual affection, shared
+    location, and existing family status; it does not involve the player.
+    """
+    if (
+        isinstance(current_shijin, bool)
+        or not isinstance(current_shijin, int)
+        or current_shijin != state.world_tick_shijin
+    ):
+        raise ValueError("NPC marriage planning must use the current world clock")
+
+    existing_goal_ids = {goal.goal_id for goal in state.npc_goals}
+    existing_event_ids = {event.event_id for event in state.events}
+    existing_pairs = {
+        (min(goal.npc_id, goal.target_id), max(goal.npc_id, goal.target_id))
+        for goal in state.npc_goals
+        if goal.action_type == "marry"
+        and goal.status in {"활성", "계획됨"}
+        and goal.target_id is not None
+    }
+    new_goals = list(state.npc_goals)
+    new_events = []
+    engaged_npcs = set()
+    npcs = sorted(state.npcs, key=lambda item: item.character_id)
+    for index, first in enumerate(npcs):
+        for second in npcs[index + 1:]:
+            pair = (first.character_id, second.character_id)
+            if first.character_id in engaged_npcs or second.character_id in engaged_npcs:
+                continue
+            if pair in existing_pairs or not _npc_marriage_is_eligible(
+                state, first.character_id, second.character_id
+            ):
+                continue
+            prior_revisions = sum(
+                1 for goal in new_goals
+                if goal.action_type == "marry"
+                and goal.npc_id == first.character_id
+                and goal.target_id == second.character_id
+            )
+            revision = prior_revisions + 1
+            goal_id = (
+                f"npc-auto:{first.character_id}:marriage:"
+                f"{second.character_id}:{revision}"
+            )
+            event_id = f"{goal_id}:source"
+            if goal_id in existing_goal_ids or event_id in existing_event_ids:
+                continue
+            if not isinstance(occurred_at, str) or not occurred_at.strip():
+                raise ValueError("calendar timestamp is required for autonomous marriage goal creation")
+            goal = NpcGoalRecord(
+                goal_id=goal_id,
+                npc_id=first.character_id,
+                goal_type="혼인",
+                description=f"{first.character_id}와 {second.character_id}의 혼인 관계를 맺는다",
+                priority=55,
+                urgency=55,
+                created_at_shijin=current_shijin,
+                action_type="marry",
+                target_id=second.character_id,
+                precondition_key="marriage_ready",
+                source_event_id=event_id,
+                status="활성",
+            )
+            new_goals.append(goal)
+            new_events.append(
+                EventRecord(
+                    event_id=event_id,
+                    occurred_at=occurred_at,
+                    location=_location_id(first.location),
+                    cause="성년·상호 호감·동일 장소 조건에 따른 NPC 자율 혼인 목표",
+                    related_entities=[first.character_id, second.character_id, goal_id],
+                    event_type="NPC 혼인 목표 생성",
+                    result="혼인 목표",
+                )
+            )
+            existing_goal_ids.add(goal_id)
+            existing_event_ids.add(event_id)
+            existing_pairs.add(pair)
+            engaged_npcs.update(pair)
+
+    if not new_events:
+        return state
+    return _replace_state(
+        state,
+        npc_goals=new_goals,
+        events=[*state.events, *new_events],
+    )
+
+
 def _shortest_route_path(
     adjacency: dict[str, list[TravelRouteRecord]],
     origin_location_id: str,
