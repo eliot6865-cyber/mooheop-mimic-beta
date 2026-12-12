@@ -619,7 +619,7 @@ class CombatActionRecord(CanonicalModel):
             if self.evasion_succeeded is not None or self.defender_ap_spent != 0 or self.evasion_roll is not None:
                 raise ValueError("non-attempted evasion cannot have a result, roll, or AP cost")
         else:
-            if not self.evasion_selected or self.evasion_succeeded is None or self.defender_ap_spent != 1 or self.evasion_roll is None:
+            if not self.evasion_selected or self.evasion_succeeded is None or self.defender_ap_spent < 1 or self.evasion_roll is None:
                 raise ValueError("attempted evasion requires selection, a roll, a result, and one AP")
         if not self.hit and (self.critical or self.damage != 0 or self.evasion_attempted):
             raise ValueError("a missed attack cannot crit, deal damage, or trigger evasion")
