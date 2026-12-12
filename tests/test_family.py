@@ -236,3 +236,28 @@ def test_game_state_rejects_parent_born_after_recorded_child():
             "player": changed_player,
             "world_tick_shijin": 12,
         })
+
+
+
+def test_game_state_rejects_family_head_that_disagrees_with_succession_history():
+    state = create_family(
+        _state(), family_id="f-head-history", name="가문", founder_id="a",
+        event=_event("head-family", "가문 창설", "a"), current_shijin=10,
+    )
+    state = record_marriage(
+        state, family_id="f-head-history", marriage_id="head-marriage",
+        partner_ids=["a", "c"],
+        event=_event("head-marriage-event", "혼인", "a", "c"), current_shijin=10,
+    )
+    state = record_succession(
+        state, family_id="f-head-history", succession_id="head-succession",
+        predecessor_id="a", successor_id="c",
+        event=_event("head-succession-event", "가주 승계", "a", "c"),
+        current_shijin=10,
+    )
+    tampered_family = state.families[0].model_copy(update={"head_id": "a"}).model_dump()
+    with pytest.raises(ValueError, match="head does not match its succession history"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "families": [tampered_family],
+        })
