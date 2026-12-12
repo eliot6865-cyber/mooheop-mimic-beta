@@ -108,3 +108,6 @@ NPC 혼인 의사 판단은 월드 시계에서 각 당사자가 독립적으로
 - 남은 차단: 부상·상태 이상 전체 수명주기, 막기·흘리기·반격의 실제 초식 연결, NPC 범용 목표 매핑, 잔여 UI/도감/이미지/인벤토리 상호작용, 외부 운영 환경에서의 검증·영속 저장·백업/복원.
 - 무료 호스팅 후보 재검토 결과, 영속 디스크가 없거나 결제 수단/유료 저장/production 제한이 있는 후보뿐이라 사용자 0원 조건을 안전하게 충족하는 호스팅은 아직 확인되지 않았다. 상세 근거는 docs/FREE_DEPLOYMENT_PREPARATION.md 참조.
 - playable_beta=false. PR #1 Draft + Open 유지, 사용자 승인 없이 병합/공개 배포하지 않는다.
+
+
+2026-12-13 부상 판정 1차 연결 CI run 49005565320: **1,058 passed / 0 failed**. 플레이어/NPC 간 실제 전투 피해에 서버 권위 부상 D100, 부위 D100, 반복 부위 악화 및 심각 부위 전투 불능 판정을 연결했다. 브라우저 JavaScript syntax, Docker build, container startup, /health smoke test 통과. 세부 규칙은 docs/INJURY_IMPLEMENTATION.md, 진행률은 docs/PROGRESS_LEDGER.md 기준 **86.1%**다. 부위별 능력치 효과, 출혈·내상·장기 손상, 시진별 악화, 치료 수단/API/UI, NPC-NPC 전체 피해 경로는 미완료이며 playable_beta=false를 유지한다.
