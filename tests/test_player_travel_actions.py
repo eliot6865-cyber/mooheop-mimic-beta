@@ -3,7 +3,8 @@ from decimal import Decimal
 
 import pytest
 
-from app.domain.models import CharacterRecord, GameState
+from app.domain.calendar import format_world_datetime
+from app.domain.models import CharacterRecord, GameState, ItemRecord
 from app.domain.npc_models import TravelRouteRecord, TravelSegmentRecord
 from app.services.npc_autonomy import advance_world_time
 from app.services.player_travel_actions import PlayerTravelActions
@@ -48,10 +49,18 @@ def test_player_travel_starts_on_server_selected_route_and_arrives_with_world_cl
     assert travel.status == "이동중"
     assert travel.route_ids == ["origin-destination"]
     assert travel.speed_multiplier == Decimal("1")
-    halfway = advance_world_time(started, 1)
+    halfway = advance_world_time(
+        started, elapsed_shijin=1,
+        occurred_at_by_tick={1: format_world_datetime(1)},
+        world_preconditions_by_tick={},
+    )
     assert halfway.player.location == "origin"
     assert halfway.player_travels[0].elapsed_shijin == 1
-    arrived = advance_world_time(halfway, 1)
+    arrived = advance_world_time(
+        halfway, elapsed_shijin=1,
+        occurred_at_by_tick={2: format_world_datetime(2)},
+        world_preconditions_by_tick={},
+    )
     assert arrived.player.location == "destination"
     assert arrived.player_travels[0].status == "도착"
     assert any(event.event_type == "플레이어 이동 도착" for event in arrived.events)
@@ -79,7 +88,15 @@ def test_player_cannot_start_travel_twice_and_unknown_carried_weight_blocks_it()
     with pytest.raises(ValueError, match="already traveling"):
         actions.start_travel("destination", expected_world_tick=0)
 
-    unknown_weight_session = travel_session(strength=0)
+    unknown_weight_session = travel_session()
+    state = unknown_weight_session.snapshot()
+    unknown_item = ItemRecord(
+        item_id="unknown-weight", category="잡화", name="무게 미상 물품",
+        quantity=1, weight="unknown", owner_id="player", holder_id="player",
+    )
+    unknown_weight_session = GameSession(GameState.model_validate({
+        **state.model_dump(), "items": [unknown_item.model_dump()],
+    }))
     with pytest.raises(ValueError, match="carried weight is indeterminate"):
         PlayerTravelActions(unknown_weight_session).start_travel("destination", expected_world_tick=0)
     assert unknown_weight_session.snapshot().world_tick_shijin == 0
