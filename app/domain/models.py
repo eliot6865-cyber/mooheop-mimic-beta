@@ -1874,7 +1874,17 @@ class GameState(CanonicalModel):
                 raise ValueError(f"death {death.death_id} has an invalid death event")
             if death.inherited_by is not None:
                 heir = characters.get(death.inherited_by)
-                if heir is None or heir.hp == 0:
+                eligible_family_members = {
+                    member_id
+                    for family in self.families
+                    if death.character_id in family.member_ids
+                    for member_id in family.member_ids
+                }
+                if (
+                    heir is None
+                    or heir.hp == 0
+                    or death.inherited_by not in eligible_family_members
+                ):
                     raise ValueError(f"death {death.death_id} has an invalid inheritance recipient")
         for character in self.npcs:
             if (
