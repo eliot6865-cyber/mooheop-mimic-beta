@@ -39,10 +39,34 @@ def calculate_market_price_wen(
         raise ValueError("regional price index must be from 50 to 150 percent")
 
     pressure_percent = 100 + demand_index - supply_index
-    combined_percent = pressure_percent * regional_price_index_percent / 100
-    bounded_percent = min(200, max(50, combined_percent))
-    quote = Decimal(base_price_wen) * Decimal(str(bounded_percent)) / Decimal(100)
+    combined_percent = Decimal(pressure_percent) * Decimal(regional_price_index_percent) / Decimal(100)
+    bounded_percent = min(Decimal(200), max(Decimal(50), combined_percent))
+    quote = Decimal(base_price_wen) * bounded_percent / Decimal(100)
     return max(1, int(quote.to_integral_value(rounding=ROUND_CEILING)))
 
 
-__all__ = ["calculate_market_price_wen"]
+def calculate_barter_value_delta_wen(
+    *,
+    offered_values_wen: list[int],
+    requested_values_wen: list[int],
+) -> int:
+    """Compare explicit item values; positive means the offer side gives more.
+
+    This reports only the arithmetic difference. It does not decide whether
+    either party accepts the exchange or add an inferred balancing payment.
+    """
+    for name, values in (
+        ("offered_values_wen", offered_values_wen),
+        ("requested_values_wen", requested_values_wen),
+    ):
+        if not isinstance(values, list) or not values:
+            raise ValueError(f"{name} must be a non-empty list")
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value <= 0
+            for value in values
+        ):
+            raise ValueError(f"{name} must contain positive integer values")
+    return sum(offered_values_wen) - sum(requested_values_wen)
+
+
+__all__ = ["calculate_market_price_wen", "calculate_barter_value_delta_wen"]

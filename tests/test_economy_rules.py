@@ -54,3 +54,38 @@ def test_market_quote_rounds_up_to_whole_wen():
 def test_market_quote_rejects_invalid_inputs(kwargs):
     with pytest.raises(ValueError):
         calculate_market_price_wen(**kwargs)
+
+
+from app.rules.economy import calculate_barter_value_delta_wen
+
+
+def test_barter_value_delta_compares_explicit_item_valuations():
+    assert calculate_barter_value_delta_wen(
+        offered_values_wen=[4_000, 3_000],
+        requested_values_wen=[5_000],
+    ) == 2_000
+    assert calculate_barter_value_delta_wen(
+        offered_values_wen=[2_500],
+        requested_values_wen=[1_000, 1_500],
+    ) == 0
+    assert calculate_barter_value_delta_wen(
+        offered_values_wen=[1_000],
+        requested_values_wen=[3_000],
+    ) == -2_000
+
+
+@pytest.mark.parametrize(
+    "offered,requested",
+    [
+        ([], [100]),
+        ([100], []),
+        ([True], [100]),
+        ([100], [0]),
+        ([1.5], [100]),
+    ],
+)
+def test_barter_value_delta_rejects_missing_or_invalid_valuations(offered, requested):
+    with pytest.raises(ValueError):
+        calculate_barter_value_delta_wen(
+            offered_values_wen=offered, requested_values_wen=requested,
+        )
