@@ -847,3 +847,9 @@
 - 공개 import 경로 회귀 테스트를 추가했다.
 - GitHub Actions 최신 실행 `48944898825`: **635 passed, 0 failed, 1 warning**. 경고는 Starlette/httpx 테스트 클라이언트 deprecation이다.
 - PR #1은 Draft 상태로 유지하며 병합하지 않았다.
+
+
+## 달력 기반 나이 진행 회귀 검증 보강 (2026-12-12)
+
+- 세계 시계의 나이 진행에서 잘못된 시진 입력(bool·음수·실수), 달력상 나이보다 큰 기존 나이, 이미 사용된 생일 사건 ID를 거부하는 테스트를 추가했다.
+- GitHub Actions 실행 `48945071819`: **640 passed, 0 failed, 1 warning**.
