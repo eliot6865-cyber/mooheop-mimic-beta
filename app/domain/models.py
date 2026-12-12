@@ -20,6 +20,7 @@ from app.domain.npc_models import (
     NpcGoalRecord,
     NpcScheduleRecord,
     NpcTravelRecord,
+    PlayerTravelRecord,
     OpportunityRecord,
     ScheduleExecutionRecord,
     TravelRouteRecord,
@@ -693,6 +694,7 @@ class GameState(CanonicalModel):
     records_and_codex: dict[str, Any] = Field(default_factory=dict)
     travel_routes: list[TravelRouteRecord] = Field(default_factory=list)
     npc_travels: list[NpcTravelRecord] = Field(default_factory=list)
+    player_travels: list[PlayerTravelRecord] = Field(default_factory=list)
     npc_schedules: list[NpcScheduleRecord] = Field(default_factory=list)
     npc_goals: list[NpcGoalRecord] = Field(default_factory=list)
     schedule_executions: list[ScheduleExecutionRecord] = Field(default_factory=list)
@@ -775,6 +777,8 @@ class GameState(CanonicalModel):
         ]
         route_ids = [route.route_id for route in self.travel_routes]
         travel_ids = [travel.travel_id for travel in self.npc_travels]
+        player_travel_ids = [travel.travel_id for travel in self.player_travels]
+        travel_ids.extend(player_travel_ids)
         schedule_ids = [schedule.schedule_id for schedule in self.npc_schedules]
         npc_goal_ids = [goal.goal_id for goal in self.npc_goals]
         schedule_event_ids = [schedule.event_id for schedule in self.npc_schedules]
@@ -1189,6 +1193,56 @@ class GameState(CanonicalModel):
         for route in self.travel_routes:
             if route.origin_location_id == route.destination_location_id:
                 raise ValueError(f"route {route.route_id} origin and destination must differ")
+
+        active_player_travels = [travel for travel in self.player_travels if travel.status == "이동중"]
+        if len(active_player_travels) > 1:
+            raise ValueError("the player cannot have multiple active travel records")
+        for travel in self.player_travels:
+            if self.player is None or travel.player_id != self.player.character_id:
+                raise ValueError("player travel must reference the current player")
+            if travel.started_at_shijin + travel.elapsed_shijin > self.world_tick_shijin:
+                raise ValueError(f"player travel {travel.travel_id} is ahead of the world clock")
+            if travel.status == "이동중" and travel.started_at_shijin + travel.elapsed_shijin != self.world_tick_shijin:
+                raise ValueError(f"active player travel {travel.travel_id} is behind the world clock")
+            if not set(travel.route_ids).issubset(routes_by_id):
+                raise ValueError(f"player travel {travel.travel_id} references an unknown route")
+            route_chain = [routes_by_id[route_id] for route_id in travel.route_ids]
+            if route_chain[0].origin_location_id != travel.origin_location_id or route_chain[-1].destination_location_id != travel.destination_location_id:
+                raise ValueError(f"player travel {travel.travel_id} route chain endpoints do not match")
+            if any(left.destination_location_id != right.origin_location_id for left, right in zip(route_chain, route_chain[1:])):
+                raise ValueError(f"player travel {travel.travel_id} route chain is not contiguous")
+            original_segments = [segment for route in route_chain for segment in route.segments]
+            if len(original_segments) != len(travel.segments):
+                raise ValueError(f"player travel {travel.travel_id} segment count does not match its route chain")
+            for original, adjusted in zip(original_segments, travel.segments):
+                if (
+                    original.origin_location_id != adjusted.origin_location_id
+                    or original.destination_location_id != adjusted.destination_location_id
+                    or original.distance_li != adjusted.distance_li
+                    or original.travel_mode != adjusted.travel_mode
+                ):
+                    raise ValueError(f"player travel {travel.travel_id} segment does not match its canonical route")
+            synthetic_route = TravelRouteRecord(
+                route_id=travel.travel_id,
+                origin_location_id=travel.origin_location_id,
+                destination_location_id=travel.destination_location_id,
+                segments=travel.segments,
+            )
+            expected_location, expected_distance, expected_status = calculate_travel_progress(
+                synthetic_route, travel.elapsed_shijin,
+            )
+            if travel.current_location_id != expected_location or travel.distance_traveled_li != expected_distance:
+                raise ValueError(f"player travel {travel.travel_id} progress does not match elapsed time")
+            if travel.status == "도착" and expected_status != "도착":
+                raise ValueError(f"player travel {travel.travel_id} arrival status is invalid")
+            if travel.status == "이동중":
+                if self.player.location != travel.current_location_id and not (
+                    isinstance(self.player.location, dict)
+                    and self.player.location.get("location_id") == travel.current_location_id
+                ):
+                    raise ValueError("active player travel location must match the player's current location")
+                if any(encounter.status == "진행중" and self.player.character_id in encounter.participant_ids for encounter in self.combat_encounters):
+                    raise ValueError("player cannot be in active combat while traveling")
 
         active_travel_npc_ids = [
             travel.npc_id for travel in self.npc_travels if travel.status == "이동중"

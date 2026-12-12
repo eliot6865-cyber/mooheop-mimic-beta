@@ -94,6 +94,57 @@ class NpcTravelRecord(NpcModel):
         return value
 
 
+class PlayerTravelRecord(NpcModel):
+    """One player trip over a flattened, encumbrance-adjusted route path."""
+
+    travel_id: str = Field(min_length=1)
+    player_id: str = Field(min_length=1)
+    route_ids: list[str] = Field(min_length=1)
+    origin_location_id: str = Field(min_length=1)
+    destination_location_id: str = Field(min_length=1)
+    segments: list[TravelSegmentRecord] = Field(min_length=1)
+    started_at_shijin: StrictInt = Field(ge=0)
+    elapsed_shijin: StrictInt = Field(ge=0)
+    current_location_id: str = Field(min_length=1)
+    distance_traveled_li: Decimal = Field(ge=0)
+    speed_multiplier: Decimal = Field(gt=0)
+    status: Literal["이동중", "도착", "중단"]
+
+    @field_validator("distance_traveled_li", "speed_multiplier", mode="before")
+    @classmethod
+    def reject_boolean_player_travel_decimal(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("player travel decimal values must be finite numbers")
+        return value
+
+    @field_validator("distance_traveled_li", "speed_multiplier")
+    @classmethod
+    def require_finite_player_travel_decimal(cls, value: Decimal) -> Decimal:
+        if not value.is_finite():
+            raise ValueError("player travel decimal values must be finite")
+        return value
+
+    @model_validator(mode="after")
+    def validate_player_travel_path(self) -> "PlayerTravelRecord":
+        if self.origin_location_id == self.destination_location_id:
+            raise ValueError("player travel origin and destination must differ")
+        if self.segments[0].origin_location_id != self.origin_location_id:
+            raise ValueError("first player travel segment must start at the trip origin")
+        if self.segments[-1].destination_location_id != self.destination_location_id:
+            raise ValueError("last player travel segment must end at the trip destination")
+        for previous, following in zip(self.segments, self.segments[1:]):
+            if previous.destination_location_id != following.origin_location_id:
+                raise ValueError("player travel segments must be contiguous")
+        total_time = sum(segment.travel_time_shijin for segment in self.segments)
+        if self.elapsed_shijin > total_time:
+            raise ValueError("player travel elapsed time cannot exceed total route time")
+        if self.status == "도착" and self.elapsed_shijin != total_time:
+            raise ValueError("arrived player travel must complete the full route")
+        if self.status == "이동중" and self.elapsed_shijin >= total_time:
+            raise ValueError("active player travel must have remaining route time")
+        return self
+
+
 class NpcGoalRecord(NpcModel):
     """A scored, event-sourced NPC objective that can create one scheduled action."""
 
