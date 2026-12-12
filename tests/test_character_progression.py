@@ -8,6 +8,8 @@ from app.rules.calculations import (
 )
 from app.services.character_progression import (
     apply_core_stat_xp,
+    apply_calculated_max_hp,
+    apply_calculated_max_mp,
     apply_permanent_max_hp_change,
     apply_hp_recovery,
     apply_mp_recovery,
@@ -195,6 +197,51 @@ def test_stat_xp_progress_rejects_zero_permanent_stat():
     with pytest.raises(ValueError, match="positive integer"):
         calculate_stat_xp_progress(0, 0, 0)
 
+
+
+def test_calculated_max_hp_is_persisted_and_applies_permanent_delta():
+    original = CharacterRecord(
+        character_id="calculated-hp",
+        name="최대 HP 계산",
+        realm="삼류",
+        realm_stage="초입",
+        hp=50,
+        max_hp=100,
+        core_stats={
+            "STR": 20,
+            "AGI": 20,
+            "STA": 20,
+            "DUR": 20,
+            "SENSE": 20,
+        },
+    )
+    updated = apply_calculated_max_hp(
+        original, constitution_bonus=0, permanent_hp_bonus=0,
+    )
+    assert updated.max_hp == 145
+    assert updated.hp == 95
+    assert original.max_hp == 100
+    assert original.hp == 50
+
+
+def test_calculated_max_mp_is_persisted_from_explicit_capacities_or_method_override():
+    original = CharacterRecord(
+        character_id="calculated-mp",
+        name="최대 MP 계산",
+        realm="이류",
+        realm_stage="완숙",
+        mp=20,
+    )
+    calculated = apply_calculated_max_mp(
+        original, meridian_capacity=10, dantian_capacity=15,
+    )
+    assert calculated.max_mp == 105
+    method_override = apply_calculated_max_mp(
+        original, meridian_capacity=None, dantian_capacity=None,
+        specific_meditation_max_mp=180,
+    )
+    assert method_override.max_mp == 180
+    assert original.max_mp is None
 
 
 def test_permanent_max_hp_increase_applies_same_delta_to_current_hp():
