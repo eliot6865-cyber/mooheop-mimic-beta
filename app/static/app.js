@@ -190,10 +190,10 @@
         `미확정 보정: ${result.hp_preview.unresolved_components.join(", ")}`
       );
     }
-    if (result.unclassified_d100_rolls && Object.keys(result.unclassified_d100_rolls).length) {
-      lines.push("", "분류 규칙 미확정 D100 원시 판정");
-      Object.entries(result.unclassified_d100_rolls).forEach(([key, roll]) => {
-        lines.push(`- ${key}: D100 ${roll} (등급·효과 미판정)`);
+    if (result.unclassified_rolls && Object.keys(result.unclassified_rolls).length) {
+      lines.push("", "분류 규칙 미확정 원시 판정");
+      Object.entries(result.unclassified_rolls).forEach(([key, value]) => {
+        lines.push(`- ${key}: ${value.die} ${value.roll} (유형·효과 미판정)`);
       });
     }
     const statusLabels = {
@@ -225,7 +225,7 @@
       return;
     }
     randomRollButton.disabled = true;
-    previewResult.textContent = "서버에서 D100 주사위를 굴리는 중...";
+    previewResult.textContent = "서버에서 D100/D1000 판정을 진행하는 중...";
     try {
       const response = await fetch("/api/v1/character/roll-preview/random", {
         method: "POST",
@@ -244,8 +244,8 @@
         DUR: result.core_stats.DUR.roll,
         SENSE: result.core_stats.SENSE.roll,
         weapon_affinity_roll: result.weapon_affinity.roll,
-        constitution_roll: result.unclassified_d100_rolls.constitution,
-        yin_yang_roll: result.unclassified_d100_rolls.yin_yang
+        constitution_roll: result.unclassified_rolls.constitution.roll,
+        yin_yang_roll: result.unclassified_rolls.yin_yang.roll
       };
       Object.entries(rolls).forEach(([name, value]) => {
         previewForm.elements.namedItem(name).value = value;
