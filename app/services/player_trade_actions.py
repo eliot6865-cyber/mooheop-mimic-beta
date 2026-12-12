@@ -2,6 +2,7 @@
 
 from app.domain.models import GameState
 from app.services.session import GameSession
+from app.services.quest_evidence import attach_quest_evidence_context
 from app.services.trading import settle_item_trade
 
 
@@ -28,6 +29,7 @@ class PlayerTradeActions:
         currency_event_id: str,
         item_event_id: str,
         occurred_at: str,
+        quest_id: str | None = None,
         expected_world_tick: int | None = None,
     ) -> GameState:
         """Settle using existing trade rules; the player must be one party."""
@@ -37,7 +39,7 @@ class PlayerTradeActions:
             player_id = state.player.character_id
             if player_id not in {buyer_id, seller_id}:
                 raise ValueError("session player must be the buyer or seller")
-            return settle_item_trade(
+            updated = settle_item_trade(
                 state,
                 trade_id=trade_id,
                 buyer_id=buyer_id,
@@ -53,6 +55,7 @@ class PlayerTradeActions:
                 occurred_at=occurred_at,
                 current_shijin=state.world_tick_shijin,
             )
+            return attach_quest_evidence_context(updated, event_ids=[currency_event_id, item_event_id], quest_id=quest_id, actor_id=player_id) if quest_id else updated
 
         return self._session.apply(
             transition,
