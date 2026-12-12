@@ -653,11 +653,11 @@ def test_game_state_rejects_family_references_without_known_characters_or_events
 )
 def test_character_rejects_invalid_structured_status_condition_identity(conditions):
     with pytest.raises(ValidationError):
-        character(status_conditions=conditions)
+        CharacterRecord(character_id="status-invalid", name="상태 이상 검증", status_conditions=conditions)
 
 
 def test_character_allows_distinct_structured_status_conditions_and_legacy_unstructured_entries():
-    record = character(status_conditions=[
+    record = CharacterRecord(character_id="status-valid", name="상태 이상 검증", status_conditions=[
         {"condition_id": "poison", "name": "독", "failed_recovery_attempts": 1},
         {"condition_id": "injury-fever", "name": "발열"},
         "legacy annotation",
