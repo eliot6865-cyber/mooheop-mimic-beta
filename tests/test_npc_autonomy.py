@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.domain.models import CharacterRecord, CombatEncounterRecord, EventRecord, GameState, QuestRecord, RewardDefinitionRecord
 from app.domain.npc_models import (
     InformationRecord,
+    InformationTransmissionPlanRecord,
     NpcGoalRecord,
     OpportunityAcquisitionRecord,
     OpportunityDiscoveryRecord,
@@ -28,6 +29,7 @@ from app.services.npc_autonomy import (
     run_due_npc_schedules,
     plan_npc_goal_schedules,
     generate_npc_opportunity_goals,
+    generate_npc_information_goals,
 )
 
 
@@ -2119,3 +2121,66 @@ def test_npc_autonomy_does_not_create_opportunity_goals_during_combat_or_at_zero
     )
     assert blocked.npc_goals == []
     assert blocked.events == incapacitated.events
+
+
+def test_npc_information_goal_generation_waits_until_sender_can_act():
+    from app.domain.models import CombatEncounterRecord
+
+    info = InformationRecord(
+        information_id="info-source",
+        subject_id="subject-secret",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="NPC가 보유한 비밀",
+        known_by=["npc-a"],
+    )
+    plan = InformationTransmissionPlanRecord(
+        plan_id="plan-during-combat",
+        transmission_id="trans-during-combat",
+        sender_id="npc-a",
+        recipient_id="player",
+        source_information_id="info-source",
+        mode="정확전달",
+        created_at_shijin=0,
+        plan_event_id="event-plan-during-combat",
+        transmission_event_id="event-send-during-combat",
+    )
+    plan_event = EventRecord(
+        event_id="event-plan-during-combat",
+        occurred_at="서기 900년 1월 1일 자시",
+        related_entities=["plan-during-combat", "npc-a", "player", "info-source"],
+        event_type="정보 전달 계획",
+        result="정확전달",
+    )
+    state = npc_state(info=info)
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "information_transmission_plans": [plan.model_dump()],
+        "events": [*state.events, plan_event.model_dump()],
+    })
+    encounter = CombatEncounterRecord(
+        encounter_id="combat-information-block",
+        participant_ids=["player", "npc-a"],
+        turn_order=["player", "npc-a"],
+        ap_per_round={"player": 2, "npc-a": 2},
+        ap_remaining={"player": 2, "npc-a": 2},
+        current_actor_id="player",
+        round_number=1,
+        location_id="place-a",
+        started_at_shijin=0,
+        status="진행중",
+    )
+    fighting = GameState.model_validate({
+        **state.model_dump(),
+        "combat_encounters": [encounter.model_dump()],
+    })
+    blocked = generate_npc_information_goals(fighting, current_shijin=0)
+    assert blocked.npc_goals == []
+
+    available = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [state.npcs[0].model_copy(update={"hp": 0}).model_dump()],
+    })
+    blocked = generate_npc_information_goals(available, current_shijin=0)
+    assert blocked.npc_goals == []
