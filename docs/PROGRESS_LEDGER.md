@@ -613,3 +613,9 @@
 - AP는 각 참가자의 경지와 가장 강한 상대 진영 참가자의 경지를 기존 calculate_round_ap 공식으로 비교한다. 1대1은 기존 선공 계산을 유지하고, 다수 참가자는 AGI/경공 점수와 근접 점수 D100 동률 보정을 사용한다.
 - 1대2 전투에서 플레이어 → 첫 NPC 격파 → 두 번째 NPC 행동 → 플레이어의 최종 격파까지 개별 턴/승리 진영을 검증하는 통합 테스트를 추가했다. 다음 CI에서 검증한다.
 - 아직 미완료: 1대3+ 일반 적 집단 행동/집단 행동 원장, 주요 적 개별 처리와 일반 적 집단 혼합 순서표, 집단 내 개별 상태 영향, 전투 UI의 상세 참가자/진영/턴 표시.
+
+## 2026-12-13 1대2 다수 전투 통합 CI 통과
+
+- GitHub Actions run 48998235350 / commit 242b59537b4f46440b7a6fa95d04da4e92353af9: **1022 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test all passed.
+- 1대2 개별 행동/진영 승리 흐름 및 추가 상대 시작 API/UI, 진영·행동자 읽기 모델을 통합 검증했다.
+- 1대3+ 일반 적 집단 행동과 그룹 원장은 미구현이며, 이를 완료하기 전 playable_beta=false 유지.
