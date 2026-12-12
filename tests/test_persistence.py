@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.domain.models import GameState, ItemRecord, SaveRecord
+from app.domain.models import EventRecord, GameState, ItemRecord, SaveRecord
 from app.services.persistence import SQLiteSaveStore, restore_verified_game_state
 
 
@@ -363,3 +363,34 @@ def test_create_unverified_save_record_revalidates_mutable_game_state():
             world_version="2.0",
             state=state,
         )
+
+
+def test_verified_save_restore_preserves_quest_event_provenance(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "quest-provenance.sqlite3")
+    base = verified_save_record("quest-evidence-save")
+    event = EventRecord(
+        event_id="quest-evidence-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        cause="검증된 플레이어 행동",
+        related_entities=["quest-1", "player-1", "opportunity-1"],
+        event_type="기연 발견",
+        result="발견",
+        quest_id="quest-1",
+        actor_id="player-1",
+    )
+    state = base.state.model_copy(update={"events": [event]})
+    record = base.model_copy(update={"state": state})
+    store.save("account-a", record)
+
+    restored = restore_verified_game_state(
+        store, "account-a", "quest-evidence-save",
+        expected_rule_version="1.1",
+        expected_world_version="2.0",
+        expected_rules_hash="sha256:canonical-rules",
+        expected_validator_version="validator-1",
+    )
+    restored_event = restored.events[0]
+    assert restored_event.quest_id == "quest-1"
+    assert restored_event.actor_id == "player-1"
+    assert restored_event.related_entities == ["quest-1", "player-1", "opportunity-1"]
+    assert restored.model_dump() == state.model_dump()
