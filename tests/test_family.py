@@ -347,7 +347,7 @@ def test_game_state_rejects_duplicate_birth_lineage_for_one_child():
 
 
 def test_game_state_rejects_cyclic_family_parentage():
-    from app.domain.life_models import ParentChildRecord
+    from app.domain.life_models import FamilyRecord, ParentChildRecord
 
     state = _state()
     family = FamilyRecord(
