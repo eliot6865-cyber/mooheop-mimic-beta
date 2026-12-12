@@ -8,7 +8,7 @@ invented by these services.
 import heapq
 from decimal import Decimal
 
-from app.domain.models import EventRecord, GameState, ItemRecord
+from app.domain.models import CharacterRecord, EventRecord, GameState, ItemRecord
 from app.services.family import create_family, record_marriage
 from app.services.life import advance_character_ages
 from app.services.quests import accept_quest as accept_npc_quest
