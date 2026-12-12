@@ -1624,8 +1624,7 @@ class GameState(CanonicalModel):
                         len(matches) != 1
                         or execution is None
                         or execution.result != "혼인 성립"
-                        or matches[0][1].partner_ids != [schedule.npc_id, schedule.target_id]
-                        and set(matches[0][1].partner_ids) != {schedule.npc_id, schedule.target_id}
+                        or set(matches[0][1].partner_ids) != {schedule.npc_id, schedule.target_id}
                         or matches[0][1].married_at_shijin != execution.executed_at_shijin
                         or matches[0][1].event_id != schedule.event_id
                         or event is None
