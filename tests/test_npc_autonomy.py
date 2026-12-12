@@ -2633,3 +2633,102 @@ def test_reprocessing_the_same_due_tick_does_not_duplicate_npc_schedule_executio
     assert len(first.npc_travels) == 1
     assert len(first.events) == 2
     assert repeated == first
+
+
+
+def test_game_state_rejects_delivered_information_plan_without_matching_transmission():
+    from app.services.information import create_information_transmission_plan, transmit_information
+
+    info = InformationRecord(
+        information_id="info-ledger-delivery",
+        subject_id="subject-ledger-delivery",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="전달할 비밀",
+        known_by=["npc-a"],
+    )
+    state = npc_state(info=info)
+    planned = create_information_transmission_plan(
+        state,
+        plan_id="plan-ledger-delivery",
+        transmission_id="transmission-ledger-delivery",
+        sender_id="npc-a",
+        recipient_id="player",
+        source_information_id=info.information_id,
+        mode="정확전달",
+        plan_event_id="event-plan-ledger-delivery",
+        transmission_event_id="event-send-ledger-delivery",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
+    delivered = transmit_information(
+        planned,
+        transmission_id="transmission-ledger-delivery",
+        source_information_id=info.information_id,
+        sender_id="npc-a",
+        recipient_id="player",
+        mode="정확전달",
+        event_id="event-send-ledger-delivery",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
+    tampered_plans = [
+        plan.model_copy(update={"status": "대기"}).model_dump()
+        for plan in delivered.information_transmission_plans
+    ]
+
+    with pytest.raises(ValueError, match="already has a transmission"):
+        GameState.model_validate({
+            **delivered.model_dump(),
+            "information_transmission_plans": tampered_plans,
+        })
+
+
+def test_game_state_rejects_information_transmission_with_tampered_event_link():
+    from app.services.information import create_information_transmission_plan, transmit_information
+
+    info = InformationRecord(
+        information_id="info-ledger-event",
+        subject_id="subject-ledger-event",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="전달할 비밀",
+        known_by=["npc-a"],
+    )
+    planned = create_information_transmission_plan(
+        npc_state(info=info),
+        plan_id="plan-ledger-event",
+        transmission_id="transmission-ledger-event",
+        sender_id="npc-a",
+        recipient_id="player",
+        source_information_id=info.information_id,
+        mode="정확전달",
+        plan_event_id="event-plan-ledger-event",
+        transmission_event_id="event-send-ledger-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
+    delivered = transmit_information(
+        planned,
+        transmission_id="transmission-ledger-event",
+        source_information_id=info.information_id,
+        sender_id="npc-a",
+        recipient_id="player",
+        mode="정확전달",
+        event_id="event-send-ledger-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
+    tampered_events = [
+        event.model_copy(update={"result": "다른 전달"}).model_dump()
+        if event.event_id == "event-send-ledger-event" else event.model_dump()
+        for event in delivered.events
+    ]
+
+    with pytest.raises(ValueError, match="invalid event"):
+        GameState.model_validate({
+            **delivered.model_dump(),
+            "events": tampered_events,
+        })
