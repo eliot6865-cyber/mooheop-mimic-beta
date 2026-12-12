@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Mapping
+from uuid import uuid4
 
 from app.domain.calendar import format_world_datetime
 from app.domain.models import (
@@ -91,14 +91,6 @@ STARTING_BACKGROUNDS: dict[str, StartingBackground] = {
     ),
 }
 
-_REQUIRED_IDS = {
-    "character_id",
-    "martial_art_id",
-    "starting_event_id",
-    "weapon_item_id",
-    "clothing_item_id",
-}
-
 
 def available_starting_backgrounds() -> list[dict[str, str | int | None]]:
     """Return public choices only; no hidden world/NPC state is exposed."""
@@ -125,7 +117,6 @@ def available_starting_backgrounds() -> list[dict[str, str | int | None]]:
 def create_initial_campaign(
     *,
     background_id: str,
-    ids: Mapping[str, str],
     name: str,
     age: int,
     gender: str,
@@ -137,26 +128,30 @@ def create_initial_campaign(
 ) -> GameState:
     """Create a complete, validated starting player state at 900-01-01 자시.
 
-    IDs are injected by the trusted caller because the canonical ID-generation
-    policy has not yet been selected. Dice results are also supplied by the
-    trusted server; this function never rolls or rerolls.
+    Canonical entity IDs are generated here with server-side UUIDv4. Dice
+    results are supplied by the trusted server; this function never rolls or
+    rerolls them.
     """
     background = STARTING_BACKGROUNDS.get(background_id)
     if background is None:
         raise ValueError("unknown starting background")
-    if not isinstance(ids, Mapping) or set(ids) != _REQUIRED_IDS:
-        raise ValueError(f"ids must contain exactly: {', '.join(sorted(_REQUIRED_IDS))}")
-    for key, value in ids.items():
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"{key} must be a non-empty string")
-    if len(set(ids.values())) != len(ids):
-        raise ValueError("all supplied character-start IDs must be unique")
     if not isinstance(name, str) or not name.strip():
         raise ValueError("character name must not be blank")
     if isinstance(age, bool) or not isinstance(age, int) or age < 0:
         raise ValueError("age must be a non-negative integer")
     if not isinstance(gender, str) or not gender.strip():
         raise ValueError("gender must not be blank")
+
+    ids = {
+        key: str(uuid4())
+        for key in (
+            "character_id",
+            "martial_art_id",
+            "starting_event_id",
+            "weapon_item_id",
+            "clothing_item_id",
+        )
+    }
 
     talent = classify_talent_roll(talent_roll)
     stats = resolve_initial_core_stats(core_stat_rolls)
