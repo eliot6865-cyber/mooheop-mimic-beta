@@ -31,6 +31,65 @@ def classify_constitution_rarity_roll(roll: int) -> ConstitutionRarity:
     return ConstitutionRarity.LEGENDARY
 
 
+def classify_constitution_subtype_roll(roll: int) -> str:
+    """Resolve a constitution subtype from the approved D1000 creation roll."""
+    if isinstance(roll, bool) or not isinstance(roll, int) or not 1 <= roll <= 1000:
+        raise ValueError("constitution subtype roll must be an integer from 1 to 1000")
+    bands = (
+        (350, "평맥체"), (500, "음맥체"), (650, "양맥체"), (700, "강골체"),
+        (760, "음맥체"), (820, "양맥체"), (860, "강골체"), (900, "유맥체"),
+        (925, "한음체"), (950, "순양체"), (965, "금강체"), (980, "영맥체"),
+        (986, "태음체"), (992, "태양체"), (996, "불괴체"), (998, "천맥체"),
+        (1000, "음양조화체"),
+    )
+    return next(name for upper, name in bands if roll <= upper)
+
+
+def constitution_attribute_for_subtype(subtype: str) -> str:
+    if subtype in {"음맥체", "한음체", "태음체"}:
+        return "음"
+    if subtype in {"양맥체", "순양체", "태양체"}:
+        return "양"
+    if subtype in {
+        "평맥체", "강골체", "유맥체", "금강체", "영맥체",
+        "불괴체", "천맥체", "음양조화체",
+    }:
+        return "중성"
+    raise ValueError(f"unknown constitution subtype: {subtype}")
+
+
+def resolve_constitution_martial_affinity(
+    *, martial_attribute: str | None, constitution: dict | None,
+) -> dict[str, object]:
+    """Resolve constitution compatibility with a martial art's yin/yang nature."""
+    if martial_attribute is None or martial_attribute == "중성":
+        return {"compatibility": "중성", "damage_multiplier": 1.0}
+    if martial_attribute not in {"음", "양"}:
+        raise ValueError("martial_attribute must be 음, 양, 중성, or None")
+    if not isinstance(constitution, dict):
+        return {"compatibility": "미확인", "damage_multiplier": 1.0}
+    subtype = constitution.get("subtype")
+    attribute = constitution.get("attribute")
+    if not isinstance(subtype, str) or not isinstance(attribute, str):
+        return {"compatibility": "미확인", "damage_multiplier": 1.0}
+    if subtype == "음양조화체":
+        return {"compatibility": "조화", "damage_multiplier": 1.05}
+    if attribute == "중성":
+        return {"compatibility": "중성", "damage_multiplier": 1.0}
+    rarity = constitution.get("rarity")
+    magnitude = {
+        "일반": 0.05, "희귀": 0.07, "특수": 0.10,
+        "극희귀": 0.12, "전설": 0.15,
+    }.get(rarity)
+    if magnitude is None:
+        return {"compatibility": "미확인", "damage_multiplier": 1.0}
+    if attribute == martial_attribute:
+        return {"compatibility": "상응", "damage_multiplier": 1.0 + magnitude}
+    if attribute in {"음", "양"}:
+        return {"compatibility": "상극", "damage_multiplier": 1.0 - magnitude}
+    return {"compatibility": "미확인", "damage_multiplier": 1.0}
+
+
 class YinYangTendency(str, Enum):
     BALANCED = "중화"
     PARTIAL_YIN = "편음"

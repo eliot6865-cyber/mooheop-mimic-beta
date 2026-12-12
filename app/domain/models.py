@@ -117,6 +117,7 @@ class MartialArtRecord(CanonicalModel):
     martial_art_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     category: str | None = None
+    yin_yang_attribute: Literal["음", "양", "중성"] | None = None
     grade: Literal["기본", "일반", "고급", "절학", "비전", "신공", "전설"] | None = None
     martial_realm_stars: StrictInt | None = Field(default=None, ge=1, le=10)
     martial_realm_mastered: StrictBool = False

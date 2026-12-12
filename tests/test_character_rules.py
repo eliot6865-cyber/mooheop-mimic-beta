@@ -254,3 +254,62 @@ def test_character_reroll_rejects_reusing_a_field_or_invalid_die_result():
         apply_character_reroll(
             rolls, field="name", new_roll=1
         )
+
+
+@pytest.mark.parametrize(
+    ("roll", "expected"),
+    [
+        (1, "평맥체"), (350, "평맥체"), (351, "음맥체"), (500, "음맥체"),
+        (501, "양맥체"), (650, "양맥체"), (651, "강골체"), (700, "강골체"),
+        (701, "음맥체"), (760, "음맥체"), (761, "양맥체"), (820, "양맥체"),
+        (821, "강골체"), (860, "강골체"), (861, "유맥체"), (900, "유맥체"),
+        (901, "한음체"), (925, "한음체"), (926, "순양체"), (950, "순양체"),
+        (951, "금강체"), (965, "금강체"), (966, "영맥체"), (980, "영맥체"),
+        (981, "태음체"), (986, "태음체"), (987, "태양체"), (992, "태양체"),
+        (993, "불괴체"), (996, "불괴체"), (997, "천맥체"), (998, "천맥체"),
+        (999, "음양조화체"), (1000, "음양조화체"),
+    ],
+)
+def test_constitution_subtype_uses_nested_d1000_bands(roll, expected):
+    from app.rules.character import classify_constitution_subtype_roll
+    assert classify_constitution_subtype_roll(roll) == expected
+
+
+def test_constitution_and_martial_attribute_matching_and_clashing():
+    from app.rules.character import resolve_constitution_martial_affinity
+    matching = resolve_constitution_martial_affinity(
+        martial_attribute="음",
+        constitution={"rarity": "희귀", "subtype": "음맥체", "attribute": "음"},
+    )
+    clashing = resolve_constitution_martial_affinity(
+        martial_attribute="음",
+        constitution={"rarity": "희귀", "subtype": "양맥체", "attribute": "양"},
+    )
+    neutral = resolve_constitution_martial_affinity(
+        martial_attribute="음",
+        constitution={"rarity": "일반", "subtype": "평맥체", "attribute": "중성"},
+    )
+    assert matching["damage_multiplier"] == 1.07
+    assert matching["compatibility"] == "상응"
+    assert clashing["damage_multiplier"] == 0.93
+    assert clashing["compatibility"] == "상극"
+    assert neutral["damage_multiplier"] == 1.0
+    assert neutral["compatibility"] == "중성"
+
+
+def test_legendary_dual_harmony_constitution_supports_both_attributes():
+    from app.rules.character import resolve_constitution_martial_affinity
+    for attribute in ("음", "양"):
+        result = resolve_constitution_martial_affinity(
+            martial_attribute=attribute,
+            constitution={"rarity": "전설", "subtype": "음양조화체", "attribute": "중성"},
+        )
+        assert result["compatibility"] == "조화"
+        assert result["damage_multiplier"] == 1.05
+
+
+@pytest.mark.parametrize("roll", [0, 1001, True, 1.5, "500"])
+def test_constitution_subtype_rejects_invalid_rolls(roll):
+    from app.rules.character import classify_constitution_subtype_roll
+    with pytest.raises(ValueError):
+        classify_constitution_subtype_roll(roll)

@@ -7,6 +7,7 @@ from app.domain.models import (
     GameState,
 )
 from app.services.encumbrance import calculate_encumbrance
+from app.rules.character import resolve_constitution_martial_affinity
 from app.rules.combat import (
     CultivationPosition,
     CultivationRealm,
@@ -249,7 +250,15 @@ def resolve_attack_action(
         evasion_roll=evasion_roll,
         weapon_affinity=None,
     )
-    damage = int(resolution.attack.final_damage)
+    affinity = resolve_constitution_martial_affinity(
+        martial_attribute=martial_art.yin_yang_attribute,
+        constitution=target.constitution,
+    )
+    raw_damage = int(resolution.attack.final_damage)
+    damage = (
+        max(1, int(raw_damage * affinity["damage_multiplier"]))
+        if raw_damage > 0 else 0
+    )
     updated_attacker = attacker.model_copy(update={"mp": remaining_attacker_mp})
     updated_target = target.model_copy(update={"hp": max(0, target.hp - damage)})
     player, npcs = _replace_character(state, updated_attacker)

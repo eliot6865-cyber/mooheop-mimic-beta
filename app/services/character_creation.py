@@ -21,6 +21,8 @@ from app.domain.models import (
 )
 from app.rules.calculations import calculate_max_hp, calculate_max_mp
 from app.rules.character import (
+    classify_constitution_subtype_roll,
+    constitution_attribute_for_subtype,
     classify_constitution_rarity_roll,
     classify_talent_roll,
     classify_yin_yang_roll,
@@ -199,8 +201,11 @@ def create_initial_campaign(
         constitution={
             "rarity": constitution_rarity.value,
             "roll": constitution_roll,
-            "subtype": None,
-            "effect_status": "미확정",
+            "subtype": classify_constitution_subtype_roll(constitution_roll),
+            "attribute": constitution_attribute_for_subtype(
+                classify_constitution_subtype_roll(constitution_roll)
+            ),
+            "effect_status": "확정",
         },
         yin_yang={
             "type": yin_yang_type.value,

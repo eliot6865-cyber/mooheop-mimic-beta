@@ -44,7 +44,8 @@ def test_campaign_creation_uses_canonical_start_time_and_resolved_rules():
     assert player.max_mp == 90
     assert player.mp == 90
     assert player.constitution == {
-        "rarity": "희귀", "roll": 701, "subtype": None, "effect_status": "미확정"
+        "rarity": "희귀", "roll": 701, "subtype": "음맥체",
+        "attribute": "음", "effect_status": "확정"
     }
     assert player.yin_yang["type"] == "편음"
     assert player.yin_yang["effect_status"] == "미확정"
