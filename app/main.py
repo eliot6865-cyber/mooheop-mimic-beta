@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 
 from app.services.account_runtime import AccountSessionRegistry
 from app.services.character_creation import available_starting_backgrounds, create_initial_campaign
+from app.services.initial_world import initialize_canonical_world
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -213,6 +214,7 @@ def initialize_campaign(payload: CampaignCreationRequest, request: Request) -> d
             constitution_roll=secrets.randbelow(1000) + 1,
             yin_yang_roll=secrets.randbelow(100) + 1,
         )
+        created_state = initialize_canonical_world(created_state)
 
         def transition(current_state):
             if current_state.player is not None:
