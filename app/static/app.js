@@ -64,6 +64,7 @@
     5: ["inventory", "인벤토리와 물품 보유 상태"],
     11: ["combat_history", "플레이어가 참여한 전투 기록"],
     13: ["quest_journal", "플레이어가 참여한 퀘스트"],
+    16: ["save_records", "계정별 저장본과 검증 상태"],
     17: ["character_sheet", "경지·체질·경맥·단전·능력치·무공 성장 정보"],
     18: ["economy", "개인 화폐 및 거래 기록"],
 
@@ -91,8 +92,32 @@
     select.disabled = !(playerReadModel?.known_information || []).length;
   }
 
+  let savePanelRequest = 0;
+
+  async function renderSavePanel() {
+    const requestId = ++savePanelRequest;
+    playerDataDescription.textContent = "인증된 계정의 저장 메타데이터만 표시합니다. 게임 상태 원문은 노출하지 않습니다.";
+    playerDataContent.textContent = "계정별 저장본 목록을 불러오는 중...";
+    try {
+      const response = await fetch("/api/v1/player/saves", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin"
+      });
+      const result = await response.json();
+      if (requestId !== savePanelRequest || currentPanelIndex !== 16) return;
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerDataContent.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      if (requestId === savePanelRequest && currentPanelIndex === 16) {
+        playerDataContent.textContent = `저장본 목록 조회 실패: ${error.message}`;
+      }
+    }
+  }
+
   function renderPlayerPanel(index) {
-    if (!playerReadModel) return;
+    if (!playerReadModel && index !== 16) return;
     const entry = playerPanelData[index];
     playerDataTitle.textContent = panels[index][0];
     questAcceptControls.hidden = index !== 13;
@@ -101,6 +126,13 @@
     currencyGiftControls.hidden = index !== 18;
     familyCreateControls.hidden = index !== 27;
     if (index === 26) populateInformationShareOptions();
+    if (index === 16) {
+      playerDataTitle.textContent = panels[index][0];
+      playerDataPanel.hidden = false;
+      void renderSavePanel();
+      return;
+    }
+    savePanelRequest += 1;
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
       playerDataContent.textContent = "현재 서버가 제공하는 안전한 플레이어 읽기 모델에 해당 항목이 없습니다.";
@@ -223,6 +255,10 @@
       } else if (playerResponse.status === 409) {
         campaignCreateCard.hidden = false;
         accountStatus.textContent = "카카오 계정 연결됨 · 첫 캐릭터 생성 가능";
+      } else if (playerResponse.status === 503) {
+        campaignCreateCard.hidden = true;
+        accountStatus.textContent = "저장본 복원 검증 대기 · 저장 목록 확인 가능";
+        renderPlayerPanel(16);
       } else {
         accountStatus.textContent = "카카오 계정 연결됨 · 플레이어 조회 대기";
       }
@@ -508,7 +544,7 @@
       description.textContent = detail;
       breadcrumb.textContent = name;
       number.textContent = `PANEL ${String(index + 1).padStart(2, "0")} / ${panels.length}`;
-      if (playerReadModel) renderPlayerPanel(index);
+      if (playerReadModel || index === 16) renderPlayerPanel(index);
     });
     nav.appendChild(button);
   });
