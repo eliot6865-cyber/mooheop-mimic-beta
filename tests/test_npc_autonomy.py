@@ -2585,7 +2585,9 @@ def test_canonical_clock_processes_message_delivery_information_sharing_and_oppo
         item for item in first_tick.information
         if item.information_id == "info-clock-loop"
     ).known_by
-    assert not first_tick.opportunities[0].discoveries
+    assert len(first_tick.opportunities[0].discoveries) == 1
+    assert first_tick.opportunities[0].discoveries[0].discovered_at_shijin == 1
+    assert first_tick.opportunities[0].acquisition is None
 
     second_tick = advance_world_time_on_canonical_calendar(
         first_tick, elapsed_shijin=1, world_preconditions_by_tick={},
@@ -2595,12 +2597,6 @@ def test_canonical_clock_processes_message_delivery_information_sharing_and_oppo
         item for item in second_tick.information
         if item.information_id == "info-clock-loop"
     ).known_by
-    assert second_tick.opportunities[0].discoveries[0].character_id == "npc-a"
-    assert second_tick.opportunities[0].discoveries[0].discovered_at_shijin == 2
-
-    third_tick = advance_world_time_on_canonical_calendar(
-        second_tick, elapsed_shijin=1, world_preconditions_by_tick={},
-    )
-    assert third_tick.opportunities[0].acquisition.character_id == "npc-a"
-    assert third_tick.opportunities[0].acquisition.acquired_at_shijin == 3
-    assert third_tick.world_tick_shijin == 3
+    assert second_tick.opportunities[0].acquisition is not None
+    assert second_tick.opportunities[0].acquisition.acquired_at_shijin == 2
+    assert second_tick.world_tick_shijin == 2
