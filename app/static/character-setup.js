@@ -127,7 +127,17 @@
       const items = payload.starting_backgrounds || [];
       window.__startingBackgroundData = items;
       populateSuggestions(items);
-      fillFromPreset();
+      const syncPreset = () => {
+        if (!select.options.length || !select.value) return false;
+        fillFromPreset();
+        return true;
+      };
+      if (!syncPreset()) {
+        const observer = new MutationObserver(() => {
+          if (syncPreset()) observer.disconnect();
+        });
+        observer.observe(select, { childList: true });
+      }
     } catch (_error) {
       result.textContent = "프리셋 제안 목록을 불러오지 못했습니다. 직접 입력은 가능하지만 정합성 검토가 필요합니다.";
     }
