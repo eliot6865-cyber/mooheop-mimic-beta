@@ -69,12 +69,11 @@
     10: ["relationships", "플레이어가 인식한 관계"],
     11: ["combat_history", "플레이어가 참여한 전투 기록"],
     13: ["quest_journal", "플레이어가 참여한 퀘스트"],
-    14: ["chronicle", "플레이어와 관련된 공개 사건 기록"],
     17: ["character_sheet.growth", "능력치·무공 성장 기록"],
     18: ["economy", "개인 화폐 및 거래 기록"],
     21: ["family_history", "확인된 가족·가문 기록"],
     26: ["opportunity_journal", "발견한 기연 및 단서"],
-    28: ["chronicle", "종합 사건 연대기"]
+    27: ["chronicle", "종합 사건 연대기"]
   };
   function populateInformationShareOptions() {
     const select = document.getElementById("information-share-source");
@@ -104,7 +103,7 @@
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
     informationShareControls.hidden = index !== 6;
     currencyGiftControls.hidden = index !== 18;
-    familyCreateControls.hidden = index !== 28;
+    familyCreateControls.hidden = index !== 27;
     if (index === 6) populateInformationShareOptions();
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
@@ -112,10 +111,10 @@
     } else {
       const [path, description] = entry;
       const value = path.split(".").reduce((current, key) => current && current[key], playerReadModel);
-      const displayedValue = index === 28
+      const displayedValue = index === 27
         ? { chronicle: value, family_history: playerReadModel.family_history || [] }
         : value;
-      playerDataDescription.textContent = index === 28
+      playerDataDescription.textContent = index === 27
         ? "플레이어 관련 사건 및 가족·가문 기록"
         : description;
       playerDataContent.textContent = JSON.stringify(displayedValue ?? null, null, 2);
