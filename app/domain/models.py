@@ -239,7 +239,7 @@ class StatusConditionRecord(CanonicalModel):
     name: str = Field(min_length=1)
     severity: Literal["경미", "중상", "중증", "위중"] | None = None
     duration_unit: Literal["전투 라운드", "시진", "영구", "미정"] = "미정"
-    remaining_duration: StrictInt | None = Field(default=None, ge=0)
+    remaining_duration: StrictInt | None = Field(default=None, ge=1)
     effects: dict[str, Any] = Field(default_factory=dict)
     treatment_conditions: list[str] = Field(default_factory=list)
     failed_recovery_attempts: StrictInt = Field(default=0, ge=0)
