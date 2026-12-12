@@ -24,6 +24,7 @@ from app.rules.character import (
     classify_constitution_rarity_roll,
     classify_talent_roll,
     classify_yin_yang_roll,
+    YIN_YANG_RARITY,
     resolve_initial_core_stats,
 )
 from app.rules.combat import classify_weapon_affinity_roll
@@ -209,16 +210,7 @@ def create_initial_campaign(
         yin_yang={
             "type": yin_yang_type.value,
             "roll": yin_yang_roll,
-            "rarity": {
-                "중화": "일반",
-                "편음": "일반~희귀",
-                "편양": "일반~희귀",
-                "순음": "희귀~특수",
-                "순양": "희귀~특수",
-                "극음": "극희귀",
-                "극양": "극희귀",
-                "음양동체": "전설",
-            }[yin_yang_type.value],
+            "rarity": YIN_YANG_RARITY[yin_yang_type],
             "effect_status": "미확정",
         },
         weapon_affinity=WeaponAffinityRecord(
