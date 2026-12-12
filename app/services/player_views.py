@@ -142,6 +142,35 @@ def get_player_relationships(state: GameState) -> list[dict[str, Any]]:
     ]
 
 
+def get_player_family_history(state: GameState) -> list[dict[str, Any]]:
+    """Return family membership and only lineage records directly involving the player."""
+    player_id = _require_player(state)
+    result = []
+    for family in state.families:
+        if player_id not in family.member_ids:
+            continue
+        result.append({
+            "family_id": family.family_id,
+            "name": family.name,
+            "founder_id": family.founder_id,
+            "head_id": family.head_id,
+            "established_at_shijin": family.established_at_shijin,
+            "marriages": [
+                _json(item) for item in family.marriages
+                if player_id in item.partner_ids
+            ],
+            "parent_child": [
+                _json(item) for item in family.parent_child
+                if player_id == item.child_id or player_id in item.parent_ids
+            ],
+            "succession_history": [
+                _json(item) for item in family.succession_history
+                if player_id in {item.predecessor_id, item.successor_id}
+            ],
+        })
+    return result
+
+
 def get_player_known_information(state: GameState) -> list[dict[str, Any]]:
     """Return public information and private information explicitly known by the player."""
     player_id = _require_player(state)
@@ -233,6 +262,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "economy": get_player_economy(state),
         "quest_journal": get_player_quest_journal(state),
         "relationships": get_player_relationships(state),
+        "family_history": get_player_family_history(state),
         "known_information": get_player_known_information(state),
         "combat_history": get_player_combat_history(state),
         "chronicle": [_json(event) for event in relevant_events],
@@ -246,6 +276,7 @@ __all__ = [
     "get_player_economy",
     "get_player_quest_journal",
     "get_player_relationships",
+    "get_player_family_history",
     "get_player_known_information",
     "get_player_combat_history",
     "get_player_read_model",

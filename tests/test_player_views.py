@@ -14,6 +14,7 @@ from app.services.player_views import (
     get_player_dashboard,
     get_player_character_sheet,
     get_player_economy,
+    get_player_family_history,
     get_player_inventory,
     get_player_known_information,
     get_player_quest_journal,
@@ -289,3 +290,76 @@ def test_player_economy_contains_only_personal_currency_and_trade_records():
     assert [item["transaction_id"] for item in economy["transactions"]] == ["tx-player"]
     assert [item["trade_id"] for item in economy["completed_trades"]] == ["trade-player"]
     assert [item["offer_id"] for item in economy["trade_offers"]] == ["offer-player"]
+
+
+
+def test_player_family_history_limits_lineage_to_records_involving_player():
+    from app.domain.life_models import (
+        FamilyRecord,
+        MarriageRecord,
+        ParentChildRecord,
+        SuccessionRecord,
+    )
+
+    state = base_state()
+    family = FamilyRecord(
+        family_id="family-1",
+        name="이씨 가문",
+        member_ids=["player", "npc", "npc2"],
+        founder_id="npc",
+        head_id="player",
+        established_at_shijin=0,
+        marriages=[
+            MarriageRecord(
+                marriage_id="marriage-player",
+                partner_ids=["player", "npc"],
+                married_at_shijin=0,
+                event_id="marriage-event",
+            ),
+            MarriageRecord(
+                marriage_id="marriage-others",
+                partner_ids=["npc", "npc2"],
+                married_at_shijin=0,
+                event_id="other-marriage-event",
+            ),
+        ],
+        parent_child=[
+            ParentChildRecord(
+                relation_id="parent-player",
+                parent_ids=["npc"],
+                child_id="player",
+                born_at_shijin=0,
+                event_id="birth-player",
+            ),
+            ParentChildRecord(
+                relation_id="parent-other",
+                parent_ids=["npc"],
+                child_id="npc2",
+                born_at_shijin=0,
+                event_id="birth-other",
+            ),
+        ],
+        succession_history=[
+            SuccessionRecord(
+                succession_id="succession-player",
+                predecessor_id="npc",
+                successor_id="player",
+                occurred_at_shijin=0,
+                event_id="succession-player-event",
+            ),
+            SuccessionRecord(
+                succession_id="succession-other",
+                predecessor_id="npc",
+                successor_id="npc2",
+                occurred_at_shijin=0,
+                event_id="succession-other-event",
+            ),
+        ],
+    )
+    state = GameState.model_validate({**state.model_dump(), "families": [family.model_dump()]})
+    history = get_player_family_history(state)
+    assert len(history) == 1
+    assert history[0]["family_id"] == "family-1"
+    assert [item["marriage_id"] for item in history[0]["marriages"]] == ["marriage-player"]
+    assert [item["relation_id"] for item in history[0]["parent_child"]] == ["parent-player"]
+    assert [item["succession_id"] for item in history[0]["succession_history"]] == ["succession-player"]
