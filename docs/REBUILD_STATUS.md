@@ -1208,3 +1208,14 @@
 - 클라이언트는 보상 종류·수량·소유자·사건 결과를 지정할 수 없다. discovery와 acquisition을 서로 다른 기록으로 보존한다.
 - 상세 명세: docs/PLAYER_OPPORTUNITY_IMPLEMENTATION.md.
 - CI run 48981989447, commit 7915bccd83359f30d2028fc192c390a679331105: **922 passed, 0 failed**; browser JavaScript syntax check passed.
+
+
+## 2026-12-12 최신 재검증 상태
+
+- NPC 행동 사건의 quest/actor 귀속과 actor-scoped NPC 참여 완료 판정을 연결했다.
+- 검증 저장본 활성화 및 원자 롤백 API/UI, 정본 규칙 해시, 검증기 버전 게이트를 구현했다.
+- 플레이어 퀘스트/보상과 이동/세계 시계의 핵심 통합 플레이 테스트를 추가했다.
+- 범용 무료 배포 Dockerfile 및 CI 이미지 빌드 검증을 추가했다. CI `48990393222`: 976 passed, 0 failed; Docker build 성공.
+- 관리용 진행률은 `docs/PROGRESS_LEDGER.md`의 최신 재산정 **81.7%**를 기준으로 한다.
+- 미완료: 외부 검증기 실제 연결, 다수 전투/전술/부상, 퀘스트 목표 범용 자동 배정·기여도, 도감/이미지, 무료 영속 디스크 제공자 선택 및 운영 배포 검증.
+- PR #1은 Draft로 유지하며 사용자 승인 없이 병합하지 않는다.
