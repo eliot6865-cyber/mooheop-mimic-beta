@@ -147,6 +147,7 @@ def test_known_information_hides_private_records_not_known_by_player():
     })
     known = get_player_known_information(state)
     assert {item["information_id"] for item in known} == {"public", "known-private"}
+    assert all("known_by" not in item for item in known)
 
 
 def test_relationship_view_hides_npc_internal_feelings_about_the_player():
