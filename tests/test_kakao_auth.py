@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 import app.main as main_module
 from app.services import kakao_auth
+from app.services.account_runtime import AccountSessionRegistry
 
 
 @pytest.fixture
@@ -107,3 +108,52 @@ def test_auth_endpoints_report_missing_secrets_without_leaking_configuration(cli
     assert response.status_code == 503
     assert response.json()["detail"] == "Kakao login is not configured"
     assert "test-client-secret" not in response.text
+
+
+
+def test_account_runtime_registry_isolates_sessions_and_reuses_same_account():
+    registry = AccountSessionRegistry()
+    first = registry.get_or_create("kakao:1001")
+    assert registry.get_or_create("kakao:1001") is first
+    second = registry.get_or_create("kakao:2002")
+    assert second is not first
+    assert registry.account_count() == 2
+
+
+def test_account_runtime_registry_rejects_untrusted_or_non_kakao_identity():
+    registry = AccountSessionRegistry()
+    with pytest.raises(ValueError, match="authenticated Kakao"):
+        registry.get_or_create("attacker-selected-account")
+    with pytest.raises(ValueError, match="authenticated Kakao"):
+        registry.get_or_create("kakao:not-a-number")
+
+
+def test_game_session_endpoint_requires_auth_and_binds_session_to_kakao_account(client, monkeypatch):
+    configure_auth(monkeypatch)
+    monkeypatch.setattr(main_module, "account_sessions", AccountSessionRegistry())
+    assert client.get("/api/v1/game/session").status_code == 401
+
+    config = kakao_auth.load_config()
+    cookie = kakao_auth.issue_session_cookie("kakao:123456789", config)
+    client.cookies.set(kakao_auth.SESSION_COOKIE_NAME, cookie, path="/")
+    response = client.get("/api/v1/game/session")
+    assert response.status_code == 200
+    assert response.json() == {
+        "account_id": "kakao:123456789",
+        "session_bound": True,
+        "player_created": False,
+        "world_tick_shijin": 0,
+        "persistence": "process_memory_until_verified_save_activation_is_connected",
+    }
+
+
+def test_player_view_endpoint_requires_auth_and_reports_uncreated_character(client, monkeypatch):
+    configure_auth(monkeypatch)
+    monkeypatch.setattr(main_module, "account_sessions", AccountSessionRegistry())
+    assert client.get("/api/v1/player/view").status_code == 401
+
+    cookie = kakao_auth.issue_session_cookie("kakao:123456789", kakao_auth.load_config())
+    client.cookies.set(kakao_auth.SESSION_COOKIE_NAME, cookie, path="/")
+    response = client.get("/api/v1/player/view")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Player character has not been created"
