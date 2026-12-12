@@ -2,7 +2,6 @@ import pytest
 
 from app.domain.models import (
     CharacterRecord,
-    CombatEncounterRecord,
     EventRecord,
     GameState,
     InformationRecord,
@@ -10,6 +9,8 @@ from app.domain.models import (
     QuestParticipationRecord,
     QuestRecord,
     RelationshipRecord,
+    MartialArtRecord,
+    TechniqueRecord,
 )
 from app.domain.npc_models import NpcMessageRecord, TravelRouteRecord, TravelSegmentRecord
 from app.services.player_views import (
@@ -1146,19 +1147,36 @@ def test_public_character_and_faction_codex_exclude_private_character_and_factio
 
 
 def test_combat_preparation_shows_active_player_encounter_and_only_known_opponent_information():
+    from app.services.combat import activate_active_defense, start_combat_encounter
+
     state = base_state()
+    guard_art = MartialArtRecord(
+        martial_art_id="guard-art",
+        name="철포삼",
+        category="호신",
+        overall_mastery_stars=2,
+        overall_mastered=False,
+        techniques=[TechniqueRecord(
+            technique_id="guard-technique",
+            name="철포삼 호신",
+            kind="능동 방어",
+            ap_cost=1,
+            mp_cost=8,
+            mastery_stars=2,
+            mastered=False,
+            duration=2,
+            effects={"damage_reduction_percent": 30},
+        )],
+    )
     player = state.player.model_copy(update={
-        "hp": 100,
-        "max_hp": 100,
-        "mp": 80,
-        "max_mp": 80,
+        "hp": 100, "max_hp": 100, "mp": 80, "max_mp": 80,
+        "realm": "삼류", "realm_stage": "초입", "location": "장안",
         "core_stats": {"STR": 40, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+        "martial_arts": [guard_art],
     })
     npc = state.npcs[0].model_copy(update={
-        "hp": 999,
-        "max_hp": 999,
-        "mp": 999,
-        "max_mp": 999,
+        "hp": 999, "max_hp": 999, "mp": 999, "max_mp": 999,
+        "realm": "삼류", "realm_stage": "초입", "location": "장안",
         "core_stats": {"STR": 999, "AGI": 999, "STA": 999, "DUR": 999, "SENSE": 999},
     })
     source_event = EventRecord(
@@ -1167,20 +1185,6 @@ def test_combat_preparation_shows_active_player_encounter_and_only_known_opponen
         related_entities=["player", "npc"],
         event_type="정보 수집",
         result="확인",
-    )
-    encounter = CombatEncounterRecord(
-        encounter_id="active-fight",
-        participant_ids=["player", "npc"],
-        turn_order=["player", "npc"],
-        ap_per_round={"player": 2, "npc": 2},
-        ap_remaining={"player": 1, "npc": 2},
-        current_actor_id="player",
-        round_number=1,
-        location_id="장안",
-        started_at_shijin=0,
-        active_defenses={
-            "player": {"damage_reduction_percent": 30, "attacks_remaining": 2},
-        },
     )
     state = GameState.model_validate({
         **state.model_dump(),
@@ -1207,8 +1211,26 @@ def test_combat_preparation_shows_active_player_encounter_and_only_known_opponen
                 known_by=["npc"],
             ),
         ],
-        "combat_encounters": [encounter],
     })
+    state = start_combat_encounter(
+        state,
+        encounter_id="active-fight",
+        participant_ids=["player", "npc"],
+        turn_order=["player", "npc"],
+        location_id="장안",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
+    state = activate_active_defense(
+        state,
+        encounter_id="active-fight",
+        character_id="player",
+        martial_art_id="guard-art",
+        technique_id="guard-technique",
+        event_id="player-defense-event",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
 
     preparation = get_player_read_model(state)["combat_preparation"]
     active = preparation["active_encounters"][0]
