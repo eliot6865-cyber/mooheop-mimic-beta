@@ -158,6 +158,10 @@ def create_information_transmission_plan(
     source = next((info for info in state.information if info.information_id == source_information_id), None)
     if source is None or sender_id not in source.known_by:
         raise ValueError("information plan sender must know the source information")
+    if mode == "유출" and source.visibility != "비공개":
+        raise ValueError("leak plans are reserved for private information")
+    if mode == "정확전달" and recipient_id in source.known_by:
+        raise ValueError("recipient already knows this information")
     plan = InformationTransmissionPlanRecord(
         plan_id=plan_id,
         transmission_id=transmission_id,

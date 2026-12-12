@@ -260,3 +260,27 @@ def test_pending_information_plan_waits_for_recipient_and_retries_without_duplic
     assert len(delivered.npc_goals) == 1
     assert delivered.npc_goals[0].status == "완료"
     assert delivered.information_transmission_plans[0].status == "전달"
+
+
+@pytest.mark.parametrize(
+    "visibility,mode,recipient_knows,match",
+    [
+        ("공개", "유출", False, "reserved for private"),
+        ("비공개", "정확전달", True, "already knows"),
+    ],
+)
+def test_information_plan_rejects_impossible_transmission_at_creation(visibility, mode, recipient_knows, match):
+    state = information_state(visibility=visibility)
+    if recipient_knows:
+        info = state.information[0].model_copy(update={"known_by": ["npc-a", "npc-b"]})
+        state = GameState.model_validate({**state.model_dump(), "information": [info.model_dump()]})
+    with pytest.raises(ValueError, match=match):
+        create_information_transmission_plan(
+            state, plan_id="invalid-plan", transmission_id="invalid-transmission",
+            sender_id="npc-a", recipient_id="npc-b", source_information_id="info-source",
+            mode=mode, plan_event_id="invalid-plan-event",
+            transmission_event_id="invalid-send-event", occurred_at="시각",
+            current_shijin=2,
+            resulting_information_id="invalid-result" if mode == "유출" else None,
+            transmitted_summary="비밀 정보" if mode == "유출" else None,
+        )
