@@ -45,7 +45,7 @@ def _validate_world_preconditions(
 
 
 def _advance_shijin_status_durations(state: GameState, *, first_tick: int, last_tick: int) -> GameState:
-    """Advance only explicitly timed status durations; unknown effects stay inert."""
+    """Advance explicit shijin durations and explicit HP/MP per-shijin deltas."""
     if first_tick > last_tick:
         return state
     player = state.player
@@ -53,23 +53,73 @@ def _advance_shijin_status_durations(state: GameState, *, first_tick: int, last_
     events = list(state.events)
     characters = ([player] if player is not None else []) + npcs
     replacements = {}
-    for character in characters:
+    elapsed = last_tick - first_tick + 1
+    for original in characters:
+        character = original
         remaining_conditions = []
-        for raw_condition in character.status_conditions:
-            if not isinstance(raw_condition, dict) or raw_condition.get("duration_unit") != "시진":
+        for raw_condition in original.status_conditions:
+            if not isinstance(raw_condition, dict):
                 remaining_conditions.append(raw_condition)
                 continue
-            remaining = raw_condition.get("remaining_duration")
-            if isinstance(remaining, bool) or not isinstance(remaining, int) or remaining < 1:
+            unit = raw_condition.get("duration_unit", "미정")
+            if unit not in ("시진", "영구"):
                 remaining_conditions.append(raw_condition)
                 continue
             condition = dict(raw_condition)
-            if remaining > (last_tick - first_tick + 1):
-                condition["remaining_duration"] = remaining - (last_tick - first_tick + 1)
+            effects = condition.get("effects", {})
+            if not isinstance(effects, dict):
+                effects = {}
+            duration = condition.get("remaining_duration") if unit == "시진" else None
+            active_ticks = elapsed if unit == "영구" else min(elapsed, duration) if isinstance(duration, int) and not isinstance(duration, bool) and duration > 0 else 0
+            hp_delta = effects.get("hp_per_shijin", 0)
+            mp_delta = effects.get("mp_per_shijin", 0)
+            if isinstance(hp_delta, bool) or not isinstance(hp_delta, int):
+                hp_delta = 0
+            if isinstance(mp_delta, bool) or not isinstance(mp_delta, int):
+                mp_delta = 0
+            for offset in range(active_ticks):
+                tick = first_tick + offset
+                before_hp, before_mp = character.hp, character.mp
+                update = {}
+                if hp_delta:
+                    if character.hp is None or character.max_hp is None:
+                        raise ValueError("an explicit HP status effect requires known current and maximum HP")
+                    update["hp"] = max(0, min(character.max_hp, character.hp + hp_delta))
+                if mp_delta:
+                    if character.mp is None or character.max_mp is None:
+                        raise ValueError("an explicit MP status effect requires known current and maximum MP")
+                    update["mp"] = max(0, min(character.max_mp, character.mp + mp_delta))
+                if update:
+                    character = character.model_copy(update=update)
+                    event_id = f"status-tick:{original.character_id}:{condition['condition_id']}:{tick}"
+                    if any(event.event_id == event_id for event in events):
+                        raise ValueError("status tick event ID already exists")
+                    events.append(EventRecord(
+                        event_id=event_id,
+                        occurred_at=format_world_datetime(tick),
+                        location=character.location,
+                        cause=f"{character.name}의 {condition.get('name', '상태 이상')} 효과",
+                        related_entities=[character.character_id, condition["condition_id"]],
+                        actor_id=character.character_id,
+                        event_type="상태 이상 효과",
+                        conditions={
+                            "condition_id": condition["condition_id"],
+                            "hp_delta": (character.hp - before_hp) if character.hp is not None and before_hp is not None else 0,
+                            "mp_delta": (character.mp - before_mp) if character.mp is not None and before_mp is not None else 0,
+                            "hp_before": before_hp,
+                            "mp_before": before_mp,
+                        },
+                        result="명시된 시진당 HP/MP 효과 적용",
+                    ))
+            if unit == "영구":
                 remaining_conditions.append(condition)
                 continue
-            expiry_tick = first_tick + remaining - 1
-            event_id = f"status-expiry:{character.character_id}:{condition['condition_id']}:{expiry_tick}"
+            if active_ticks < elapsed:
+                condition["remaining_duration"] = duration - active_ticks
+                remaining_conditions.append(condition)
+                continue
+            expiry_tick = first_tick + active_ticks - 1
+            event_id = f"status-expiry:{original.character_id}:{condition['condition_id']}:{expiry_tick}"
             if any(event.event_id == event_id for event in events):
                 raise ValueError("status expiry event ID already exists")
             events.append(EventRecord(
@@ -87,7 +137,7 @@ def _advance_shijin_status_durations(state: GameState, *, first_tick: int, last_
                 },
                 result=f"{condition.get('name', '상태 이상')}의 명시된 지속시간이 만료되어 제거됨",
             ))
-        replacements[character.character_id] = character.model_copy(
+        replacements[original.character_id] = character.model_copy(
             update={"status_conditions": remaining_conditions}
         )
     if player is not None:
