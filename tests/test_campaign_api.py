@@ -292,3 +292,44 @@ def test_character_preview_rejects_invalid_constitution_and_yin_yang_rolls():
     for field, value in (("constitution_roll", 0), ("yin_yang_roll", 101), ("constitution_roll", True)):
         response = client.post("/api/v1/character/roll-preview", json={**base, field: value})
         assert response.status_code == 422
+
+
+
+def test_character_preview_reports_resolution_status_without_promoting_raw_rolls():
+    response = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 90,
+            "core_stat_rolls": {"STR": 40, "AGI": 50, "STA": 60, "DUR": 70, "SENSE": 80},
+            "weapon_type": "검",
+            "weapon_affinity_roll": 75,
+            "constitution_roll": 35,
+            "yin_yang_roll": 80,
+        },
+    )
+    assert response.status_code == 200
+    status = response.json()["creation_field_status"]
+    assert status["talent"]["status"] == "resolved"
+    assert status["core_stats"]["status"] == "resolved"
+    assert status["weapon_affinity"]["status"] == "resolved"
+    assert status["constitution"]["status"] == "raw_roll_only"
+    assert status["yin_yang"]["status"] == "raw_roll_only"
+    assert status["realm_and_substage"]["status"] == "unresolved"
+    assert status["hp_and_mp"]["status"] == "partial"
+    assert status["meridians_and_dantian"]["status"] == "unresolved"
+    assert status["origin_and_starting_location"]["status"] == "unresolved"
+
+
+def test_character_preview_marks_missing_weapon_affinity_and_unrolled_traits_unresolved():
+    response = client.post(
+        "/api/v1/character/roll-preview",
+        json={
+            "talent_roll": 50,
+            "core_stat_rolls": {"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+        },
+    )
+    assert response.status_code == 200
+    status = response.json()["creation_field_status"]
+    assert status["weapon_affinity"]["status"] == "unresolved"
+    assert status["constitution"]["status"] == "unresolved"
+    assert status["yin_yang"]["status"] == "unresolved"

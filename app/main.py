@@ -190,6 +190,48 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
     ]
     if weapon_affinity is not None:
         unresolved.remove("weapon_affinity")
+    creation_field_status = {
+        "talent": {
+            "status": "resolved",
+            "detail": "정본의 D100 구간표로 재능 등급을 판정했습니다.",
+        },
+        "core_stats": {
+            "status": "resolved",
+            "detail": "STR·AGI·STA·DUR·SENSE 독립 D100 결과를 초기 능력치로 반영했습니다.",
+        },
+        "weapon_affinity": {
+            "status": "resolved" if weapon_affinity is not None else "unresolved",
+            "detail": (
+                "선택한 무기 종류에 대한 정본 적성표와 보정값을 적용했습니다."
+                if weapon_affinity is not None
+                else "무기 종류와 적성 D100 판정이 필요합니다."
+            ),
+        },
+        "constitution": {
+            "status": "raw_roll_only" if payload.constitution_roll is not None else "unresolved",
+            "detail": "D100 원시값만 확보했으며 체질 분류 구간과 효과 규칙은 확정되지 않았습니다.",
+        },
+        "yin_yang": {
+            "status": "raw_roll_only" if payload.yin_yang_roll is not None else "unresolved",
+            "detail": "D100 원시값만 확보했으며 음양 성향 분류 구간과 효과 규칙은 확정되지 않았습니다.",
+        },
+        "realm_and_substage": {
+            "status": "unresolved",
+            "detail": "신규 캐릭터의 초기 경지·세부 단계 결정 규칙이 필요합니다.",
+        },
+        "hp_and_mp": {
+            "status": "partial",
+            "detail": "HP의 STA 반영분만 계산했습니다. 경지·체질·영구 보정과 초기 MP 산정이 남아 있습니다.",
+        },
+        "meridians_and_dantian": {
+            "status": "unresolved",
+            "detail": "초기 경맥·단전 수치와 생성 규칙이 필요합니다.",
+        },
+        "origin_and_starting_location": {
+            "status": "unresolved",
+            "detail": "플레이어 정체성·배경 선택 및 출신·시작 위치 결정이 필요합니다.",
+        },
+    }
     return {
         "committed": False,
         "preview_only": True,
@@ -222,6 +264,7 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             "preview_only": True,
         },
         "unresolved_creation_fields": unresolved,
+        "creation_field_status": creation_field_status,
     }
 
 

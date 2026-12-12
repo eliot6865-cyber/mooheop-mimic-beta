@@ -195,6 +195,16 @@
         lines.push(`- ${key}: D100 ${roll} (등급·효과 미판정)`);
       });
     }
+    const statusLabels = {
+      resolved: "확정",
+      raw_roll_only: "원시 주사위만 확보",
+      partial: "일부 계산",
+      unresolved: "미확정"
+    };
+    lines.push("", "캐릭터 생성 항목별 판정 상태");
+    Object.entries(result.creation_field_status || {}).forEach(([field, entry]) => {
+      lines.push(`- ${field}: ${statusLabels[entry.status] || entry.status} · ${entry.detail}`);
+    });
     lines.push("", "아직 확정되지 않은 생성 항목");
     result.unresolved_creation_fields.forEach((field) => lines.push(`- ${field}`));
     if (result.roll_source === "server_secure_random") {
