@@ -1877,6 +1877,9 @@ def advance_world_time(
         updated = generate_npc_information_goals(
             updated, current_shijin=updated.world_tick_shijin,
         )
+        updated = generate_npc_quest_goals(
+            updated, current_shijin=updated.world_tick_shijin,
+        )
         updated = generate_npc_marriage_goals(
             updated,
             current_shijin=updated.world_tick_shijin,
