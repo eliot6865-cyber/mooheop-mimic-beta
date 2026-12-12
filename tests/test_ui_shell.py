@@ -131,3 +131,11 @@ def test_player_panel_data_uses_only_matching_canonical_panels():
     assert "informationShareControls.hidden = index !== 26" in script
     assert "familyCreateControls.hidden = index !== 27" in script
     assert '14: ["chronicle"' not in script
+
+
+def test_family_history_is_not_misplaced_in_time_and_schedule_panel():
+    script = client.get("/static/app.js").text
+    assert '21: ["family_history"' not in script
+    assert "family_history: playerReadModel.family_history || []" in script
+    assert '1: ["character_sheet.growth", "능력치·경험치·통찰"]' in script
+    assert "cultivation: playerReadModel.character_sheet.cultivation" in script
