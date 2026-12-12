@@ -53,7 +53,7 @@ class PlayerFamilyActions:
                 partner_ids=partner_ids, event=event,
                 current_shijin=state.world_tick_shijin,
             )
-        return self._apply(transition)
+        return self._apply(transition, expected_world_tick=expected_world_tick)
 
     def record_childbirth(
         self, *, family_id: str, relation_id: str,
@@ -68,7 +68,7 @@ class PlayerFamilyActions:
                 parent_ids=parent_ids, child_id=child_id, event=event,
                 current_shijin=state.world_tick_shijin,
             )
-        return self._apply(transition)
+        return self._apply(transition, expected_world_tick=expected_world_tick)
 
     def end_marriage(
         self, *, family_id: str, marriage_id: str,
@@ -88,7 +88,7 @@ class PlayerFamilyActions:
                 status=status, event=event,
                 current_shijin=state.world_tick_shijin,
             )
-        return self._apply(transition)
+        return self._apply(transition, expected_world_tick=expected_world_tick)
 
     def record_succession(
         self, *, family_id: str, succession_id: str,
@@ -103,7 +103,7 @@ class PlayerFamilyActions:
                 predecessor_id=predecessor_id, successor_id=successor_id,
                 event=event, current_shijin=state.world_tick_shijin,
             )
-        return self._apply(transition)
+        return self._apply(transition, expected_world_tick=expected_world_tick)
 
 
 __all__ = ["PlayerFamilyActions"]
