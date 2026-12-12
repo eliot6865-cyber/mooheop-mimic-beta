@@ -110,7 +110,12 @@ def available_starting_backgrounds() -> list[dict[str, str | int | None]]:
             "region": item.region,
             "location": item.location,
             "weapon_type": item.weapon_type,
+            "training_name": item.training_name,
             "currency_wen": item.currency_wen,
+            "weapon_name": item.weapon_name,
+            "weapon_weight_kg": item.weapon_weight_kg,
+            "clothing_name": item.clothing_name,
+            "clothing_weight_kg": item.clothing_weight_kg,
         }
         for item in STARTING_BACKGROUNDS.values()
     ]
