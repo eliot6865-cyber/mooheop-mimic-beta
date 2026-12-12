@@ -1,5 +1,7 @@
 """Cross-service smoke test for the trusted session-bound player loop."""
 
+import pytest
+
 from app.domain.models import (
     CharacterRecord,
     EventRecord,
