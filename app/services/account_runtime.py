@@ -266,6 +266,10 @@ class AccountSessionRegistry:
             expected_world_tick=expected_world_tick,
         )
 
+    @property
+    def verified_restore_configured(self) -> bool:
+        return self._expected_rules_hash is not None
+
     def account_count(self) -> int:
         with self._lock:
             return len(self._sessions)
