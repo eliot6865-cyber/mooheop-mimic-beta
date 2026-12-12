@@ -943,6 +943,18 @@ def test_player_message_projection_shows_only_outgoing_and_delivered_incoming_me
             travel_mode="도보",
         )],
     )
+    route_ab_slow = TravelRouteRecord(
+        route_id="route-ab-slow",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        segments=[TravelSegmentRecord(
+            origin_location_id="place-a",
+            destination_location_id="place-b",
+            distance_li=20,
+            travel_time_shijin=2,
+            travel_mode="도보",
+        )],
+    )
     state = GameState.model_validate({
         **state.model_dump(),
         "world_tick_shijin": 1,
@@ -951,7 +963,7 @@ def test_player_message_projection_shows_only_outgoing_and_delivered_incoming_me
             state.npcs[0].model_copy(update={"location": "place-a"}).model_dump(),
             state.npcs[1].model_copy(update={"location": "place-a"}).model_dump(),
         ],
-        "travel_routes": [route_ab, route_ba],
+        "travel_routes": [route_ab, route_ba, route_ab_slow],
         "events": [
             EventRecord(
                 event_id="source-event",
@@ -1008,7 +1020,7 @@ def test_player_message_projection_shows_only_outgoing_and_delivered_incoming_me
                 message_id="incoming-pending",
                 sender_id="npc2",
                 recipient_id="player",
-                route_id="route-ab",
+                route_id="route-ab-slow",
                 origin_location_id="place-a",
                 destination_location_id="place-b",
                 information_ids=["private-undelivered"],
