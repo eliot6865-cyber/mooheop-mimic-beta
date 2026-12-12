@@ -10,6 +10,7 @@ from typing import Any
 
 from app.domain.models import GameState
 from app.domain.calendar import format_world_datetime
+from app.services.encumbrance import calculate_encumbrance
 
 
 def _json(model: Any) -> dict[str, Any]:
@@ -43,6 +44,7 @@ def get_player_dashboard(state: GameState) -> dict[str, Any]:
         character_view.pop(private_field, None)
     return {
         "character": character_view,
+        "encumbrance": calculate_encumbrance(player, state.items),
         "world_clock": {
             "tick": state.world_tick_shijin,
             "datetime": format_world_datetime(state.world_tick_shijin),

@@ -65,6 +65,8 @@ def test_player_dashboard_uses_canonical_clock_and_own_counters():
     })
     view = get_player_dashboard(state)
     assert view["world_clock"]["datetime"] == "서기 900년 1월 2일 축시"
+    assert view["encumbrance"]["capacity_kg"] == "10"
+    assert view["encumbrance"]["carried_weight_kg"] == "2"
     assert view["inventory"] == {
         "held_stack_count": 1, "held_item_quantity": 2,
         "owned_stack_count": 2, "owned_elsewhere_stack_count": 1,

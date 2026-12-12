@@ -6,6 +6,7 @@ from app.domain.models import (
     EventRecord,
     GameState,
 )
+from app.services.encumbrance import calculate_encumbrance
 from app.rules.combat import (
     CultivationPosition,
     CultivationRealm,
@@ -208,8 +209,12 @@ def resolve_attack_action(
         ap_cost=ap_cost,
         mp_cost=mp_cost,
     )
+    attacker_load = calculate_encumbrance(attacker, state.items)
+    defender_load = calculate_encumbrance(target, state.items)
+    attacker_agi = max(1, attacker.core_stats["AGI"] - (attacker_load["agi_penalty"] or 0))
+    defender_agi = max(1, target.core_stats["AGI"] - (defender_load["agi_penalty"] or 0))
     hit_threshold = calculate_combat_hit_threshold(
-        attacker.core_stats["AGI"],
+        attacker_agi,
         attacker.core_stats["SENSE"],
         martial_art.overall_mastery_stars,
         martial_art.overall_mastered,
@@ -225,7 +230,7 @@ def resolve_attack_action(
         hit_roll=hit_roll,
         critical_roll=critical_roll,
         hit_threshold=hit_threshold,
-        attacker_agi=attacker.core_stats["AGI"],
+        attacker_agi=attacker_agi,
         attacker_sense=attacker.core_stats["SENSE"],
         base_damage=technique.base_damage,
         martial_realm_stars=martial_art.martial_realm_stars,
@@ -235,7 +240,7 @@ def resolve_attack_action(
         technique_mastery_stars=technique.mastery_stars,
         technique_mastered=technique.mastered,
         target_defense=target.core_stats["DUR"],
-        defender_agi=target.core_stats["AGI"],
+        defender_agi=defender_agi,
         defender_sense=target.core_stats["SENSE"],
         movement_mastery_stars=movement_stars,
         movement_mastered=movement_mastered,
