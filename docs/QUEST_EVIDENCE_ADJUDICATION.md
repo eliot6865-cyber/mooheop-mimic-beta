@@ -188,3 +188,8 @@
 
 - CI run 48996860370 / commit a2b746ce613220cb4ae294cc469f69b21b3f8935: **1008 passed / 0 failed**; JavaScript syntax, Docker build, container startup and /health smoke test passed.
 - 다음 회귀 단계는 실제 플레이어 공격이 만든 quest_id/actor_id 귀속 사건과 CombatActionRecord.damage가 자동 기여도에 반영되는지 통합 검증한다.
+
+## 2026-12-13 퀘스트 연계 실제 전투 피해 기여도 회귀
+
+- GitHub Actions run 48997127481 / commit b980188896fd7d2ee2c6c9ffc2fcdfe0800c79af: **1009 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test all passed.
+- PlayerCombatActions.attack의 실제 서버 판정 결과를 quest_id/actor_id로 귀속하고, CombatActionRecord.damage가 완료 참여자의 combat.damage 점수로 정규화되는 통합 테스트를 추가했다.

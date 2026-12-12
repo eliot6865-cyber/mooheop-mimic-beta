@@ -59,3 +59,9 @@
 
 - CI run 48996860370 / commit a2b746ce613220cb4ae294cc469f69b21b3f8935: **1008 passed / 0 failed**; JavaScript syntax, Docker build, container startup and /health smoke test passed.
 - 실제 플레이어 공격에 퀘스트 ID를 연결하고, 서버 생성 CombatActionRecord.damage에서 자동 점수가 계산되는 통합 회귀 테스트를 추가하는 중이다.
+
+## 2026-12-13 퀘스트 연계 전투 피해 통합 검증
+
+- GitHub Actions run 48997127481 / commit b980188896fd7d2ee2c6c9ffc2fcdfe0800c79af: **1009 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test all passed.
+- 실제 플레이어 공격 요청에 quest_id를 연결하고, 서버가 생성한 전투 행동 사건의 quest_id/actor_id 및 CombatActionRecord.damage를 기여도 계산기에 연결하는 통합 테스트를 추가했다.
+- 전투 피해는 실제 원장 피해량에서 계산되며, 클라이언트는 피해·점수·기여도 원시 단위를 제출하지 않는다.

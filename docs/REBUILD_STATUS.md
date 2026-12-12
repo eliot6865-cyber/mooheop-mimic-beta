@@ -1331,3 +1331,9 @@
 - GitHub Actions run 48996860370 / commit a2b746ce613220cb4ae294cc469f69b21b3f8935: **1008 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test all passed.
 - 실제 플레이어 공격이 만든 퀘스트 귀속 이벤트와 CombatActionRecord.damage가 자동 기여도에 반영되는 통합 회귀 테스트를 추가했다. 후속 커밋 CI에서 검증한다.
 - 다수 전투 설계 문서 docs/MULTI_ENEMY_COMBAT_DESIGN.md를 추가했다. 1대2 개별 처리와 1대3+ 핵심 적 개별/일반 적 집단 처리의 모델·API·UI·저장 검증 범위를 정의했으나 코드 구현은 아직 시작 전이다.
+
+## 2026-12-13 퀘스트 연계 전투 피해 자동 기여도 검증
+
+- GitHub Actions run 48997127481 / commit b980188896fd7d2ee2c6c9ffc2fcdfe0800c79af: **1009 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test all passed.
+- 실제 플레이어 공격 → 퀘스트 사건 귀속 → CombatActionRecord 피해량 → 완료 참여자 기여도 정규화까지 통합 검증했다.
+- 다수 전투는 설계 문서 단계이며 코드 구현 전이다. 1대2/1대3+ 전투 엔진, 부상/상태 수명주기, 기타 UI 및 무료 영속 호스팅 운영 검증이 남아 있으므로 playable_beta=false 유지.

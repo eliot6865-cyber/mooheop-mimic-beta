@@ -598,3 +598,9 @@
 - GitHub Actions run 48996860370 / commit a2b746ce613220cb4ae294cc469f69b21b3f8935: **1008 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test all passed.
 - 실제 퀘스트 연계 플레이어 공격의 피해량을 contribution score로 변환하는 통합 회귀 테스트를 추가했다. 후속 커밋 CI에서 검증한다.
 - 다수 전투 설계/연결 범위 문서가 추가되었다. 코드 구현 전까지 playable_beta=false 유지.
+
+## 2026-12-13 실제 전투 피해 기반 퀘스트 기여도 검증
+
+- GitHub Actions run 48997127481 / commit b980188896fd7d2ee2c6c9ffc2fcdfe0800c79af: **1009 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup, /health smoke test all passed.
+- 플레이어 공격에 명시적 퀘스트 귀속을 연결하고, 실제 CombatActionRecord.damage로 기여도 점수가 계산되는 통합 테스트를 추가했다.
+- 다수 전투 엔진은 설계 문서 상태로 코드 미구현. PR #1 Draft + Open 유지, 병합 및 공개 배포하지 않음.
