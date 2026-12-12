@@ -676,7 +676,7 @@ def resolve_attack_action(
             occurred_at=occurred_at,
             occurred_at_shijin=current_shijin,
             location=encounter.location_id,
-            attacker_id=attacker_id if False else actor_id,
+            attacker_id=actor_id,
             attacker_name=attacker.name,
         )
     player, npcs = _replace_character(state, updated_attacker)
