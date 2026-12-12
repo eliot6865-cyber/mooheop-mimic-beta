@@ -158,3 +158,56 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
     assert session.snapshot().relationships[0].affection == 15
     assert session.snapshot().player.currency_wen == 600
     assert session.snapshot().npcs[0].currency_wen == 600
+
+
+def test_progression_actions_apply_stat_and_martial_xp_to_same_session_player():
+    from app.domain.models import CharacterRecord, GameState, MartialArtRecord
+    from app.services.player_progression_actions import PlayerProgressionActions
+    from app.services.session import GameSession
+
+    session = GameSession(GameState(player=CharacterRecord(
+        character_id="player-progression",
+        name="주인공",
+        core_stats={"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+        xp={"STR": 75},
+        martial_arts=[MartialArtRecord(
+            martial_art_id="sword-art",
+            name="검법",
+            overall_mastery_stars=2,
+            overall_mastery_xp=80,
+        )],
+    )))
+    actions = PlayerProgressionActions(session)
+    after_stat = actions.apply_core_stat_xp(
+        "STR", 50, expected_world_tick=0,
+    )
+    assert after_stat.player.core_stats["STR"] == 51
+    assert after_stat.player.xp["STR"] == 25
+
+    after_mastery = actions.apply_martial_art_mastery_xp(
+        "sword-art", 30, expected_world_tick=0,
+    )
+    assert after_mastery.player.martial_arts[0].overall_mastery_stars == 3
+    assert after_mastery.player.martial_arts[0].overall_mastery_xp == 10
+    assert session.snapshot().player.core_stats["STR"] == 51
+
+
+def test_progression_actions_reject_invalid_transition_without_mutating_session():
+    import pytest
+    from app.domain.models import CharacterRecord, GameState
+    from app.services.player_progression_actions import PlayerProgressionActions
+    from app.services.session import GameSession
+
+    session = GameSession(GameState(player=CharacterRecord(
+        character_id="player-progression-invalid",
+        name="주인공",
+        core_stats={"STR": 50, "AGI": 50, "STA": 50, "DUR": 50, "SENSE": 50},
+    )))
+    actions = PlayerProgressionActions(session)
+    before = session.snapshot()
+    with pytest.raises(ValueError, match="unknown core stat"):
+        actions.apply_core_stat_xp("UNKNOWN", 10, expected_world_tick=0)
+    assert session.snapshot() == before
+    with pytest.raises(ValueError, match="world clock changed"):
+        actions.apply_core_stat_xp("STR", 10, expected_world_tick=1)
+    assert session.snapshot() == before
