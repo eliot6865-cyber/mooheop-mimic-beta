@@ -539,7 +539,7 @@ def test_game_state_rejects_quest_reward_item_metadata_tampering():
         ("information_confidence", "미검증"),
     ):
         tampered = claimed.items[0].model_copy(update={field: value})
-        with pytest.raises(ValueError, match="no longer matches its reward definition"):
+        with pytest.raises(ValueError, match="does not match its reward definition"):
             GameState.model_validate({
                 **claimed.model_dump(),
                 "items": [tampered.model_dump()],

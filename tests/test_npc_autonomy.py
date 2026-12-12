@@ -1821,6 +1821,11 @@ def test_active_combat_blocks_direct_and_scheduled_npc_travel():
     from app.domain.models import CombatEncounterRecord
 
     state = npc_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "player": state.player.model_copy(update={"hp": 100}).model_dump(),
+        "npcs": [state.npcs[0].model_copy(update={"hp": 100}).model_dump()],
+    })
     encounter = CombatEncounterRecord(
         encounter_id="combat-npc-travel",
         participant_ids=["player", "npc-a"],
@@ -1974,6 +1979,11 @@ def test_due_npc_schedule_remains_pending_while_npc_is_in_active_combat():
         result_id="travel-combat",
     )
     state = npc_state(schedule=schedule)
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "player": state.player.model_copy(update={"hp": 100}).model_dump(),
+        "npcs": [state.npcs[0].model_copy(update={"hp": 100}).model_dump()],
+    })
     encounter = CombatEncounterRecord(
         encounter_id="combat-npc-a",
         participant_ids=["npc-a", "player"],

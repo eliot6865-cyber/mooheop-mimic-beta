@@ -243,10 +243,7 @@ def test_combat_cannot_start_with_a_zero_hp_participant():
 def test_combat_action_rejects_participant_reduced_to_zero_hp_after_start():
     state = start(combat_state())
     incapacitated = state.npcs[0].model_copy(update={"hp": 0})
-    state = GameState.model_construct(**{
-        **state.model_dump(),
-        "npcs": [incapacitated],
-    })
+    state = state.model_copy(update={"npcs": [incapacitated]})
     with pytest.raises(ValueError, match="zero HP cannot take a combat action"):
         attack(state)
     assert state.player.mp == 100
@@ -364,11 +361,7 @@ def test_status_recovery_rejects_encounter_with_incapacitated_opponent():
         "status_conditions": [{"condition_id": "poison-1", "name": "독"}]
     })
     npc = state.npcs[0].model_copy(update={"hp": 0})
-    state = GameState.model_construct(**{
-        **state.model_dump(),
-        "player": player,
-        "npcs": [npc],
-    })
+    state = state.model_copy(update={"player": player, "npcs": [npc]})
     with pytest.raises(ValueError, match="all combat participants must have positive HP"):
         attempt_status_recovery(
             state, encounter_id="fight-1", character_id="player",
