@@ -404,7 +404,7 @@ class CharacterRecord(CanonicalModel):
             if not isinstance(condition, dict):
                 continue
             condition_id = condition.get("condition_id")
-            if condition_id is not None:
+            if condition_id is not None or "duration_unit" in condition or "remaining_duration" in condition:
                 record = StatusConditionRecord.model_validate(condition)
                 condition_ids.append(record.condition_id)
             failed_attempts = condition.get("failed_recovery_attempts")
