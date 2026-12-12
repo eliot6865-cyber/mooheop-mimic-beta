@@ -346,7 +346,7 @@ class GameSession:
                 raise ValueError("rollback ledger must preserve the target validation attestation")
             # The append is committed before the active state changes. A failed
             # write leaves the previous in-memory session untouched.
-            store.save(account_id, rollback)
+            store.save_if_latest(account_id, expected_parent, rollback)
             self._state = GameState.model_validate(restored.model_dump())
             return self._state.model_copy(deep=True)
 
