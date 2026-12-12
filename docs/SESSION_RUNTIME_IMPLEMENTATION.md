@@ -51,3 +51,5 @@
 - If the newest snapshot is unverified or mismatched, activation fails and the running session remains unchanged; the method does not silently fall back to an older verified save.
 - An account with no saved snapshots receives an explicit not-found result.
 - This is verified-save activation, not an implementation of rollback semantics or an external validator.
+
+- Latest-save activation validates the exact SaveRecord returned by the latest-snapshot query rather than querying the database a second time; this prevents a concurrent append from changing which snapshot is actually validated during activation.
