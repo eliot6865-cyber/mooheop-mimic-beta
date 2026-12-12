@@ -4,6 +4,9 @@ import pytest
 
 from app.domain.models import CharacterRecord, GameState
 from app.services.initial_world import FACTION_ROSTER, NPC_ROSTER, initialize_canonical_world
+from app.services.npc_autonomy import generate_npc_opportunity_goals
+from app.domain.calendar import format_world_datetime
+from app.services.player_views import get_player_known_information, get_player_opportunity_journal
 
 
 def _player_state():
@@ -41,10 +44,20 @@ def test_initial_world_seeds_only_canonical_public_npcs_and_factions():
     profiles = seeded.records_and_codex["public_npc_profiles"]
     assert profiles[by_name["진무양"].character_id]["reported_realm"] == "화경"
     assert seeded.world_state["initial_world_seed"]["npc_profiles"] == "public_reputation_only"
-    assert seeded.world_state["initial_world_seed"]["quests"] == "not_seeded_no_canonical_individual_records"
-    assert seeded.world_state["initial_world_seed"]["opportunities"] == "not_seeded_no_canonical_individual_records"
-    assert seeded.quests == []
-    assert seeded.opportunities == []
+    seed_meta = seeded.world_state["initial_world_seed"]
+    assert seed_meta["quests"] == "preplaced_open_world_hooks"
+    assert seed_meta["opportunities"] == "preplaced_hidden_opportunities_with_public_rumors"
+    assert len(seeded.quests) == seed_meta["quest_count"] == 8
+    assert len(seeded.opportunities) == seed_meta["opportunity_count"] == 16
+    assert len(seeded.travel_routes) == seed_meta["travel_route_count"] == 38
+    assert len(seeded.reward_definitions) == seed_meta["reward_definition_count"]
+    assert len({quest.quest_id for quest in seeded.quests}) == len(seeded.quests)
+    assert len({opportunity.opportunity_id for opportunity in seeded.opportunities}) == len(seeded.opportunities)
+    reward_ids = {reward.reward_definition_id for reward in seeded.reward_definitions}
+    assert all(set(opportunity.reward_definition_ids).issubset(reward_ids) for opportunity in seeded.opportunities)
+    assert all(quest.status == "모집중" and quest.acceptance_mode in {"협력", "선점"} for quest in seeded.quests)
+    assert all(route.total_distance_li > 0 and route.total_travel_time_shijin > 0 for route in seeded.travel_routes)
+    assert all(info.source_event_id in {event.event_id for event in seeded.events} for info in seeded.information)
 
 
 def test_initial_world_seed_rejects_duplicate_or_uninitialized_world():
@@ -55,3 +68,52 @@ def test_initial_world_seed_rejects_duplicate_or_uninitialized_world():
     no_player = GameState()
     with pytest.raises(ValueError, match="player character"):
         initialize_canonical_world(no_player)
+
+def test_seeded_public_rumors_hide_exact_opportunity_locations_and_private_npc_leads():
+    seeded = initialize_canonical_world(_player_state())
+    known = get_player_known_information(seeded)
+    journal = get_player_opportunity_journal(seeded)
+
+    assert known
+    assert all(item["visibility"] == "공개" for item in known)
+    assert any(item["subject_id"] in {opp.opportunity_id for opp in seeded.opportunities} for item in known)
+    information_only = [item for item in journal if item["knowledge_status"] == "정보 보유"]
+    assert information_only
+    assert all(item["location_id"] is None for item in information_only)
+
+
+def test_seeded_npc_opportunities_generate_local_discovery_and_remote_travel_goals():
+    seeded = initialize_canonical_world(_player_state())
+    by_name = {npc.name: npc for npc in seeded.npcs}
+    updated = generate_npc_opportunity_goals(
+        seeded,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+    )
+
+    local_competitors = {
+        goal.npc_id for goal in updated.npc_goals
+        if goal.action_type == "discover"
+        and goal.target_id in {opp.opportunity_id for opp in seeded.opportunities}
+    }
+    assert by_name["소연화"].character_id in local_competitors
+    assert by_name["위청란"].character_id in local_competitors
+
+    arahan_travel = [
+        goal for goal in updated.npc_goals
+        if goal.npc_id == by_name["아라한"].character_id and goal.action_type == "travel"
+    ]
+    assert arahan_travel
+    assert all(goal.target_id in {route.route_id for route in seeded.travel_routes} for goal in arahan_travel)
+
+
+def test_seeded_route_network_is_bidirectional_and_connects_campaign_starts():
+    seeded = initialize_canonical_world(_player_state())
+    routes = {(route.origin_location_id, route.destination_location_id): route for route in seeded.travel_routes}
+
+    assert ("장안", "낙양") in routes
+    assert ("낙양", "장안") in routes
+    assert ("서역 교역로", "장안") in routes
+    assert ("장안", "서역 교역로") in routes
+    assert ("성도 서쪽 청성산 일대", "사천") in routes
+    assert ("사천", "성도 서쪽 청성산 일대") in routes
