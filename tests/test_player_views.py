@@ -470,7 +470,7 @@ def test_player_quest_journal_excludes_other_characters_reward_claims():
     state = base_state()
     state = GameState.model_validate({
         **state.model_dump(),
-        "quests": [QuestRecord(quest_id="shared-quest", objective="공동 임무")],
+        "quests": [QuestRecord(quest_id="shared-quest", objective="공동 임무", status="완료")],
         "quest_participations": [
             QuestParticipationRecord(
                 quest_id="shared-quest", character_id="player",
