@@ -79,3 +79,48 @@ def test_family_and_life_services_are_available_from_public_package():
     assert callable(services.record_childbirth)
     assert callable(services.end_marriage)
     assert callable(services.record_succession)
+
+
+
+@pytest.mark.parametrize("current_shijin", [True, -1, 1.5])
+def test_age_progression_rejects_invalid_world_tick_values(current_shijin):
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", age=0, birth_tick=0),
+        world_tick_shijin=0,
+    )
+    with pytest.raises(ValueError, match="current world tick"):
+        advance_character_ages(
+            state, current_shijin=current_shijin, occurred_at="서기 900년 1월 1일 자시",
+        )
+
+
+def test_age_progression_rejects_age_that_exceeds_calendar_derived_age():
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", age=5, birth_tick=0),
+        world_tick_shijin=4380,
+    )
+    with pytest.raises(ValueError, match="cannot move backwards"):
+        advance_character_ages(
+            state, current_shijin=4380, occurred_at="서기 901년 1월 1일 자시",
+        )
+
+
+def test_age_progression_rejects_duplicate_birthday_event_id():
+    from app.domain.models import EventRecord
+
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", age=0, birth_tick=0),
+        events=[
+            EventRecord(
+                event_id="birthday:player:1",
+                occurred_at="서기 901년 1월 1일 자시",
+                event_type="생일",
+                result="주인공 1세",
+            )
+        ],
+        world_tick_shijin=4380,
+    )
+    with pytest.raises(ValueError, match="event ID already exists"):
+        advance_character_ages(
+            state, current_shijin=4380, occurred_at="서기 901년 1월 1일 자시",
+        )
