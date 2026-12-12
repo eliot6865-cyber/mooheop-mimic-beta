@@ -166,6 +166,22 @@ class PlayerQuestActions:
                 or not isinstance(reward_ids[0], str)
             ):
                 raise ValueError("quest does not have one canonical shared item reward pool")
+            if quest.status != "완료":
+                raise ValueError("quest must be completed before reward claims")
+            participant = next(
+                (
+                    item for item in state.quest_participations
+                    if item.quest_id == quest_id and item.character_id == player_id
+                ),
+                None,
+            )
+            if participant is None or participant.status != "완료":
+                raise ValueError("only a completed player quest participant can claim a reward")
+            if any(
+                item.quest_id == quest_id and item.status in {"수락", "진행중"}
+                for item in state.quest_participations
+            ):
+                raise ValueError("all quest participants must reach a terminal status before reward claims")
             reward_id = reward_ids[0]
             template = next(
                 (item for item in state.reward_definitions if item.reward_definition_id == reward_id),
