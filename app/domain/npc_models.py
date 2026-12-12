@@ -247,6 +247,19 @@ class NpcMessageRecord(NpcModel):
     def validate_information_ids(cls, value: list[str]) -> list[str]:
         return _validate_nonempty_id_list(value)
 
+    @model_validator(mode="after")
+    def validate_message_timeline(self) -> "NpcMessageRecord":
+        if self.sender_id == self.recipient_id:
+            raise ValueError("message sender and recipient must differ")
+        if self.arrival_at_shijin < self.sent_at_shijin:
+            raise ValueError("message arrival cannot precede its send time")
+        if self.delivered_at_shijin is not None:
+            if not self.sent:
+                raise ValueError("an unsent message cannot be marked delivered")
+            if self.delivered_at_shijin < self.arrival_at_shijin:
+                raise ValueError("message delivery cannot precede its route arrival")
+        return self
+
 
 class OpportunityDiscoveryRecord(NpcModel):
     discovery_id: str = Field(min_length=1)
