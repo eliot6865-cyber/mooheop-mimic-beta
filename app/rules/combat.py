@@ -197,14 +197,14 @@ def calculate_initiative_score(agi: int, lightness_mastery_stars: int, lightness
 def resolve_combat_initiative(*, first_agi: int, first_lightness_stars: int, first_lightness_mastered: bool, second_agi: int, second_lightness_stars: int, second_lightness_mastered: bool, first_roll: int | None, second_roll: int | None) -> InitiativeResolution:
     """Resolve initiative with AGI/lightness, then opposed D100 if close.
 
-    A score lead of 15 or more is decisive. Otherwise both sides roll D100;
+    A score lead greater than 10 is decisive. Otherwise both sides roll D100;
     each full 10-point score advantage adds 5 to that side's roll. Exact ties
     are broken by raw AGI, then lightness stars, then first-argument order.
     """
     first_score = calculate_initiative_score(first_agi, first_lightness_stars, first_lightness_mastered)
     second_score = calculate_initiative_score(second_agi, second_lightness_stars, second_lightness_mastered)
     difference = first_score - second_score
-    if abs(difference) >= 15:
+    if abs(difference) > 10:
         return InitiativeResolution(first_score, second_score, None, None, None, None, difference > 0, "능력 우세")
     if first_roll is None or second_roll is None:
         raise ValueError("both initiative D100 rolls are required when initiative scores are close")

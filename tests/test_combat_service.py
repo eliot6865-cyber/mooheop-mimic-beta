@@ -515,6 +515,12 @@ def test_automatic_initiative_uses_agility_and_lightness_before_dice():
     decisive = resolve_combat_initiative(first_agi=30, first_lightness_stars=0, first_lightness_mastered=False, second_agi=15, second_lightness_stars=0, second_lightness_mastered=False, first_roll=None, second_roll=None)
     assert decisive.first_moves_first is True
     assert decisive.method == "능력 우세"
+    just_over_threshold = resolve_combat_initiative(
+        first_agi=31, first_lightness_stars=0, first_lightness_mastered=False,
+        second_agi=20, second_lightness_stars=0, second_lightness_mastered=False,
+        first_roll=None, second_roll=None,
+    )
+    assert just_over_threshold.method == "능력 우세"
     trained = resolve_combat_initiative(first_agi=20, first_lightness_stars=5, first_lightness_mastered=True, second_agi=25, second_lightness_stars=0, second_lightness_mastered=False, first_roll=50, second_roll=50)
     assert trained.first_score == 40 and trained.second_score == 25
     assert trained.first_moves_first is True
