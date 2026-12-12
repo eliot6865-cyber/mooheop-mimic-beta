@@ -131,6 +131,23 @@ class SQLiteSaveStore:
             raise KeyError("save not found in this account")
         return SaveRecord.model_validate_json(row["payload_json"])
 
+    def latest_save(self, account_id: str) -> SaveRecord | None:
+        """Return the most recently appended snapshot without activating it."""
+        account = self._validate_account_id(account_id)
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT payload_json FROM saves
+                WHERE account_id = ?
+                ORDER BY rowid DESC
+                LIMIT 1
+                """,
+                (account,),
+            ).fetchone()
+        if row is None:
+            return None
+        return SaveRecord.model_validate_json(row["payload_json"])
+
     def list_saves(self, account_id: str) -> list[SaveRecord]:
         """Return this account's snapshots in insertion order."""
         account = self._validate_account_id(account_id)
