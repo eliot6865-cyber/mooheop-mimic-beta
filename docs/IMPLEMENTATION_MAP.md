@@ -14,7 +14,7 @@
 | 사건·퀘스트·보상 | GAME_RULEBOOK.md, QUICK_GUIDE.md | 협력/선점 수락·참여·기여·종결·공동 화폐/실물 보상 원장, 8개 공개 의뢰 초기 배치 및 플레이어 공개 게시판/참여 일지, NPC 일정 기반 수락 구현 / 목표 자동 판정·원시 기여도 평가·개인 고유 보상·명성 분배 미완료 |
 | 물품·소유권·인벤토리 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | ItemRecord·소유/보유/위치 분리·취득 사건 원자 연결·증여/거래/도난/강탈/상속/몰수/위탁/반환 이전·퀘스트 실물 보상·NPC 선행 기연 획득의 실제 물품 지급 구현 / 스택 병합·분할은 규칙 미확정으로 보류 |
 | 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only SaveRecord 저장/조회·계정 바인딩 GameSession 자동 저장·검증된 저장본 복원 게이트 구현 / 외부 검증기·재시작 후 검증 저장본 자동 활성화·실제 롤백 미구현 |
-| 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 탐색 셸, 지원 읽기 모델 패널, 인증 저장본 메타데이터, 서신·정보 전달, 가족 창설, 퀘스트 수락/포기, 화폐 증여, 도움말 바로가기 연결 / 미지원 도감·이미지·전투/수련/완료 판정 등은 미연결 |
+| 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 탐색 셸, 지원 읽기 모델 패널, 인증 저장본 메타데이터, 공개 의뢰 게시판/참여 일지, 세계 현황 공개 소문, 서신·정보 전달, 가족 창설, 퀘스트 수락/포기, 화폐 증여, 도움말 바로가기 연결 / 미지원 도감·이미지·전투/수련/완료 판정 등은 미연결 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 정본 세계관 자료 보존·지리/세력 배치 문서화 / 초기 세계 데이터·세력 운영 시뮬레이션 미구현 |
 | 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md, STARTING_BACKGROUND_RULE.md, CHARACTER_BACKGROUND_CUSTOMIZATION.md | 8개 시작 배경 최초 캐릭터 생성 API/UI, NPC 10명·세력 21개, 8개 공개 의뢰 훅, 16개 기연, 보상 템플릿, 19개 양방향 경로(38 방향)를 초기 GameState에 배치. 기연 위치/비밀 단서는 플레이어 읽기 모델에서 숨기고 공개 소문만 제공. 경로 수치와 개별 사건·기연 상세는 위임된 게임 콘텐츠 추정/설계로 문서화하며, 실제 완료·보상 판정은 기존 검증 서비스 연결 전까지 미완료 |
 | 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 기초 모델 구현 + EventRecord/QuestRecord F~SS 등급 필드 + 핵심 능력치/XP/HP·MP/화폐·아이템 수량·무게·소유권 출처 검증 + 엄격한 bool/ID 참조 검증 + 캐릭터·무공·초식·NPC·가문·화폐 거래 ID 중복 및 사건 참조 검증 추가 |
