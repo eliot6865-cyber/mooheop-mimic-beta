@@ -234,6 +234,40 @@ def get_player_quest_journal(state: GameState) -> list[dict[str, Any]]:
     return result
 
 
+
+
+def get_player_character_codex(state: GameState) -> list[dict[str, Any]]:
+    """Return only explicitly seeded public NPC profiles, never hidden character state."""
+    _require_player(state)
+    profiles = state.records_and_codex.get("public_npc_profiles", {})
+    if not isinstance(profiles, dict):
+        return []
+    known_npcs = {npc.character_id: npc for npc in state.npcs}
+    public_fields = ("alias", "reported_realm", "appearance_grade", "public_profile", "source")
+    result = []
+    for character_id, profile in profiles.items():
+        if character_id not in known_npcs or not isinstance(profile, dict):
+            continue
+        entry = {"character_id": character_id, "name": known_npcs[character_id].name}
+        entry.update({key: profile[key] for key in public_fields if key in profile})
+        result.append(entry)
+    return sorted(result, key=lambda item: (item["name"], item["character_id"]))
+
+
+def get_player_faction_codex(state: GameState) -> list[dict[str, Any]]:
+    """Return public faction directory fields only; exclude private strength/assets."""
+    _require_player(state)
+    public_fields = ("name", "type", "base", "role", "source")
+    result = []
+    for faction_id, details in state.factions.items():
+        if not isinstance(details, dict) or not isinstance(details.get("name"), str):
+            continue
+        result.append({
+            "faction_id": faction_id,
+            **{key: details[key] for key in public_fields if key in details},
+        })
+    return sorted(result, key=lambda item: (item["name"], item["faction_id"]))
+
 def get_player_relationships(state: GameState) -> list[dict[str, Any]]:
     """Return only the player's own directed relationship assessments.
 
@@ -509,6 +543,8 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "quest_board": get_player_quest_board(state),
         "quest_journal": get_player_quest_journal(state),
         "relationships": get_player_relationships(state),
+        "character_codex": get_player_character_codex(state),
+        "faction_codex": get_player_faction_codex(state),
         "family_history": get_player_family_history(state),
         "known_information": get_player_known_information(state),
         "messages": get_player_messages(state),
@@ -533,6 +569,8 @@ __all__ = [
     "get_player_quest_board",
     "get_player_quest_journal",
     "get_player_relationships",
+    "get_player_character_codex",
+    "get_player_faction_codex",
     "get_player_family_history",
     "get_player_known_information",
     "get_player_messages",
