@@ -101,6 +101,41 @@ def get_player_economy(state: GameState) -> dict[str, Any]:
     }
 
 
+def get_player_quest_board(state: GameState) -> list[dict[str, Any]]:
+    """Expose only publicly announced, still-open quests without reward or NPC secrets."""
+    public_quest_ids = {
+        info.subject_id for info in state.information
+        if info.visibility == "공개"
+    }
+    result = []
+    for quest in sorted(state.quests, key=lambda item: item.quest_id):
+        if quest.quest_id not in public_quest_ids or quest.status in {"완료", "실패", "취소"}:
+            continue
+        participations = [
+            item for item in state.quest_participations
+            if item.quest_id == quest.quest_id and item.status in {"수락", "진행중", "완료"}
+        ]
+        notices = [
+            info.summary for info in state.information
+            if info.subject_id == quest.quest_id and info.visibility == "공개"
+        ]
+        result.append({
+            "quest_id": quest.quest_id,
+            "grade": quest.grade,
+            "client": quest.client,
+            "objective": quest.objective,
+            "conditions": _json(quest.conditions),
+            "restrictions": _json(quest.restrictions),
+            "deadline": quest.deadline,
+            "risk": _json(quest.risk),
+            "status": quest.status,
+            "acceptance_mode": quest.acceptance_mode,
+            "accepted_participant_count": len(participations),
+            "public_notices": notices,
+        })
+    return result
+
+
 def get_player_quest_journal(state: GameState) -> list[dict[str, Any]]:
     """Show only quests in which the player has a recorded participation."""
     player_id = _require_player(state)
@@ -336,6 +371,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "character_sheet": get_player_character_sheet(state),
         "inventory": get_player_inventory(state),
         "economy": get_player_economy(state),
+        "quest_board": get_player_quest_board(state),
         "quest_journal": get_player_quest_journal(state),
         "relationships": get_player_relationships(state),
         "family_history": get_player_family_history(state),
@@ -351,6 +387,7 @@ __all__ = [
     "get_player_character_sheet",
     "get_player_inventory",
     "get_player_economy",
+    "get_player_quest_board",
     "get_player_quest_journal",
     "get_player_relationships",
     "get_player_family_history",
