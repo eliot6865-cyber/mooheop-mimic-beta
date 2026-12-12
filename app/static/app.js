@@ -83,6 +83,50 @@
   const accountStatus = document.getElementById("account-status");
   const loginButton = document.getElementById("kakao-login");
   const logoutButton = document.getElementById("kakao-logout");
+  const backgroundSelect = document.getElementById("starting-background");
+  const backgroundDetails = document.getElementById("starting-background-details");
+  let startingBackgrounds = [];
+  function renderStartingBackground() {
+    const selected = startingBackgrounds.find(item => item.background_id === backgroundSelect.value);
+    if (!selected) return;
+    backgroundDetails.textContent = [
+      selected.label,
+      `소속: ${selected.faction || "무소속"}`,
+      `출신 권역: ${selected.region}`,
+      `시작 위치: ${selected.location}`,
+      `기본 무기: ${selected.weapon_name} (${selected.weapon_type}, ${selected.weapon_weight_kg}kg)`,
+      `의복: ${selected.clothing_name} (${selected.clothing_weight_kg}kg)`,
+      `기초 무학: ${selected.training_name}`,
+      `시작 화폐: ${selected.currency_wen.toLocaleString("ko-KR")}문`,
+      "공통 시작 경지: 삼류 초입 · 기본 경맥/단전 용량: 각 10 · 시작 MP: 90",
+      "초식 피해·AP/MP 비용·체질/음양 효과는 임의로 부여하지 않음"
+    ].join("\n");
+  }
+  async function loadStartingBackgrounds() {
+    try {
+      const response = await fetch("/api/v1/campaign/blueprint", { headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("시작 배경을 불러오지 못했습니다.");
+      const blueprint = await response.json();
+      startingBackgrounds = blueprint.starting_backgrounds || [];
+      backgroundSelect.replaceChildren();
+      for (const item of startingBackgrounds) {
+        const option = document.createElement("option");
+        option.value = item.background_id;
+        option.textContent = item.label;
+        backgroundSelect.append(option);
+      }
+      renderStartingBackground();
+    } catch (_error) {
+      backgroundSelect.replaceChildren();
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "시작 배경을 불러오지 못했습니다.";
+      backgroundSelect.append(option);
+      backgroundDetails.textContent = "API 연결을 확인해 주세요.";
+    }
+  }
+  backgroundSelect.addEventListener("change", renderStartingBackground);
+  loadStartingBackgrounds();
   loginButton.addEventListener("click", () => {
     window.location.assign("/api/v1/auth/kakao/login");
   });
