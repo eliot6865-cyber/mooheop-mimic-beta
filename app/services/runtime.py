@@ -12,7 +12,6 @@ import signal
 import subprocess
 import sys
 from pathlib import Path
-from typing import Sequence
 
 
 DEFAULT_INTERVAL_SECONDS = 300
