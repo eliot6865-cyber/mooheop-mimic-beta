@@ -2817,6 +2817,17 @@ def test_create_npc_goal_is_available_from_service_package():
 )
 def test_game_state_rejects_npc_schedule_that_diverges_from_its_goal(field, value):
     state = npc_state()
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-a",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "opportunities": [opportunity.model_dump()],
+        "travel_routes": [route_record().model_copy(update={"route_id": "opportunity-a"}).model_dump()],
+    })
     goal = NpcGoalRecord(
         goal_id="goal-schedule-contract",
         npc_id="npc-a",
