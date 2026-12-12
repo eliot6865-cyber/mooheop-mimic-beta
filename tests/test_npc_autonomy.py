@@ -3609,3 +3609,74 @@ def test_quest_linked_npc_action_does_not_complete_when_actor_scope_disagrees():
     assert evidence_event.actor_id == "npc-a"
     assert updated.quest_participations[0].status == "수락"
     assert next(item for item in updated.quests if item.quest_id == quest.quest_id).status == "진행중"
+
+
+
+def test_npc_opportunity_planner_auto_links_unambiguous_active_quest_objective():
+    from app.services.npc_autonomy import (
+        execute_npc_schedule,
+        generate_npc_opportunity_goals,
+    )
+
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-auto-quest",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-a")
+    quest = QuestRecord(
+        quest_id="quest-auto-opportunity",
+        objective={
+            "evidence_requirements": [{
+                "event_type": "기연 발견",
+                "related_entity_id": opportunity.opportunity_id,
+                "minimum_count": 1,
+                "result_equals": "발견",
+                "actor_id": "npc-a",
+            }]
+        },
+        status="진행중",
+        acceptance_mode="협력",
+    )
+    participation = QuestParticipationRecord(
+        quest_id=quest.quest_id,
+        character_id="npc-a",
+        accepted_at_shijin=0,
+        status="수락",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [quest],
+        "quest_participations": [participation],
+    })
+
+    planned = generate_npc_opportunity_goals(
+        state,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+    goal = next(
+        item for item in planned.npc_goals
+        if item.npc_id == "npc-a"
+        and item.action_type == "discover"
+        and item.target_id == opportunity.opportunity_id
+    )
+    assert goal.quest_id == quest.quest_id
+
+    scheduled = plan_npc_goal_schedules(planned, current_shijin=0)
+    schedule = next(item for item in scheduled.npc_schedules if item.goal_id == goal.goal_id)
+    assert schedule.quest_id == quest.quest_id
+    completed = execute_npc_schedule(
+        scheduled,
+        schedule_id=schedule.schedule_id,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"opportunity_open": True},
+    )
+
+    evidence = next(event for event in completed.events if event.event_id == schedule.event_id)
+    assert evidence.quest_id == quest.quest_id
+    assert evidence.actor_id == "npc-a"
+    assert completed.quest_participations[0].status == "완료"
+    assert completed.quests[0].status == "완료"
