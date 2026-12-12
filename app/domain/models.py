@@ -208,6 +208,55 @@ class WeaponAffinityRecord(CanonicalModel):
         return self
 
 
+class InjuryRecord(CanonicalModel):
+    """Structured injury evidence; no healing rate or impairment is inferred."""
+
+    injury_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    severity: Literal["경미", "중상", "중증", "위중", "영구"]
+    body_part: str | None = Field(default=None, min_length=1)
+    description: str | None = None
+    effects: dict[str, Any] = Field(default_factory=dict)
+    treatment_conditions: list[str] = Field(default_factory=list)
+    status: Literal["진행중", "치료중", "회복", "영구"] = "진행중"
+    incapacitated: StrictBool = False
+    cause_event_id: str | None = Field(default=None, min_length=1)
+    occurred_at_shijin: StrictInt | None = Field(default=None, ge=0)
+    treatment_event_ids: list[str] = Field(default_factory=list)
+
+    @field_validator("treatment_conditions", "treatment_event_ids")
+    @classmethod
+    def validate_injury_lists(cls, value: list[str]) -> list[str]:
+        if any(not item.strip() for item in value) or len(value) != len(set(value)):
+            raise ValueError("injury evidence lists must contain unique non-empty values")
+        return value
+
+
+class StatusConditionRecord(CanonicalModel):
+    """Structured status condition; effects are explicit data, never inferred."""
+
+    condition_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    severity: Literal["경미", "중상", "중증", "위중"] | None = None
+    duration_unit: Literal["전투 라운드", "시진", "영구", "미정"] = "미정"
+    remaining_duration: StrictInt | None = Field(default=None, ge=0)
+    effects: dict[str, Any] = Field(default_factory=dict)
+    treatment_conditions: list[str] = Field(default_factory=list)
+    failed_recovery_attempts: StrictInt = Field(default=0, ge=0)
+    source_event_id: str | None = Field(default=None, min_length=1)
+    applied_at_shijin: StrictInt | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_duration(self) -> "StatusConditionRecord":
+        if self.remaining_duration is not None and self.duration_unit not in ("전투 라운드", "시진"):
+            raise ValueError("a numeric status duration requires a round or shijin unit")
+        if self.duration_unit in ("전투 라운드", "시진") and self.remaining_duration is None:
+            raise ValueError("timed status conditions require an explicit remaining duration")
+        if any(not item.strip() for item in self.treatment_conditions):
+            raise ValueError("status treatment conditions cannot be blank")
+        return self
+
+
 class CharacterRecord(CanonicalModel):
     """Character/NPC fields listed in DATA_SCHEMA_AND_SAVE.md."""
 
@@ -334,6 +383,19 @@ class CharacterRecord(CanonicalModel):
             raise ValueError("meridian_condition must be a non-empty string")
         return value
 
+    @field_validator("injuries")
+    @classmethod
+    def validate_structured_injuries(cls, value: list[Any]) -> list[Any]:
+        injury_ids: list[str] = []
+        for injury in value:
+            if not isinstance(injury, dict) or "injury_id" not in injury:
+                continue
+            record = InjuryRecord.model_validate(injury)
+            injury_ids.append(record.injury_id)
+        if len(injury_ids) != len(set(injury_ids)):
+            raise ValueError("structured injury IDs must be unique per character")
+        return value
+
     @field_validator("status_conditions")
     @classmethod
     def validate_structured_status_condition_ids(cls, value: list[Any]) -> list[Any]:
@@ -343,9 +405,8 @@ class CharacterRecord(CanonicalModel):
                 continue
             condition_id = condition.get("condition_id")
             if condition_id is not None:
-                if not isinstance(condition_id, str) or not condition_id.strip():
-                    raise ValueError("structured status condition IDs must be non-empty strings")
-                condition_ids.append(condition_id)
+                record = StatusConditionRecord.model_validate(condition)
+                condition_ids.append(record.condition_id)
             failed_attempts = condition.get("failed_recovery_attempts")
             if failed_attempts is not None and (
                 isinstance(failed_attempts, bool)
