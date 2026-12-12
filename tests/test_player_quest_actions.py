@@ -176,7 +176,10 @@ def test_player_and_npc_claim_the_same_completed_quest_reward_pools_consistently
             location="reward-hall",
         ),
         npcs=[
-            CharacterRecord(character_id="npc", name="NPC", currency_wen=0),
+            CharacterRecord(
+                character_id="npc", name="NPC", currency_wen=0,
+                location="reward-hall",
+            ),
             CharacterRecord(character_id="payer", name="의뢰인", currency_wen=1000),
         ],
         quests=[QuestRecord(
