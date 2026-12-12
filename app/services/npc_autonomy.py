@@ -1455,7 +1455,7 @@ def execute_npc_schedule(
         updated_state = record_marriage(
             updated_state,
             family_id=family_id,
-            marriage_id=schedule.result_id,
+            marriage_id=f"marriage:{schedule.result_id}",
             partner_ids=[npc.character_id, partner.character_id],
             event=marriage_event,
             current_shijin=current_shijin,
