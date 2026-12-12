@@ -345,6 +345,9 @@ def schedule_precondition_is_met(
 
 __all__ = [
     "InformationRecord",
+    "InformationTransmissionPlanRecord",
+    "InformationTransmissionRecord",
+    "NpcGoalRecord",
     "NpcMessageRecord",
     "NpcScheduleRecord",
     "NpcTravelRecord",
