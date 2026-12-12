@@ -56,6 +56,8 @@ def apply_permanent_max_hp_change(
     """Apply the canonical max-HP delta to current HP as one character update."""
     if character.hp is None:
         raise ValueError("current HP must be known before changing maximum HP")
+    if character.max_hp is not None and character.max_hp != old_max_hp:
+        raise ValueError("old maximum HP must match the character record")
     next_hp = adjust_current_hp_for_max_change(
         character.hp,
         old_max_hp,
@@ -65,6 +67,7 @@ def apply_permanent_max_hp_change(
         raise ValueError("current HP cannot exceed old maximum HP before the change")
     payload = character.model_dump()
     payload["hp"] = next_hp
+    payload["max_hp"] = new_max_hp
     return CharacterRecord.model_validate(payload)
 
 
@@ -82,6 +85,8 @@ def apply_hp_recovery(
         raise ValueError("max_hp must be a positive integer")
     if character.hp > max_hp:
         raise ValueError("current HP cannot exceed maximum HP before recovery")
+    if character.max_hp is not None and character.max_hp != max_hp:
+        raise ValueError("maximum HP must match the character record")
     recovered = calculate_hp_recovery_amount(
         max_hp,
         activity,
@@ -89,6 +94,7 @@ def apply_hp_recovery(
     )
     payload = character.model_dump()
     payload["hp"] = min(max_hp, character.hp + recovered)
+    payload["max_hp"] = max_hp
     return CharacterRecord.model_validate(payload)
 
 
@@ -113,6 +119,8 @@ def apply_mp_recovery(
         raise ValueError("max_mp must be a non-negative integer")
     if character.mp > max_mp:
         raise ValueError("current MP cannot exceed maximum MP before recovery")
+    if character.max_mp is not None and character.max_mp != max_mp:
+        raise ValueError("maximum MP must match the character record")
     if isinstance(duration_shijin, bool) or not isinstance(duration_shijin, int) or duration_shijin < 0:
         raise ValueError("duration_shijin must be a non-negative integer")
     if verified_method_recovery_per_shijin is not None:
@@ -130,6 +138,7 @@ def apply_mp_recovery(
     recovered = per_shijin * duration_shijin
     payload = character.model_dump()
     payload["mp"] = min(max_mp, character.mp + recovered)
+    payload["max_mp"] = max_mp
     return CharacterRecord.model_validate(payload)
 
 
