@@ -355,3 +355,26 @@ def test_game_state_rejects_nonpositive_round_ap_allowance():
             **state.model_dump(),
             "combat_encounters": [encounter.model_dump()],
         })
+
+
+def test_status_recovery_rejects_encounter_with_incapacitated_opponent():
+    from app.services.combat import attempt_status_recovery
+    state = start(combat_state())
+    player = state.player.model_copy(update={
+        "status_conditions": [{"condition_id": "poison-1", "name": "독"}]
+    })
+    npc = state.npcs[0].model_copy(update={"hp": 0})
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "player": player.model_dump(),
+        "npcs": [npc.model_dump()],
+    })
+    with pytest.raises(ValueError, match="all combat participants must have positive HP"):
+        attempt_status_recovery(
+            state, encounter_id="fight-1", character_id="player",
+            condition_id="poison-1", d100_roll=50, event_id="event-recovery-incapacitated",
+            occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+        )
+    assert state.combat_encounters[0].ap_remaining["player"] == 2
+    assert state.player.status_conditions[0]["condition_id"] == "poison-1"
+    assert len(state.events) == 1
