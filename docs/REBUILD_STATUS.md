@@ -803,5 +803,14 @@
 - NPC 정보 전달·기연 탐색 목표 생성기와 목표 일정 계획기를 `app.services` 패키지 공개 API에 연결했다.
 - 모듈 내부에서만 import 가능한 상태와 패키지 공개 서비스 표면의 차이를 회귀 테스트로 검증한다.
 - 기존 목표 생성 조건·우선순위·일정 실행 규칙은 변경하지 않았다. 신규 NPC 행동 규칙을 추가한 작업이 아니다.
-- 최신 CI 실행: `48939242473` 진행 중.
+- CI 실행 `48939281308`: **성공**. 직전 전체 테스트는 622 passed, 0 failed, 1 warning.
 - 미확정 항목은 개발을 중단하고 중간 질문하지 않는다. 확정 범위 구현을 계속 진행한 뒤 남은 항목을 모아 사용자에게 확인한다.
+
+
+## 2026-12-12 NPC 정본 모델·서비스 공개 API 보완
+
+- `NpcGoalRecord`, `InformationTransmissionRecord`, `InformationTransmissionPlanRecord`를 NPC 모델 모듈의 공개 목록과 `app.domain` 패키지에서 일관되게 내보낸다.
+- `create_npc_goal`을 `app.services` 공개 서비스 표면에 연결했다.
+- 공개 패키지 경로에서 모델·서비스를 import하는 회귀 테스트를 추가했다.
+- CI 실행 `48939380565`: **624 passed, 0 failed, 1 warning**. 경고는 기존 Starlette/httpx 테스트 클라이언트 deprecation이다.
+- PR #1은 Draft 상태이며 병합하지 않았다.
