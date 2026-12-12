@@ -105,7 +105,11 @@ def test_quest_journal_excludes_quests_without_player_participation():
     state = GameState.model_validate({
         **state.model_dump(),
         "quests": [
-            QuestRecord(quest_id="player-quest", objective="플레이어 임무"),
+            QuestRecord(
+                quest_id="player-quest",
+                objective="플레이어 임무",
+                rewards={"unique": [{"name": "미발견 비급", "visibility": "미발견"}]},
+            ),
             QuestRecord(quest_id="other-quest", objective="타인 임무"),
         ],
         "quest_participations": [
@@ -118,6 +122,7 @@ def test_quest_journal_excludes_quests_without_player_participation():
     journal = get_player_quest_journal(state)
     assert len(journal) == 1
     assert journal[0]["quest"]["quest_id"] == "player-quest"
+    assert "rewards" not in journal[0]["quest"]
 
 
 def test_known_information_hides_private_records_not_known_by_player():
