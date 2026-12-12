@@ -2186,7 +2186,7 @@ class SaveRecord(CanonicalModel):
             raise ValueError("save cannot be its own parent")
         if self.rollback_save_id == self.save_id:
             raise ValueError("save cannot roll back to itself")
-        if self.validation_result in ("검증 통과", "검증 거부"):
+        if self.validation_result in ("검증 통과", "검증 거부", "롤백 완료"):
             required = {
                 "rules_hash": self.rules_hash,
                 "validator_version": self.validator_version,
