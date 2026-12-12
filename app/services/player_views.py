@@ -389,6 +389,88 @@ def get_player_opportunity_journal(state: GameState) -> list[dict[str, Any]]:
     return result
 
 
+
+
+def get_player_combat_preparation(state: GameState) -> dict[str, Any]:
+    """Return active player combat context and only opponent information already known."""
+    player_id = _require_player(state)
+    characters = {character.character_id: character for character in _characters(state)}
+    known_information = get_player_known_information(state)
+    profiles = state.records_and_codex.get("public_npc_profiles", {})
+    if not isinstance(profiles, dict):
+        profiles = {}
+    active_encounters = []
+    for encounter in state.combat_encounters:
+        if encounter.status != "진행중" or player_id not in encounter.participant_ids:
+            continue
+        opponent_ids = [item for item in encounter.participant_ids if item != player_id]
+        opponents = []
+        for opponent_id in opponent_ids:
+            opponent = characters.get(opponent_id)
+            if opponent is None:
+                continue
+            profile = profiles.get(opponent_id, {})
+            public_profile = {}
+            if isinstance(profile, dict):
+                public_profile = {
+                    key: profile[key]
+                    for key in ("alias", "reported_realm", "appearance_grade", "public_profile")
+                    if key in profile
+                }
+            opponents.append({
+                "character_id": opponent_id,
+                "name": opponent.name,
+                "public_profile": public_profile,
+                "known_information": [
+                    {
+                        "information_id": item["information_id"],
+                        "summary": item["summary"],
+                        "confidence": item["confidence"],
+                        "visibility": item["visibility"],
+                    }
+                    for item in known_information
+                    if item["subject_id"] == opponent_id
+                ],
+            })
+        pending_response = None
+        if encounter.pending_attack is not None and encounter.pending_attack.target_id == player_id:
+            pending_response = {
+                "attacker_id": encounter.pending_attack.actor_id,
+                "martial_art_id": encounter.pending_attack.martial_art_id,
+                "technique_id": encounter.pending_attack.technique_id,
+                "response_required": True,
+            }
+        active_encounters.append({
+            "encounter_id": encounter.encounter_id,
+            "round_number": encounter.round_number,
+            "location_id": encounter.location_id,
+            "started_at_shijin": encounter.started_at_shijin,
+            "current_actor_id": encounter.current_actor_id,
+            "is_player_turn": encounter.current_actor_id == player_id,
+            "player_ap_per_round": encounter.ap_per_round[player_id],
+            "player_ap_remaining": encounter.ap_remaining[player_id],
+            "player_active_defense": deepcopy(encounter.active_defenses.get(player_id)),
+            "pending_response": pending_response,
+            "opponents": opponents,
+        })
+    player = state.player
+    return {
+        "player": {
+            "hp": player.hp,
+            "max_hp": player.max_hp,
+            "mp": player.mp,
+            "max_mp": player.max_mp,
+            "core_stats": dict(player.core_stats),
+            "injuries": deepcopy(player.injuries),
+            "status_conditions": deepcopy(player.status_conditions),
+            "martial_arts": [
+                {"martial_art_id": art.martial_art_id, "name": art.name}
+                for art in player.martial_arts
+            ],
+        },
+        "active_encounters": active_encounters,
+    }
+
 def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]]]:
     """Return only encounters/actions in which the player was a participant."""
     player_id = _require_player(state)
@@ -551,6 +633,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "public_rumors": get_player_public_rumors(state),
         "opportunity_journal": get_player_opportunity_journal(state),
         "combat_history": get_player_combat_history(state),
+        "combat_preparation": get_player_combat_preparation(state),
         "chronicle": [_json(event) for event in relevant_events],
         "player_travel": [_json(item) for item in state.player_travels if item.player_id == player_id],
         "travel_destinations": [
@@ -577,5 +660,6 @@ __all__ = [
     "get_player_public_rumors",
     "get_player_opportunity_journal",
     "get_player_combat_history",
+    "get_player_combat_preparation",
     "get_player_read_model",
 ]
