@@ -1,4 +1,9 @@
-"""Domain services for atomic game-state transitions."""
+"""Domain services for atomic game-state transitions.
+
+The package surface exposes trusted service adapters and read projections.
+It is not an HTTP authorization boundary; player actions still require a
+server-selected, authenticated GameSession before being used by an application.
+"""
 
 from app.services.character_progression import (
     apply_core_stat_xp,
@@ -36,6 +41,28 @@ from app.services.npc_autonomy import (
     run_due_npc_schedules,
     start_npc_travel,
 )
+from app.services.session import GameSession
+from app.services.player_combat_actions import PlayerCombatActions
+from app.services.player_currency_actions import PlayerCurrencyActions
+from app.services.player_family_actions import PlayerFamilyActions
+from app.services.player_information_actions import PlayerInformationActions
+from app.services.player_inventory_actions import PlayerInventoryActions
+from app.services.player_progression_actions import PlayerProgressionActions
+from app.services.player_quest_actions import PlayerQuestActions
+from app.services.player_relationship_actions import PlayerRelationshipActions
+from app.services.player_trade_actions import PlayerTradeActions
+from app.services.player_views import (
+    get_player_character_sheet,
+    get_player_combat_history,
+    get_player_dashboard,
+    get_player_economy,
+    get_player_family_history,
+    get_player_inventory,
+    get_player_known_information,
+    get_player_quest_journal,
+    get_player_read_model,
+    get_player_relationships,
+)
 
 __all__ = [
     "apply_core_stat_xp",
@@ -68,4 +95,24 @@ __all__ = [
     "record_opportunity_discovery",
     "run_due_npc_schedules",
     "start_npc_travel",
+    "GameSession",
+    "PlayerCombatActions",
+    "PlayerCurrencyActions",
+    "PlayerFamilyActions",
+    "PlayerInformationActions",
+    "PlayerInventoryActions",
+    "PlayerProgressionActions",
+    "PlayerQuestActions",
+    "PlayerRelationshipActions",
+    "PlayerTradeActions",
+    "get_player_character_sheet",
+    "get_player_combat_history",
+    "get_player_dashboard",
+    "get_player_economy",
+    "get_player_family_history",
+    "get_player_inventory",
+    "get_player_known_information",
+    "get_player_quest_journal",
+    "get_player_read_model",
+    "get_player_relationships",
 ]
