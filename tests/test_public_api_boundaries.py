@@ -87,3 +87,110 @@ def test_player_view_does_not_expose_uncreated_or_other_account_state(monkeypatc
     client.cookies.set(kakao_auth.SESSION_COOKIE_NAME, other_cookie, path="/")
     other = client.get("/api/v1/player/view")
     assert other.status_code == 409
+
+
+def test_accept_quest_action_requires_authenticated_session_and_uses_session_player(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.domain.models import CharacterRecord, GameState, QuestRecord
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    client = TestClient(app)
+
+    unauthenticated = client.post(
+        "/api/v1/player/actions/accept-quest",
+        json={"quest_id": "quest-1", "expected_world_tick": 0},
+    )
+    assert unauthenticated.status_code == 401
+
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player-a",
+            name="계정 A",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        npcs=[CharacterRecord(character_id="npc-a", name="NPC")],
+        quests=[QuestRecord(
+            quest_id="quest-1",
+            acceptance_mode="협력",
+            status="모집중",
+            objective="산길을 조사한다",
+        )],
+    )
+    registry.get_or_create("kakao:1001")._state = state
+    config = kakao_auth.load_config()
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    accepted = client.post(
+        "/api/v1/player/actions/accept-quest",
+        json={"quest_id": "quest-1", "expected_world_tick": 0},
+    )
+    assert accepted.status_code == 200
+    payload = accepted.json()
+    assert payload["accepted"] is True
+    assert payload["quest_id"] == "quest-1"
+    assert payload["player"]["quest_journal"][0]["participation"]["character_id"] == "player-a"
+    assert payload["player"]["quest_journal"][0]["participation"]["status"] == "수락"
+
+
+def test_accept_quest_action_rejects_stale_clock_and_client_supplied_identity(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.domain.models import CharacterRecord, GameState, QuestRecord
+    from app.services.account_runtime import AccountSessionRegistry
+    from app.services import kakao_auth
+
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-rest-key")
+    monkeypatch.setenv("KAKAO_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.setenv("KAKAO_REDIRECT_URI", "http://localhost:8000/api/v1/auth/kakao/callback")
+    monkeypatch.setenv("APP_SESSION_SECRET", "test-session-signing-secret-with-enough-entropy")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    registry = AccountSessionRegistry()
+    monkeypatch.setattr(main_module, "_account_sessions", registry)
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player-a",
+            name="계정 A",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        quests=[QuestRecord(
+            quest_id="quest-1",
+            acceptance_mode="협력",
+            status="모집중",
+            objective="산길을 조사한다",
+        )],
+    )
+    registry.get_or_create("kakao:1001")._state = state
+    config = kakao_auth.load_config()
+    client = TestClient(app)
+    client.cookies.set(
+        kakao_auth.SESSION_COOKIE_NAME,
+        kakao_auth.issue_session_cookie("kakao:1001", config),
+        path="/",
+    )
+
+    stale = client.post(
+        "/api/v1/player/actions/accept-quest",
+        json={"quest_id": "quest-1", "expected_world_tick": 1},
+    )
+    assert stale.status_code == 409
+    assert registry.get_or_create("kakao:1001").snapshot().quest_participations == []
+
+    forged_identity = client.post(
+        "/api/v1/player/actions/accept-quest",
+        json={"quest_id": "quest-1", "expected_world_tick": 0, "character_id": "npc-a"},
+    )
+    assert forged_identity.status_code == 422
+    assert registry.get_or_create("kakao:1001").snapshot().quest_participations == []
