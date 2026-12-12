@@ -1,6 +1,6 @@
 """Player-bound information transmission over a trusted GameSession."""
 
-from app.domain.models import EventRecord, GameState
+from app.domain.models import GameState
 from app.services.information import transmit_information
 from app.services.session import GameSession
 
@@ -20,7 +20,7 @@ class PlayerInformationActions:
         transmission_id: str,
         source_information_id: str,
         mode: str,
-        event: EventRecord,
+        event_id: str,
         occurred_at: str,
         resulting_information_id: str | None = None,
         transmitted_summary: str | None = None,
@@ -28,9 +28,6 @@ class PlayerInformationActions:
         expected_world_tick: int | None = None,
     ) -> GameState:
         """Transmit from the session player using the canonical information service."""
-        if not isinstance(event, EventRecord):
-            raise TypeError("event must be a validated EventRecord")
-
         def transition(state: GameState) -> GameState:
             if state.player is None:
                 raise ValueError("player character has not been created")
@@ -41,7 +38,7 @@ class PlayerInformationActions:
                 sender_id=state.player.character_id,
                 recipient_id=recipient_id,
                 mode=mode,
-                event_id=event.event_id,
+                event_id=event_id,
                 occurred_at=occurred_at,
                 current_shijin=state.world_tick_shijin,
                 resulting_information_id=resulting_information_id,
