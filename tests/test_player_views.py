@@ -683,3 +683,129 @@ def test_player_combat_history_excludes_encounters_without_player_participation(
         "player-encounter"
     ]
     assert history["actions"] == []
+
+
+
+def test_player_opportunity_journal_exposes_only_discovered_or_known_opportunities():
+    from app.domain.npc_models import (
+        OpportunityAcquisitionRecord,
+        OpportunityDiscoveryRecord,
+        OpportunityRecord,
+    )
+    from app.services.player_views import get_player_opportunity_journal
+
+    state = base_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "events": [
+            EventRecord(
+                event_id="discovery-player",
+                occurred_at="시각",
+                related_entities=["player", "op-discovered"],
+                event_type="기연 발견",
+                result="발견",
+            ),
+            EventRecord(
+                event_id="acquisition-player",
+                occurred_at="시각",
+                related_entities=["player", "op-acquired"],
+                event_type="기연 획득",
+                result="획득",
+            ),
+            EventRecord(
+                event_id="information-source",
+                occurred_at="시각",
+                related_entities=["op-known"],
+                event_type="정보 출처",
+                result="기록",
+            ),
+            EventRecord(
+                event_id="hidden-information-source",
+                occurred_at="시각",
+                related_entities=["op-hidden"],
+                event_type="정보 출처",
+                result="기록",
+            ),
+        ],
+        "information": [
+            InformationRecord(
+                information_id="known-opportunity-info",
+                subject_id="op-known",
+                source_event_id="information-source",
+                confidence="추정",
+                visibility="비공개",
+                summary="북쪽 산중에 기연이 있다는 소문",
+                known_by=["player"],
+            ),
+            InformationRecord(
+                information_id="hidden-opportunity-info",
+                subject_id="op-hidden",
+                source_event_id="hidden-information-source",
+                confidence="확인",
+                visibility="비공개",
+                summary="플레이어가 모르는 기연",
+                known_by=["npc"],
+            ),
+        ],
+        "opportunities": [
+            OpportunityRecord(
+                opportunity_id="op-discovered",
+                location_id="hidden-valley",
+                available_from_shijin=0,
+                precondition_key="none",
+                discoveries=[
+                    OpportunityDiscoveryRecord(
+                        discovery_id="discovery-1",
+                        character_id="player",
+                        discovered_at_shijin=0,
+                        event_id="discovery-player",
+                        source="현장",
+                    )
+                ],
+                reward_definition_ids=[],
+            ),
+            OpportunityRecord(
+                opportunity_id="op-acquired",
+                location_id="old-temple",
+                available_from_shijin=0,
+                precondition_key="none",
+                acquisition=OpportunityAcquisitionRecord(
+                    acquisition_id="acquisition-1",
+                    character_id="player",
+                    acquired_at_shijin=0,
+                    event_id="acquisition-player",
+                ),
+            ),
+            OpportunityRecord(
+                opportunity_id="op-known",
+                location_id="secret-cave",
+                available_from_shijin=0,
+                precondition_key="none",
+            ),
+            OpportunityRecord(
+                opportunity_id="op-hidden",
+                location_id="unknown-place",
+                available_from_shijin=0,
+                precondition_key="none",
+            ),
+            OpportunityRecord(
+                opportunity_id="op-unseen",
+                location_id="unvisited-place",
+                available_from_shijin=0,
+                precondition_key="none",
+            ),
+        ],
+    })
+
+    journal = get_player_opportunity_journal(state)
+    by_id = {item["opportunity_id"]: item for item in journal}
+
+    assert set(by_id) == {"op-discovered", "op-acquired", "op-known"}
+    assert by_id["op-discovered"]["knowledge_status"] == "발견"
+    assert by_id["op-discovered"]["location_id"] == "hidden-valley"
+    assert by_id["op-acquired"]["knowledge_status"] == "획득"
+    assert by_id["op-acquired"]["location_id"] == "old-temple"
+    assert by_id["op-known"]["knowledge_status"] == "정보 보유"
+    assert by_id["op-known"]["location_id"] is None
+    assert by_id["op-known"]["known_information"][0]["summary"] == "북쪽 산중에 기연이 있다는 소문"
+    assert all("reward_definition_ids" not in item for item in journal)
