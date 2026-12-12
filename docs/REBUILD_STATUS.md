@@ -1200,3 +1200,11 @@
 - 런타임 readiness는 더 이상 플레이어 탐색/발견 및 이동 API가 미연결이라고 보고하지 않는다. 남은 것은 기연 조사/감정/획득, 퀘스트 목표·기여·보상 판정 및 전체 플레이 통합이다.
 - 상세 명세: docs/PLAYER_TRAVEL_IMPLEMENTATION.md, docs/PLAYER_OPPORTUNITY_IMPLEMENTATION.md.
 - CI run 48981612233, commit 787e48f4c5b09de2f695a81d22a70a3ed488d6e8: **921 passed, 0 failed**; browser JavaScript syntax check passed.
+
+
+## 2026-12-12 플레이어 기연 발견·획득 완결 연결
+
+- 플레이어는 정본 위치에서 기연을 현장 발견한 뒤 별도 획득 행동을 할 수 있다. 서버는 현재 시각·위치·발견 이력·정본 reward_definition_ids를 검증하고 소유권/보유자/취득 사건을 기록한 보상 아이템을 지급한다.
+- 클라이언트는 보상 종류·수량·소유자·사건 결과를 지정할 수 없다. discovery와 acquisition을 서로 다른 기록으로 보존한다.
+- 상세 명세: docs/PLAYER_OPPORTUNITY_IMPLEMENTATION.md.
+- CI run 48981989447, commit 7915bccd83359f30d2028fc192c390a679331105: **922 passed, 0 failed**; browser JavaScript syntax check passed.

@@ -16,20 +16,21 @@
 
 - `OpportunityDiscoveryRecord`에 플레이어 ID, 현재 세계 시진, 서버 사건 ID, 발견 수단 `현장`을 기록한다.
 - `기연 현장 발견` 사건은 현재 지역과 발견 사실만 기록한다.
-- 발견은 획득과 다르다. 보상 템플릿, 비밀 정보, 미감정 보상은 자동 공개·지급하지 않는다. 기존 플레이어 기연 일지는 본인의 발견/획득 및 실제로 알고 있는 정보만 보여준다.
+- 발견은 획득과 다르다. 별도 획득 행동은 플레이어 본인의 현장 발견을 요구하며, 서버가 기존 `record_opportunity_acquisition` 전이를 호출한다. 보상 템플릿은 클라이언트가 지정할 수 없고, 정본 보상 정의만 인벤토리에 귀속/보유 상태로 추가된다. 보상 정보는 실제 획득 이후 플레이어 인벤토리/기연 일지에서 확인된다.
 - 잘못된 위치, 이용 가능 시기 전/후, 미지원 전제, 중복 요청, 오래된 world tick은 GameSession을 변경하지 않는다.
 
 ## API와 UI
 
 - `POST /api/v1/player/actions/opportunities/discover`: `opportunity_id`, `expected_world_tick`만 받는다. 추가 필드는 거부한다.
+- `POST /api/v1/player/actions/opportunities/acquire`: 같은 두 필드만 받는다. 플레이어 본인의 현장 발견, 현재 위치, 이용 가능 시기 및 정본 보상 참조를 서버에서 검증하고 보상 아이템을 지급한다.
 - Kakao 인증 계정의 플레이어 세션에만 연결된다.
 - UI 기연·비밀 탐색 패널에서 기연 ID를 제출하고 서버 검증 결과와 갱신된 개인 기연 일지를 확인한다.
 
 ## 검증
 
-- `tests/test_player_opportunity_actions.py`: 현장 발견, 이벤트/발견 원장, 위치 불일치, 공개 시기 전/후, 미지원 전제, 중복 발견, stale tick의 원자적 거부를 검증한다.
+- `tests/test_player_opportunity_actions.py`: 현장 발견/획득, 정본 보상 아이템 소유권·보유자·취득 사건, 위치 불일치, 공개 시기 전/후, 미지원 전제, 중복 발견/획득, stale tick의 원자적 거부를 검증한다.
 - `tests/test_campaign_api.py`: 인증 행동 API의 정상 발견과 클라이언트 source/reward 위조 거부를 검증한다.
-- CI run `48981406924`, commit `70e7c6747c2c576632744be739953a3cf70871c3`: **921 passed, 0 failed**; browser JavaScript syntax check passed.
+- CI run `48981989447`, commit `7915bccd83359f30d2028fc192c390a679331105`: **922 passed, 0 failed**; browser JavaScript syntax check passed.
 
 ## 별도 구현이 필요한 범위
 

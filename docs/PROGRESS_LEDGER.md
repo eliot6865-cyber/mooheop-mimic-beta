@@ -327,3 +327,13 @@
 - PlayerOpportunityActions를 신뢰된 서비스 패키지 공개 surface에 추가했다.
 - runtime readiness 설명에서 플레이어 이동·기연 현장 발견이 이미 연결된 사실을 반영하고, 남은 기연 조사/획득과 퀘스트 목표 판정을 분리했다.
 - CI run 48981612233, commit 787e48f4c5b09de2f695a81d22a70a3ed488d6e8: **921 passed, 0 failed**; browser JavaScript syntax check passed.
+
+
+
+## 2026-12-12 플레이어 기연 획득 및 정본 보상 지급
+
+- 플레이어 본인의 현장 발견 기록이 있어야 별도 획득 행동을 수행할 수 있다. 현재 위치, 공개 시기/만료, precondition은 기존 NPC 자율 기연 획득 전이를 재사용해 서버에서 검증한다.
+- 보상 ID·수량·소유자·보유자·위치·사건 ID는 클라이언트가 제출하지 않는다. OpportunityRecord의 정본 reward_definition_ids를 참조해 인벤토리 아이템 및 물품 취득 사건을 생성한다.
+- 인증 API POST /api/v1/player/actions/opportunities/acquire와 기연 패널의 별도 획득 버튼을 연결했다. 발견과 획득을 분리하며, 중복 획득은 거부한다.
+- 테스트는 발견 선행 조건, 보상 아이템 소유권/보유자/출처, 중복 획득, API 정상 흐름 및 client reward 위조 경계를 검증한다.
+- CI run 48981989447, commit 7915bccd83359f30d2028fc192c390a679331105: **922 passed, 0 failed**; browser JavaScript syntax check passed.
