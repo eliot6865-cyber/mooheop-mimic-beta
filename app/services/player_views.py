@@ -196,6 +196,58 @@ def get_player_known_information(state: GameState) -> list[dict[str, Any]]:
     return result
 
 
+
+def get_player_opportunity_journal(state: GameState) -> list[dict[str, Any]]:
+    """Return only opportunities the player discovered or has information about.
+
+    Reward templates and other characters' discoveries/acquisitions are never
+    exposed. A location is shown only after the player personally discovered
+    or acquired that opportunity; information-only knowledge stays at the
+    information summary level.
+    """
+    player_id = _require_player(state)
+    known_information: dict[str, list[dict[str, Any]]] = {}
+    for information in state.information:
+        if information.visibility != "공개" and player_id not in information.known_by:
+            continue
+        projected = _json(information)
+        projected.pop("known_by", None)
+        known_information.setdefault(information.subject_id, []).append(projected)
+
+    result = []
+    for opportunity in state.opportunities:
+        own_discoveries = [
+            discovery for discovery in opportunity.discoveries
+            if discovery.character_id == player_id
+        ]
+        own_acquisition = (
+            opportunity.acquisition
+            if opportunity.acquisition is not None
+            and opportunity.acquisition.character_id == player_id
+            else None
+        )
+        information = known_information.get(opportunity.opportunity_id, [])
+        if not own_discoveries and own_acquisition is None and not information:
+            continue
+        result.append({
+            "opportunity_id": opportunity.opportunity_id,
+            "knowledge_status": (
+                "획득" if own_acquisition is not None
+                else "발견" if own_discoveries
+                else "정보 보유"
+            ),
+            "location_id": (
+                opportunity.location_id
+                if own_discoveries or own_acquisition is not None
+                else None
+            ),
+            "discoveries": [_json(item) for item in own_discoveries],
+            "acquisition": _json(own_acquisition) if own_acquisition is not None else None,
+            "known_information": information,
+        })
+    return result
+
+
 def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]]]:
     """Return only encounters/actions in which the player was a participant."""
     player_id = _require_player(state)
@@ -288,6 +340,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         "relationships": get_player_relationships(state),
         "family_history": get_player_family_history(state),
         "known_information": get_player_known_information(state),
+        "opportunity_journal": get_player_opportunity_journal(state),
         "combat_history": get_player_combat_history(state),
         "chronicle": [_json(event) for event in relevant_events],
     }
@@ -302,6 +355,7 @@ __all__ = [
     "get_player_relationships",
     "get_player_family_history",
     "get_player_known_information",
+    "get_player_opportunity_journal",
     "get_player_combat_history",
     "get_player_read_model",
 ]
