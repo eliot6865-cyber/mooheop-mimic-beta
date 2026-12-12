@@ -1,9 +1,10 @@
 import pytest
 from datetime import datetime
 
-from app.domain.calendar import START_DATETIME
-from app.domain.models import CharacterRecord, GameState
-from app.services.life import advance_character_ages
+from app.domain.calendar import START_DATETIME, format_world_datetime
+from app.domain.models import CharacterRecord, EventRecord, GameState
+from app.services.family import create_family, record_childbirth
+from app.services.life import advance_character_ages, record_npc_death
 
 
 def test_calendar_age_progression_uses_real_gregorian_anniversary():
@@ -123,4 +124,97 @@ def test_age_progression_rejects_duplicate_birthday_event_id():
     with pytest.raises(ValueError, match="event ID already exists"):
         advance_character_ages(
             state, current_shijin=4380, occurred_at="서기 901년 1월 1일 자시",
+        )
+
+
+
+def test_npc_death_transfers_family_headship_and_currency_to_recorded_child():
+    occurred_at = format_world_datetime(0)
+    state = GameState(
+        npcs=[
+            CharacterRecord(
+                character_id="parent", name="부친", age=40, hp=100, max_hp=100,
+                currency_wen=250, location="장안",
+            ),
+            CharacterRecord(
+                character_id="child", name="자녀", age=0, hp=100, max_hp=100,
+                currency_wen=0, location="장안",
+            ),
+        ],
+        world_tick_shijin=0,
+    )
+    state = create_family(
+        state, family_id="family-death", name="가문", founder_id="parent",
+        event=EventRecord(
+            event_id="family-founded", occurred_at=occurred_at, location="장안",
+            cause="가문 창설", related_entities=["parent"],
+            event_type="가문 창설", result="가문 창설",
+        ),
+        current_shijin=0,
+    )
+    state = record_childbirth(
+        state, family_id="family-death", relation_id="parent-child",
+        parent_ids=["parent"], child_id="child",
+        event=EventRecord(
+            event_id="child-birth", occurred_at=occurred_at, location="장안",
+            cause="출생", related_entities=["parent", "child"],
+            event_type="출생", result="출생",
+        ),
+        current_shijin=0,
+    )
+
+    updated = record_npc_death(
+        state, death_id="death-parent", character_id="parent",
+        cause="병사",
+        event=EventRecord(
+            event_id="parent-death-event", occurred_at=occurred_at,
+            location="장안", cause="병사", related_entities=["parent"],
+            event_type="사망", result="병사",
+        ),
+        current_shijin=0,
+    )
+
+    deceased = next(npc for npc in updated.npcs if npc.character_id == "parent")
+    heir = next(npc for npc in updated.npcs if npc.character_id == "child")
+    family = updated.families[0]
+    assert deceased.hp == 0
+    assert deceased.life_status["status"] == "사망"
+    assert updated.deaths[0].inherited_by == "child"
+    assert heir.currency_wen == 250
+    assert deceased.currency_wen == 0
+    assert family.head_id == "child"
+    assert family.succession_history[-1].predecessor_id == "parent"
+    assert family.succession_history[-1].successor_id == "child"
+
+
+def test_npc_death_rejects_player_and_duplicate_death_records():
+    occurred_at = format_world_datetime(0)
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", hp=100, max_hp=100),
+        npcs=[CharacterRecord(character_id="npc", name="NPC", hp=100, max_hp=100)],
+        world_tick_shijin=0,
+    )
+    event = EventRecord(
+        event_id="npc-death-event", occurred_at=occurred_at,
+        cause="사망", related_entities=["npc"], event_type="사망", result="사망",
+    )
+    with pytest.raises(ValueError, match="known NPC"):
+        record_npc_death(
+            state, death_id="player-death", character_id="player",
+            cause="사망", event=event, current_shijin=0,
+        )
+
+    updated = record_npc_death(
+        state, death_id="npc-death", character_id="npc",
+        cause="사망", event=event, current_shijin=0,
+    )
+    with pytest.raises(ValueError, match="already has a death record"):
+        record_npc_death(
+            updated, death_id="npc-death-2", character_id="npc",
+            cause="사망",
+            event=EventRecord(
+                event_id="npc-death-event-2", occurred_at=occurred_at,
+                cause="사망", related_entities=["npc"], event_type="사망", result="사망",
+            ),
+            current_shijin=0,
         )
