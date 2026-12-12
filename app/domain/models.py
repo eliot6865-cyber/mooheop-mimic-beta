@@ -1504,7 +1504,7 @@ class GameState(CanonicalModel):
                             or encounter.ap_remaining[participant_id] > 0
                         )
                     ):
-                        raise ValueError("incapacitated combat participants cannot retain an active turn or AP")
+                        raise ValueError("active combat participants must have positive HP unless defeated and inactive")
         if active_combatants.intersection(active_travel_npc_ids):
             raise ValueError("an NPC cannot be moving during an active combat encounter")
         for action in self.combat_actions:
