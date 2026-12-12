@@ -31,6 +31,49 @@ def classify_constitution_rarity_roll(roll: int) -> ConstitutionRarity:
     return ConstitutionRarity.LEGENDARY
 
 
+class YinYangTendency(str, Enum):
+    BALANCED = "중화"
+    PARTIAL_YIN = "편음"
+    PARTIAL_YANG = "편양"
+    PURE_YIN = "순음"
+    PURE_YANG = "순양"
+    EXTREME_YIN = "극음"
+    EXTREME_YANG = "극양"
+    DUAL_HARMONY = "음양동체"
+
+
+YIN_YANG_RARITY = {
+    YinYangTendency.BALANCED: "일반",
+    YinYangTendency.PARTIAL_YIN: "일반~희귀",
+    YinYangTendency.PARTIAL_YANG: "일반~희귀",
+    YinYangTendency.PURE_YIN: "희귀~특수",
+    YinYangTendency.PURE_YANG: "희귀~특수",
+    YinYangTendency.EXTREME_YIN: "극희귀",
+    YinYangTendency.EXTREME_YANG: "극희귀",
+    YinYangTendency.DUAL_HARMONY: "전설",
+}
+
+
+def classify_yin_yang_roll(roll: int) -> YinYangTendency:
+    """Classify D100 tendency using a symmetric, rarity-weighted distribution."""
+    validate_d100_roll(roll)
+    if roll <= 48:
+        return YinYangTendency.BALANCED
+    if roll <= 66:
+        return YinYangTendency.PARTIAL_YIN
+    if roll <= 84:
+        return YinYangTendency.PARTIAL_YANG
+    if roll <= 90:
+        return YinYangTendency.PURE_YIN
+    if roll <= 96:
+        return YinYangTendency.PURE_YANG
+    if roll == 97:
+        return YinYangTendency.EXTREME_YIN
+    if roll == 98:
+        return YinYangTendency.EXTREME_YANG
+    return YinYangTendency.DUAL_HARMONY
+
+
 class TalentGrade(str, Enum):
     COMMON = "범부"
     GIFTED = "수재"
