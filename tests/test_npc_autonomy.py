@@ -2437,7 +2437,7 @@ def test_game_state_rejects_npc_acquisition_schedule_detached_from_acquisition_r
 
     opportunity = OpportunityRecord(
         opportunity_id="opportunity-acquire-ledger", location_id="place-a",
-        available_from_shijin=1, precondition_key="opportunity_open",
+        available_from_shijin=0, precondition_key="opportunity_open",
         discoveries=[OpportunityDiscoveryRecord(
             discovery_id="discovery-acquire-ledger", character_id="npc-a",
             discovered_at_shijin=0, event_id="source-event", source="현장",
