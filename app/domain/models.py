@@ -640,6 +640,16 @@ class GameState(CanonicalModel):
             for family in self.families
             for marriage in family.marriages
         ]
+        parent_child_relation_ids = [
+            relation.relation_id
+            for family in self.families
+            for relation in family.parent_child
+        ]
+        succession_record_ids = [
+            record.succession_id
+            for family in self.families
+            for record in family.succession_history
+        ]
         currency_transaction_ids = [tx.transaction_id for tx in self.currency_transactions]
         trade_ids = [trade.trade_id for trade in self.trades]
         trade_transaction_ids = [trade.currency_transaction_id for trade in self.trades]
@@ -729,6 +739,8 @@ class GameState(CanonicalModel):
             ("quest_id", quest_ids),
             ("family_id", family_ids),
             ("marriage_id", marriage_ids),
+            ("parent_child_relation_id", parent_child_relation_ids),
+            ("succession_record_id", succession_record_ids),
             ("currency_transaction_id", currency_transaction_ids),
             ("trade_id", trade_ids),
             ("trade_currency_transaction_id", trade_transaction_ids),
@@ -1363,6 +1375,7 @@ class GameState(CanonicalModel):
                     raise ValueError(f"item {item.item_id} has an invalid transfer event reference")
 
 
+        parent_ids_by_child: dict[str, set[str]] = {}
         for family in self.families:
             members = set(family.member_ids)
             if not members.issubset(character_id_set):
@@ -1401,6 +1414,9 @@ class GameState(CanonicalModel):
                     ):
                         raise ValueError(f"family {family.family_id} has an invalid marriage end event")
             for relation in family.parent_child:
+                if relation.child_id in parent_ids_by_child:
+                    raise ValueError(f"character {relation.child_id} has multiple birth lineage records")
+                parent_ids_by_child[relation.child_id] = set(relation.parent_ids)
                 if relation.child_id not in members or not set(relation.parent_ids).issubset(members):
                     raise ValueError(f"family {family.family_id} parentage references a non-member")
                 if relation.born_at_shijin > self.world_tick_shijin:
@@ -1439,6 +1455,23 @@ class GameState(CanonicalModel):
                 expected_head_id = succession.successor_id
             if family.succession_history and family.head_id != expected_head_id:
                 raise ValueError(f"family {family.family_id} head does not match its succession history")
+
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def visit_parentage(character_id: str) -> None:
+            if character_id in visiting:
+                raise ValueError("family parentage contains a lineage cycle")
+            if character_id in visited:
+                return
+            visiting.add(character_id)
+            for parent_id in parent_ids_by_child.get(character_id, set()):
+                visit_parentage(parent_id)
+            visiting.remove(character_id)
+            visited.add(character_id)
+
+        for child_id in parent_ids_by_child:
+            visit_parentage(child_id)
 
         for relationship in self.relationships:
             if relationship.subject_id not in character_by_id or relationship.target_id not in character_by_id:
