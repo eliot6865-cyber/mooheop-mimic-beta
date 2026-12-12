@@ -930,3 +930,56 @@ def test_quest_item_reward_claim_ui_is_connected_and_does_not_accept_reward_valu
     assert "정본 물품 보상 수령" in page.text
     assert "/api/v1/player/actions/claim-quest-item-reward" in script.text
     assert 'body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })' in script.text
+
+
+def test_authenticated_player_completes_quest_only_from_actor_scoped_evidence(monkeypatch):
+    from app.domain.calendar import format_world_datetime
+    from app.domain.models import EventRecord, GameState, QuestRecord
+    from app.services.player_quest_actions import PlayerQuestActions
+
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch, "kakao:quest-complete")
+    created = client.post(
+        "/api/v1/campaign/initialize",
+        json={"background_id": "wandering_martial_artist", "name": "증거 검객", "age": 22, "gender": "남"},
+    )
+    assert created.status_code == 200
+    session = main_module._account_sessions.get_or_create("kakao:quest-complete")
+    quest = QuestRecord(
+        quest_id="api-evidence-quest",
+        acceptance_mode="협력",
+        status="모집중",
+        objective={"evidence_requirements": [{
+            "event_type": "기연 발견",
+            "related_entity_id": "api-opportunity",
+            "minimum_count": 1,
+            "result_equals": "발견",
+        }]},
+    )
+    session.apply(lambda state: GameState.model_validate({
+        **state.model_dump(),
+        "quests": [*state.quests, quest],
+    }), expected_world_tick=0)
+    PlayerQuestActions(session).accept("api-evidence-quest", expected_world_tick=0)
+    player_id = session.snapshot().player.character_id
+    evidence = EventRecord(
+        event_id="api-player-quest-evidence",
+        occurred_at=format_world_datetime(0),
+        related_entities=[player_id, "api-opportunity"],
+        event_type="기연 발견",
+        result="발견",
+        quest_id="api-evidence-quest",
+        actor_id=player_id,
+    )
+    session.apply(lambda state: GameState.model_validate({
+        **state.model_dump(),
+        "events": [*state.events, evidence],
+    }), expected_world_tick=0)
+
+    response = client.post(
+        "/api/v1/player/actions/complete-quest",
+        json={"quest_id": "api-evidence-quest", "expected_world_tick": 0},
+    )
+    assert response.status_code == 200
+    assert response.json()["completed"] is True
+    assert response.json()["participant_status"] == "완료"
+    assert response.json()["quest_status"] == "완료"
