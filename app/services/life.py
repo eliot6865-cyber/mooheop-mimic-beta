@@ -160,9 +160,16 @@ def record_npc_death(
         if item.character_id == character_id else item.model_dump()
         for item in state.npcs
     ]
+    changed_travels = [
+        travel.model_copy(update={"status": "중단"})
+        if travel.npc_id == character_id and travel.status == "이동중"
+        else travel
+        for travel in state.npc_travels
+    ]
     updated = GameState.model_validate({
         **state.model_dump(),
         "npcs": changed_npcs,
+        "npc_travels": [travel.model_dump() for travel in changed_travels],
         "deaths": [*state.deaths, death.model_dump()],
         "events": [*state.events, event.model_dump()],
     })
