@@ -49,3 +49,11 @@
 - `GameSession.save_snapshot`은 현재 세션의 잠금된 스냅샷과 저장 요청 상태가 완전히 동일한지 검증한 뒤 `SQLiteSaveStore.save`를 호출한다.
 - 저장 메타데이터/외부 검증 결과는 호출자가 제공하며, 세션 계층은 외부 검증기를 대신 실행하지 않는다.
 - 최신 전체 CI: 387 passed, 0 failed, warning 1.
+
+
+## Canonical unverified snapshot construction
+
+- `create_unverified_save_record` builds a SaveRecord from a validated GameState and caller-supplied save ID, version, creation timestamp, rule/world versions, and optional parent/change summary.
+- The helper derives only the canonical in-game timestamp from the existing world-clock formatter, deep-copies the state, and sets `validation_result="미검증"`.
+- It does not generate IDs, infer version values, supply a rules hash, or claim an external validator result.
+- The helper is exported through `app.services` and covered by tests for timestamp consistency, detached state, and invalid input rejection.
