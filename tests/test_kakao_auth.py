@@ -2,6 +2,8 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
+from starlette.requests import Request
 
 from app.main import app
 import app.main as main_module
@@ -126,3 +128,46 @@ def test_account_runtime_registry_rejects_untrusted_or_non_kakao_identity():
         registry.get_or_create("attacker-selected-account")
     with pytest.raises(ValueError, match="authenticated Kakao"):
         registry.get_or_create("kakao:not-a-number")
+
+
+def _request_with_session_cookie(token=None):
+    headers = []
+    if token is not None:
+        headers.append((b"cookie", f"{kakao_auth.SESSION_COOKIE_NAME}={token}".encode()))
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/internal-test",
+        "raw_path": b"/internal-test",
+        "query_string": b"",
+        "headers": headers,
+        "server": ("testserver", 80),
+        "client": ("testclient", 123),
+    })
+
+
+def test_authenticated_runtime_dependency_requires_verified_kakao_cookie(monkeypatch):
+    configure_auth(monkeypatch)
+    monkeypatch.setattr(main_module, "_account_sessions", AccountSessionRegistry())
+
+    with pytest.raises(HTTPException) as error:
+        main_module.get_authenticated_game_session(_request_with_session_cookie())
+
+    assert error.value.status_code == 401
+
+
+def test_authenticated_runtime_dependency_binds_verified_cookie_to_isolated_sessions(monkeypatch):
+    configure_auth(monkeypatch)
+    monkeypatch.setattr(main_module, "_account_sessions", AccountSessionRegistry())
+    config = kakao_auth.load_config()
+    first_cookie = kakao_auth.issue_session_cookie("kakao:1001", config)
+    second_cookie = kakao_auth.issue_session_cookie("kakao:2002", config)
+
+    first = main_module.get_authenticated_game_session(_request_with_session_cookie(first_cookie))
+    same_account = main_module.get_authenticated_game_session(_request_with_session_cookie(first_cookie))
+    other_account = main_module.get_authenticated_game_session(_request_with_session_cookie(second_cookie))
+
+    assert same_account is first
+    assert other_account is not first
