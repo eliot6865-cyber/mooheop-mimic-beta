@@ -49,6 +49,24 @@ class SQLiteSaveStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS saves_reject_update
+                BEFORE UPDATE ON saves
+                BEGIN
+                    SELECT RAISE(ABORT, 'save records are append-only');
+                END
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS saves_reject_delete
+                BEFORE DELETE ON saves
+                BEGIN
+                    SELECT RAISE(ABORT, 'save records are append-only');
+                END
+                """
+            )
             connection.commit()
 
     @staticmethod

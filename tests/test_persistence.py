@@ -180,3 +180,55 @@ def test_restore_verified_game_state_rejects_mismatched_validation_context(tmp_p
     expected.update(kwargs)
     with pytest.raises(ValueError, match=message):
         restore_verified_game_state(store, "account-a", "verified", **expected)
+
+
+def test_sqlite_save_store_database_rejects_direct_update_and_delete(tmp_path):
+    import sqlite3
+
+    database_path = tmp_path / "immutable-saves.sqlite3"
+    store = SQLiteSaveStore(database_path)
+    store.save("account-a", save_record("immutable-save"))
+
+    connection = sqlite3.connect(database_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "UPDATE saves SET validation_result = ? WHERE account_id = ? AND save_id = ?",
+                ("검증 통과", "account-a", "immutable-save"),
+            )
+        connection.rollback()
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM saves WHERE account_id = ? AND save_id = ?",
+                ("account-a", "immutable-save"),
+            )
+        connection.rollback()
+    finally:
+        connection.close()
+
+    persisted = store.load("account-a", "immutable-save")
+    assert persisted.validation_result == "미검증"
+    assert [item.save_id for item in store.list_saves("account-a")] == ["immutable-save"]
+
+
+def test_sqlite_save_store_reinstalls_append_only_triggers_on_reopen(tmp_path):
+    import sqlite3
+
+    database_path = tmp_path / "reopened-saves.sqlite3"
+    first_store = SQLiteSaveStore(database_path)
+    first_store.save("account-a", save_record("survives-reopen"))
+
+    # Reinitialization must preserve existing rows and ensure the immutability
+    # guards exist for databases created by an earlier application process.
+    reopened_store = SQLiteSaveStore(database_path)
+    connection = sqlite3.connect(database_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "UPDATE saves SET payload_json = '{}' WHERE account_id = ? AND save_id = ?",
+                ("account-a", "survives-reopen"),
+            )
+    finally:
+        connection.close()
+
+    assert reopened_store.load("account-a", "survives-reopen").save_id == "survives-reopen"
