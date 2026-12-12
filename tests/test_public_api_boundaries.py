@@ -279,7 +279,7 @@ def test_quest_panel_exposes_authenticated_accept_and_voluntary_abandon_controls
     html = (static_dir / "index.html").read_text(encoding="utf-8")
     javascript = (static_dir / "app.js").read_text(encoding="utf-8")
 
-    assert 'id="quest-abandon-controls" hidden' in html
+    assert 'id="quest-abandon-controls" class="preview-card" hidden' in html
     assert 'id="quest-abandon-form"' in html
     assert '"/api/v1/player/actions/abandon-quest"' in javascript
     assert 'document.getElementById("quest-abandon-controls").hidden = index !== 13' in javascript
