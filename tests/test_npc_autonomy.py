@@ -3144,7 +3144,10 @@ def test_npc_chains_existing_routes_to_reach_remote_known_opportunity():
     second_goals = generate_npc_opportunity_goals(
         at_b, current_shijin=2, occurred_at=format_world_datetime(2),
     )
-    second_goal = next(item for item in second_goals.npc_goals if item.action_type == "travel")
+    second_goal = next(
+        item for item in second_goals.npc_goals
+        if item.action_type == "travel" and item.status == "활성"
+    )
     assert second_goal.target_id == "route-bc"
 
     second_schedules = plan_npc_goal_schedules(second_goals, current_shijin=2)
