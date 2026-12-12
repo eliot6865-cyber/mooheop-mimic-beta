@@ -1,12 +1,16 @@
 from urllib.parse import parse_qs, urlparse
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.services import kakao_auth
 
 
-client = TestClient(app)
+@pytest.fixture
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 def configure_auth(monkeypatch):
@@ -17,7 +21,7 @@ def configure_auth(monkeypatch):
     monkeypatch.setenv("COOKIE_SECURE", "false")
 
 
-def test_login_redirect_sets_signed_state_cookie(monkeypatch):
+def test_login_redirect_sets_signed_state_cookie(client, monkeypatch):
     configure_auth(monkeypatch)
     response = client.get("/api/v1/auth/kakao/login", follow_redirects=False)
 
@@ -36,7 +40,7 @@ def test_login_redirect_sets_signed_state_cookie(monkeypatch):
     assert "httponly" in response.headers["set-cookie"].lower()
 
 
-def test_callback_rejects_missing_or_mismatched_state(monkeypatch):
+def test_callback_rejects_missing_or_mismatched_state(client, monkeypatch):
     configure_auth(monkeypatch)
     response = client.get(
         "/api/v1/auth/kakao/callback?code=one-time-code&state=attacker",
@@ -44,7 +48,7 @@ def test_callback_rejects_missing_or_mismatched_state(monkeypatch):
     assert response.status_code == 400
 
 
-def test_callback_creates_signed_account_cookie_without_persisting_provider_token(monkeypatch):
+def test_callback_creates_signed_account_cookie_without_persisting_provider_token(client, monkeypatch):
     configure_auth(monkeypatch)
     monkeypatch.setattr(kakao_auth, "exchange_authorization_code", lambda code, config: "temporary-access-token")
     monkeypatch.setattr(kakao_auth, "fetch_kakao_account_id", lambda token: "kakao:123456789")
@@ -66,7 +70,7 @@ def test_callback_creates_signed_account_cookie_without_persisting_provider_toke
     assert "temporary-access-token" not in session_cookie
 
 
-def test_me_requires_authentication_and_returns_only_local_account(monkeypatch):
+def test_me_requires_authentication_and_returns_only_local_account(client, monkeypatch):
     configure_auth(monkeypatch)
     assert client.get("/api/v1/auth/me").status_code == 401
 
@@ -83,14 +87,14 @@ def test_me_requires_authentication_and_returns_only_local_account(monkeypatch):
     }
 
 
-def test_logout_clears_local_session_cookie(monkeypatch):
+def test_logout_clears_local_session_cookie(client, monkeypatch):
     configure_auth(monkeypatch)
     response = client.post("/api/v1/auth/logout")
     assert response.status_code == 204
     assert "max-age=0" in response.headers["set-cookie"].lower()
 
 
-def test_auth_endpoints_report_missing_secrets_without_leaking_configuration(monkeypatch):
+def test_auth_endpoints_report_missing_secrets_without_leaking_configuration(client, monkeypatch):
     monkeypatch.delenv("KAKAO_REST_API_KEY", raising=False)
     monkeypatch.delenv("KAKAO_CLIENT_SECRET", raising=False)
     monkeypatch.delenv("KAKAO_REDIRECT_URI", raising=False)
