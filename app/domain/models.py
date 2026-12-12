@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 from app.domain.calendar import format_world_datetime
-from app.domain.life_models import FamilyRecord
+from app.domain.life_models import DeathRecord, FamilyRecord
 from app.domain.npc_models import (
     InformationRecord,
     InformationTransmissionRecord,
@@ -376,7 +376,7 @@ class CurrencyTransactionRecord(CanonicalModel):
     from_character_id: str = Field(min_length=1)
     to_character_id: str = Field(min_length=1)
     amount_wen: StrictInt = Field(gt=0)
-    transaction_type: Literal["거래", "보상", "증여", "벌금", "몰수", "환급", "대여", "상환"]
+    transaction_type: Literal["거래", "보상", "증여", "벌금", "몰수", "환급", "대여", "상환", "상속"]
     occurred_at_shijin: StrictInt = Field(ge=0)
     event_id: str = Field(min_length=1)
 
@@ -607,6 +607,7 @@ class GameState(CanonicalModel):
     quest_reward_claims: list[QuestRewardClaimRecord] = Field(default_factory=list)
     quest_item_reward_claims: list[QuestItemRewardClaimRecord] = Field(default_factory=list)
     families: list[FamilyRecord] = Field(default_factory=list)
+    deaths: list[DeathRecord] = Field(default_factory=list)
     relationships: list[RelationshipRecord] = Field(default_factory=list)
     world_state: dict[str, Any] = Field(default_factory=dict)
     factions: dict[str, Any] = Field(default_factory=dict)
@@ -1817,6 +1818,57 @@ class GameState(CanonicalModel):
                         "a discovery or received public information"
                     )
 
+        return self
+
+
+    @model_validator(mode="after")
+    def validate_death_records(self) -> "GameState":
+        characters = {character.character_id: character for character in self.npcs}
+        event_by_id = {event.event_id: event for event in self.events}
+        death_ids = [death.death_id for death in self.deaths]
+        deceased_ids = [death.character_id for death in self.deaths]
+        death_event_ids = [death.event_id for death in self.deaths]
+        if len(death_ids) != len(set(death_ids)):
+            raise ValueError("duplicate NPC death ID")
+        if len(deceased_ids) != len(set(deceased_ids)):
+            raise ValueError("duplicate NPC death record for character")
+        if len(death_event_ids) != len(set(death_event_ids)):
+            raise ValueError("duplicate NPC death event reference")
+        deaths_by_character = {death.character_id: death for death in self.deaths}
+        for death in self.deaths:
+            character = characters.get(death.character_id)
+            event = event_by_id.get(death.event_id)
+            if character is None:
+                raise ValueError(f"death {death.death_id} references an unknown NPC")
+            if not isinstance(character.life_status, dict) or character.life_status.get("status") != "사망":
+                raise ValueError(f"death {death.death_id} is not reflected in NPC life status")
+            if (
+                character.life_status.get("cause") != death.cause
+                or character.life_status.get("died_at_shijin") != death.occurred_at_shijin
+                or character.life_status.get("event_id") != death.event_id
+                or character.hp != 0
+            ):
+                raise ValueError(f"death {death.death_id} has inconsistent NPC death state")
+            if death.occurred_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"death {death.death_id} is ahead of the world clock")
+            if (
+                event is None
+                or event.event_type != "사망"
+                or event.result != death.cause
+                or death.character_id not in event.related_entities
+            ):
+                raise ValueError(f"death {death.death_id} has an invalid death event")
+            if death.inherited_by is not None:
+                heir = characters.get(death.inherited_by)
+                if heir is None or heir.hp == 0:
+                    raise ValueError(f"death {death.death_id} has an invalid inheritance recipient")
+        for character in self.npcs:
+            if (
+                isinstance(character.life_status, dict)
+                and character.life_status.get("status") == "사망"
+                and character.character_id not in deaths_by_character
+            ):
+                raise ValueError(f"NPC {character.character_id} has death status without a death record")
         return self
 
 
