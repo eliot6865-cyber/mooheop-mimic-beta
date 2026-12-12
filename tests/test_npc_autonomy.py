@@ -1893,11 +1893,14 @@ def test_game_state_rejects_delivered_message_without_recipient_knowledge():
         delivered_at_shijin=2,
         sent=True,
     )
+    base_state = npc_state(info=info)
+    invalid_state = {
+        **base_state.model_dump(),
+        "npc_messages": [message.model_dump()],
+        "world_tick_shijin": 2,
+    }
     with pytest.raises(ValidationError, match="recipient does not know information"):
-        GameState.model_validate({
-            **npc_state(message=message, info=info).model_dump(),
-            "world_tick_shijin": 2,
-        })
+        GameState.model_validate(invalid_state)
 
 
 
