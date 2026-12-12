@@ -16,7 +16,7 @@
 | 저장·복원·검증·롤백 | DATA_SCHEMA_AND_SAVE.md, MASTER_SYSTEM_PROMPT.md | SQLite 계정 namespace 분리·append-only SaveRecord 저장/조회·latest 조회·원자적 persist-before-activate·계정 바인딩 GameSession 자동 저장·검증된 최신 저장본 활성화 구현 / 인증 주체·외부 검증기·실제 롤백 미구현 |
 | 29개 UI·도감 | UI_AND_CODEX.md | 29개 메뉴 공통 탐색 셸 및 `/ui` 정적 서빙 구현 / 실제 게임 데이터/API 연결·도감·이미지·상호작용 미구현 |
 | 세계·역사·지역·세력 | WORLD_SETTING.md, QUICK_GUIDE.md | 정본 세계관 자료 보존·지리/세력 배치 문서화 / 초기 세계 데이터·세력 운영 시뮬레이션 미구현 |
-| 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md | 미구현 |
+| 캠페인 초기 상태 | CURRENT_SAVE_TEMPLATE.md, STARTING_BACKGROUND_RULE.md | 8개 시작 배경·초기 장비/화폐/기초 무학·삼류 초입·HP/MP·경맥/단전 초기값의 순수 생성 서비스와 선택 UI 구현 / ID 정책·서버 생성/재굴림 저장 API·세계 초기 데이터·검증 저장 연결 미완료 |
 | 공통 도메인 데이터 계약 | DATA_SCHEMA_AND_SAVE.md, GAME_RULEBOOK.md | 기초 모델 구현 + EventRecord/QuestRecord F~SS 등급 필드 + 핵심 능력치/XP/HP·MP/화폐·아이템 수량·무게·소유권 출처 검증 + 엄격한 bool/ID 참조 검증 + 캐릭터·무공·초식·NPC·가문·화폐 거래 ID 중복 및 사건 참조 검증 추가 |
 | 무공·초식 데이터 계약 | GAME_RULEBOOK.md, QUICK_GUIDE.md | MartialArtRecord·TechniqueRecord 추가 / 실행 테스트 미확인 |
 | 무기 적성 데이터 계약 | GAME_RULEBOOK.md, WEAPON_AFFINITY_RULE.md | WeaponAffinityRecord(무기 종류·7단계 적성 등급·D100 roll) 및 전투 보정 연결 / 실행 테스트 미확인 |
@@ -490,3 +490,12 @@
 - 세계 시계에서 NPC가 실제로 알고 있는 퀘스트 정보와 원천 게시 사건을 근거로 퀘스트 수락 목표를 생성하고 기존 목표 점수기·일정 실행기에 연결했다.
 - NPC가 알지 못하는 퀘스트는 목표로 삼지 않으며, 전투·무력화·이동 중에는 생성하지 않는다. 퀘스트 수락 직전에도 기존 개방/선점 규칙을 다시 검증한다.
 - 범용 성격·장기 동기 기반 의사결정기는 여전히 미완료이며, 근거가 존재하는 개별 목표 생성만 연결했다.
+
+## 시작 배경·최초 캐릭터 생성 패키지 (2026-12-12)
+
+- 승인된 8개 시작 배경과 배경별 소속·지역·기본 무기·기초 무학·시작 화폐·무기/의복 지급 패키지를 문서화했다.
+- 순수 생성 서비스는 정본 시작 시각, 독립 핵심 능력치, 재능/무기 적성/체질 희귀도/음양 유형 판정, 삼류 초입, 최대 HP/MP, 기본 경맥/단전, 시작 물품·취득 사건을 단일 GameState로 구성한다.
+- 최대 HP는 기존 공식으로 STA와 삼류 초입을 계산하고 미확정 체질 효과는 0으로 둔다. 초기 경맥/단전 용량은 각 10, 기존 MP 공식으로 최대 MP 90을 계산한다.
+- 시작 무학은 기본 등급의 기초 교육 기록만 지급하고 미확정 초식·피해·AP/MP 비용은 생성하지 않는다.
+- 생성기는 ID 생성 정책이 미확정이므로 신뢰된 호출자로부터 고유 ID를 주입받는다. 공개 캐릭터 생성 API·재굴림 초안 저장은 인증 및 ID 정책 확정 뒤 연결한다.
+- 시작 배경 선택 UI는 서버의 캠페인 blueprint에서 8개 패키지를 읽어 표시하며, 현재 선택은 생성/저장하지 않는다.
