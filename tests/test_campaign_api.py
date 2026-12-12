@@ -391,6 +391,7 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/player/actions/abandon-quest", "POST"),
         ("/api/v1/player/actions/share-information", "POST"),
         ("/api/v1/player/actions/gift-currency", "POST"),
+        ("/api/v1/player/actions/create-family", "POST"),
         ("/api/v1/economy/market-quote", "POST"),
         ("/api/v1/economy/barter-compare", "POST"),
         ("/api/v1/character/roll-preview", "POST"),
