@@ -23,6 +23,7 @@ from app.rules.combat import (
     validate_technique_ap_cost,
 )
 from app.services.session import GameSession
+from app.services.quest_evidence import attach_quest_evidence_context
 
 
 class PlayerCombatActions:
@@ -42,6 +43,7 @@ class PlayerCombatActions:
         initiative_rolls: dict[str, int] | None = None,
         location_id: str,
         occurred_at: str,
+        quest_id: str | None = None,
         expected_world_tick: int | None = None,
     ) -> GameState:
         def transition(state: GameState) -> GameState:
@@ -49,7 +51,7 @@ class PlayerCombatActions:
                 raise ValueError("player character has not been created")
             if state.player.character_id not in participant_ids:
                 raise ValueError("the active player must participate in the encounter")
-            return start_combat_encounter(
+            updated = start_combat_encounter(
                 state,
                 encounter_id=encounter_id,
                 participant_ids=participant_ids,
@@ -59,6 +61,8 @@ class PlayerCombatActions:
                 occurred_at=occurred_at,
                 current_shijin=state.world_tick_shijin,
             )
+            event_id = f"{encounter_id}:start"
+            return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=state.player.character_id) if quest_id else updated
 
         return self._session.apply(
             transition,
@@ -89,6 +93,7 @@ class PlayerCombatActions:
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 current_shijin=state.world_tick_shijin,
             )
+            return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=player.character_id) if quest_id else updated
 
         return self._session.apply(
             transition,
@@ -102,6 +107,7 @@ class PlayerCombatActions:
         target_id: str,
         martial_art_id: str,
         technique_id: str,
+        quest_id: str | None = None,
         expected_world_tick: int | None = None,
     ) -> GameState:
         """Resolve one player attack with server rolls and an NPC evasion response.
@@ -172,7 +178,8 @@ class PlayerCombatActions:
                 critical_roll = secrets.randbelow(100) + 1
 
             token = str(uuid4())
-            return resolve_attack_action(
+            event_id = f"player-combat-event:{token}"
+            updated = resolve_attack_action(
                 state,
                 action_id=f"player-combat-action:{token}",
                 encounter_id=encounter_id,
@@ -184,7 +191,7 @@ class PlayerCombatActions:
                 critical_roll=critical_roll,
                 evasion_selected=npc_evasion_selected,
                 evasion_roll=evasion_roll,
-                event_id=f"player-combat-event:{token}",
+                event_id=event_id,
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 current_shijin=state.world_tick_shijin,
             )
