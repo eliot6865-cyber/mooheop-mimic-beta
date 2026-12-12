@@ -229,3 +229,14 @@ def test_character_creation_ui_exposes_saved_draft_reroll_and_confirm_controls()
     assert 'id="character-confirm-button"' in page.text
     assert "/api/v1/character-creation/draft/reroll" in script.text
     assert "/api/v1/character-creation/confirm" in script.text
+
+
+def test_character_draft_ui_restores_saved_form_and_exposes_server_rerolls():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert page.status_code == 200
+    assert "서버 주사위로 생성 초안 저장" in page.text
+    assert "선택 항목 재굴림" in page.text
+    assert "이 결과로 캐릭터 확정" in page.text
+    assert "/api/v1/character-creation/draft" in script.text
+    assert "저장된 캐릭터 생성 초안 불러옴" in script.text

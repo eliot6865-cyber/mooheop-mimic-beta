@@ -394,6 +394,9 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/character-creation/draft", "POST"),
         ("/api/v1/character-creation/draft/reroll", "POST"),
         ("/api/v1/character-creation/confirm", "POST"),
+        ("/api/v1/character-creation/draft", "POST"),
+        ("/api/v1/character-creation/draft/reroll", "POST"),
+        ("/api/v1/character-creation/confirm", "POST"),
         ("/api/v1/player/actions/advance-time", "POST"),
         ("/api/v1/player/actions/combat/start", "POST"),
         ("/api/v1/player/actions/combat/attack", "POST"),
@@ -717,6 +720,43 @@ def test_player_opportunity_discovery_api_requires_server_side_location_and_reje
     assert acquired.json()["acquired"] is True
     assert acquired.json()["player"]["opportunity_journal"][0]["knowledge_status"] == "획득"
 
+
+
+def test_authenticated_character_creation_draft_reroll_and_confirm_api(monkeypatch):
+    import app.services.player_character_creation_actions as actions_module
+
+    client, _main_module = _configure_authenticated_campaign_client(monkeypatch)
+    monkeypatch.setattr(actions_module.secrets, "randbelow", lambda upper: 49)
+    forged = client.post("/api/v1/character-creation/draft", json={
+        "background_id": "wudang_outer_disciple", "name": "검객",
+        "age": 22, "gender": "남", "talent_roll": 100,
+    })
+    assert forged.status_code == 422
+
+    created = client.post("/api/v1/character-creation/draft", json={
+        "background_id": "wudang_outer_disciple", "name": "검객",
+        "age": 22, "gender": "남",
+    })
+    assert created.status_code == 200
+    assert created.json()["draft"]["rolls"]["talent_roll"] == 50
+    assert created.json()["preview"]["preview_only"] is True
+    loaded = client.get("/api/v1/character-creation/draft")
+    assert loaded.status_code == 200
+    assert loaded.json()["draft"]["draft_id"] == created.json()["draft"]["draft_id"]
+
+    monkeypatch.setattr(actions_module.secrets, "randbelow", lambda upper: 0)
+    rerolled = client.post("/api/v1/character-creation/draft/reroll", json={
+        "field": "talent_roll", "expected_world_tick": 0,
+    })
+    assert rerolled.status_code == 200
+    assert rerolled.json()["draft"]["rolls"]["talent_roll"] == 1
+    confirmed = client.post("/api/v1/character-creation/confirm", json={
+        "expected_world_tick": 0,
+    })
+    assert confirmed.status_code == 200
+    assert confirmed.json()["created"] is True
+    assert confirmed.json()["player"]["dashboard"]["character"]["name"] == "검객"
+    assert client.get("/api/v1/character-creation/draft").status_code == 409
 
 
 def test_authenticated_character_creation_draft_reroll_and_confirm_api(monkeypatch):
