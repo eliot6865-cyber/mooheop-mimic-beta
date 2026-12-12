@@ -635,6 +635,11 @@ class GameState(CanonicalModel):
         event_ids = [event.event_id for event in self.events]
         quest_ids = [quest.quest_id for quest in self.quests]
         family_ids = [family.family_id for family in self.families]
+        marriage_ids = [
+            marriage.marriage_id
+            for family in self.families
+            for marriage in family.marriages
+        ]
         currency_transaction_ids = [tx.transaction_id for tx in self.currency_transactions]
         trade_ids = [trade.trade_id for trade in self.trades]
         trade_transaction_ids = [trade.currency_transaction_id for trade in self.trades]
@@ -685,6 +690,10 @@ class GameState(CanonicalModel):
             schedule.result_id for schedule in self.npc_schedules
             if schedule.action_type == "acquire" and schedule.result_id is not None
         ]
+        scheduled_marriage_result_ids = [
+            schedule.result_id for schedule in self.npc_schedules
+            if schedule.action_type == "marry" and schedule.result_id is not None
+        ]
         execution_ids = [execution.execution_id for execution in self.schedule_executions]
         executed_schedule_ids = [
             execution.schedule_id for execution in self.schedule_executions
@@ -719,6 +728,7 @@ class GameState(CanonicalModel):
             ("event_id", event_ids),
             ("quest_id", quest_ids),
             ("family_id", family_ids),
+            ("marriage_id", marriage_ids),
             ("currency_transaction_id", currency_transaction_ids),
             ("trade_id", trade_ids),
             ("trade_currency_transaction_id", trade_transaction_ids),
@@ -745,6 +755,7 @@ class GameState(CanonicalModel):
             ("scheduled_travel_result_id", scheduled_travel_result_ids),
             ("scheduled_discovery_result_id", scheduled_discovery_result_ids),
             ("scheduled_acquisition_result_id", scheduled_acquisition_result_ids),
+            ("scheduled_marriage_result_id", scheduled_marriage_result_ids),
             ("execution_id", execution_ids),
             ("executed_schedule_id", executed_schedule_ids),
             ("information_id", information_ids),
@@ -766,6 +777,7 @@ class GameState(CanonicalModel):
         travel_id_set = set(travel_ids)
         discovery_id_set = set(discovery_ids)
         acquisition_id_set = set(acquisition_ids)
+        marriage_id_set = set(marriage_ids)
         npc_goals_by_id = {goal.goal_id: goal for goal in self.npc_goals}
         npc_schedules_by_id = {schedule.schedule_id: schedule for schedule in self.npc_schedules}
         npc_travels_by_id = {travel.travel_id: travel for travel in self.npc_travels}
@@ -803,6 +815,10 @@ class GameState(CanonicalModel):
                 if schedule.action_type == "acquire" and schedule.result_id in acquisition_id_set:
                     raise ValueError(
                         f"unexecuted schedule {schedule.schedule_id} reuses an acquisition result ID"
+                    )
+                if schedule.action_type == "marry" and schedule.result_id in marriage_id_set:
+                    raise ValueError(
+                        f"unexecuted schedule {schedule.schedule_id} reuses a marriage result ID"
                     )
 
         if len(all_reward_claim_ids) != len(set(all_reward_claim_ids)):
@@ -1586,8 +1602,40 @@ class GameState(CanonicalModel):
                         raise ValueError(f"executed message schedule {schedule.schedule_id} has an invalid send event")
                 if schedule.status != "executed" and message.sent:
                     raise ValueError(f"unexecuted message schedule {schedule.schedule_id} already sent its message")
-            if schedule.action_type in ("travel", "discover", "acquire") and schedule.result_id is None:
+            if schedule.action_type in ("travel", "discover", "acquire", "marry") and schedule.result_id is None:
                 raise ValueError(f"schedule {schedule.schedule_id} requires a result_id")
+            if schedule.action_type == "marry":
+                if schedule.npc_id == schedule.target_id or schedule.target_id not in npc_id_set:
+                    raise ValueError(f"marriage schedule {schedule.schedule_id} has an invalid partner")
+                matches = [
+                    (family, marriage)
+                    for family in self.families
+                    for marriage in family.marriages
+                    if marriage.marriage_id == schedule.result_id
+                ]
+                if schedule.status == "executed":
+                    execution = next(
+                        (item for item in self.schedule_executions
+                         if item.schedule_id == schedule.schedule_id),
+                        None,
+                    )
+                    event = events_by_id.get(schedule.event_id)
+                    if (
+                        len(matches) != 1
+                        or execution is None
+                        or execution.result != "혼인 성립"
+                        or matches[0][1].partner_ids != [schedule.npc_id, schedule.target_id]
+                        and set(matches[0][1].partner_ids) != {schedule.npc_id, schedule.target_id}
+                        or matches[0][1].married_at_shijin != execution.executed_at_shijin
+                        or matches[0][1].event_id != schedule.event_id
+                        or event is None
+                        or event.event_type != "혼인"
+                        or event.result != "혼인 성립"
+                        or not {schedule.npc_id, schedule.target_id}.issubset(set(event.related_entities))
+                    ):
+                        raise ValueError(f"executed marriage schedule {schedule.schedule_id} has an invalid marriage record or event")
+                elif matches:
+                    raise ValueError(f"unexecuted marriage schedule {schedule.schedule_id} already has a marriage record")
             if schedule.status == "executed" and schedule.event_id not in event_ids_set:
                 raise ValueError(f"executed schedule {schedule.schedule_id} has no event")
             if schedule.status != "executed" and schedule.event_id in event_ids_set:
