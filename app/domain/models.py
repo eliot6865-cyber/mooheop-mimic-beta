@@ -1040,7 +1040,6 @@ class GameState(CanonicalModel):
                 raise ValueError("quest reward claims must share one reward pool and payer")
             if sum(claim.amount_wen for claim in claims) > claims[0].total_amount_wen:
                 raise ValueError("quest reward claims exceed the total reward pool")
-        routes_by_id = {route.route_id: route for route in self.travel_routes}
         information_by_id = {info.information_id: info for info in self.information}
         opportunities_by_id = {opportunity.opportunity_id: opportunity for opportunity in self.opportunities}
         reward_definitions_by_id = {reward.reward_definition_id: reward for reward in self.reward_definitions}
