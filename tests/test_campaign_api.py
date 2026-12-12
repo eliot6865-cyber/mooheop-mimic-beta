@@ -223,7 +223,10 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
         "STR": 1, "AGI": 25, "STA": 50, "DUR": 75, "SENSE": 100,
     }
     assert payload["weapon_affinity"]["roll"] == 60
-    assert payload["unclassified_d100_rolls"] == {"constitution": 35, "yin_yang": 80}
+    assert payload["unclassified_rolls"] == {
+        "constitution": {"die": "D1000", "roll": 35},
+        "yin_yang": {"die": "D100", "roll": 80},
+    }
     assert "constitution" in payload["unresolved_creation_fields"]
 
 
@@ -285,7 +288,10 @@ def test_character_preview_preserves_raw_constitution_and_yin_yang_rolls_without
     )
     assert response.status_code == 200
     payload = response.json()
-    assert payload["unclassified_d100_rolls"] == {"constitution": 1, "yin_yang": 100}
+    assert payload["unclassified_rolls"] == {
+        "constitution": {"die": "D1000", "roll": 1},
+        "yin_yang": {"die": "D100", "roll": 100},
+    }
     assert "constitution" in payload["unresolved_creation_fields"]
     assert "yin_yang" in payload["unresolved_creation_fields"]
 
