@@ -10,6 +10,7 @@ The API exposes a canonical campaign-start blueprint, authenticated first-charac
 - `GET /api/v1/runtime/readiness`: distinguishes an available HTTP API from a
   playable game session and lists the remaining hard integration blockers.
 - `POST /api/v1/campaign/initialize`: requires the signed Kakao account session, accepts only one of the eight approved starting backgrounds plus player identity fields, generates supported rolls server-side, and initializes that account's first player state once.
+- `POST /api/v1/player/actions/advance-time`: requires an existing authenticated player and the expected current world tick; advances the canonical clock and runs existing NPC/world schedules, rejecting stale requests.
 - `POST /api/v1/character/roll-preview`: accepts caller-supplied D100 values,
   resolves the approved talent bands and five independent core stats, and
   returns a preview only. It never generates random numbers or mutates a save.
@@ -60,3 +61,15 @@ The current `AccountSessionRegistry` is process-local. The endpoint explicitly r
 - Current session storage is explicitly process-local and is reported as such; this is not durable save/restore or a playable-beta declaration.
 - Regression coverage: authenticated creation, authentication gate, approved-background validation, one-time creation, UUIDv4 uniqueness, and UI/API contract.
 - GitHub Actions run `48963880957`: **785 passed, 0 failed**.
+
+
+## Authenticated canonical world-time action (2026-12-12)
+
+- Added `POST /api/v1/player/actions/advance-time` as the first public state-changing player action.
+- The endpoint requires the signed Kakao account session, an existing player character, a positive integer number of shijin, and the caller's expected world tick. It never accepts an account or character ID from the caller.
+- It delegates to `GameSession.advance_time` and the existing canonical calendar/NPC autonomy pipeline; it does not create arbitrary NPC preconditions or skip scheduled processing.
+- Stale world-tick requests return HTTP 409 and do not mutate the session. The response is a fresh player read model.
+- The UI exposes a one-shijin advance action and updates the displayed player projection after success.
+- This route currently uses the same process-local session boundary; it does not claim durable action commits.
+- Regression coverage: authenticated action, missing-player rejection, stale-tick atomicity, and UI/API contract.
+- GitHub Actions run `48964281116`: **787 passed, 0 failed**.
