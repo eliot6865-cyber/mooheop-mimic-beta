@@ -2585,6 +2585,27 @@ def test_canonical_clock_processes_message_delivery_information_sharing_and_oppo
         item for item in first_tick.information
         if item.information_id == "info-clock-loop"
     ).known_by
+    information_schedule = next(
+        item for item in first_tick.npc_schedules
+        if item.action_type == "share_information"
+    )
+    information_execution = next(
+        item for item in first_tick.schedule_executions
+        if item.schedule_id == information_schedule.schedule_id
+    )
+    assert information_execution.result == "정보 전달"
+    assert information_execution.executed_at_shijin == first_tick.information_transmissions[0].occurred_at_shijin
+
+    tampered_executions = [
+        item.model_copy(update={"result": "다른 실행"}).model_dump()
+        if item.schedule_id == information_schedule.schedule_id else item.model_dump()
+        for item in first_tick.schedule_executions
+    ]
+    with pytest.raises(ValueError, match="invalid execution event"):
+        GameState.model_validate({
+            **first_tick.model_dump(),
+            "schedule_executions": tampered_executions,
+        })
     assert len(first_tick.opportunities[0].discoveries) == 1
     assert first_tick.opportunities[0].discoveries[0].discovered_at_shijin == 1
     assert first_tick.opportunities[0].acquisition is None
@@ -2648,7 +2669,6 @@ def test_game_state_rejects_delivered_information_plan_without_matching_transmis
         summary="전달할 비밀",
         known_by=["npc-a"],
     )
-    state = npc_state(info=info)
     state = npc_state(info=info)
     npc_b = CharacterRecord(
         character_id="npc-b",
