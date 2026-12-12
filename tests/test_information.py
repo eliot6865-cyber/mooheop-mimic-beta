@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models import CharacterRecord, EventRecord, GameState
-from app.domain.npc_models import InformationRecord, NpcGoalRecord
+from app.domain.npc_models import InformationRecord, InformationTransmissionPlanRecord, NpcGoalRecord
 from app.services.information import create_information_transmission_plan, transmit_information
 from app.services.npc_autonomy import create_npc_goal
 from app.services.world_clock import advance_world_time_on_canonical_calendar
@@ -413,3 +413,99 @@ def test_game_state_rejects_transmission_result_unknown_to_its_sender():
     }
     with pytest.raises(ValidationError, match="sender does not know the result"):
         GameState.model_validate(invalid_state)
+
+
+def test_game_state_rejects_information_plan_with_player_as_sender():
+    state = information_state()
+    source = state.information[0].model_copy(update={"known_by": ["npc-a", "player"]})
+    plan = InformationTransmissionPlanRecord(
+        plan_id="player-sender-plan",
+        transmission_id="player-sender-transmission",
+        sender_id="player",
+        recipient_id="npc-b",
+        source_information_id="info-source",
+        mode="정확전달",
+        created_at_shijin=2,
+        plan_event_id="player-sender-plan-event",
+        transmission_event_id="player-sender-send-event",
+    )
+    event = EventRecord(
+        event_id="player-sender-plan-event",
+        occurred_at="서기 900년 1월 1일 축시",
+        related_entities=["player-sender-plan", "player", "npc-b", "info-source"],
+        event_type="정보 전달 계획",
+        result="정확전달",
+    )
+    with pytest.raises(ValidationError, match="sender must be an NPC"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "information": [source.model_dump()],
+            "information_transmission_plans": [plan.model_dump()],
+            "events": [*state.events, event.model_dump()],
+        })
+
+
+def test_game_state_rejects_public_information_as_a_leak_transmission():
+    updated = transmit(
+        information_state(visibility="공개"),
+        mode="소문",
+        resulting_information_id="public-rumor",
+        transmitted_summary="공개 정보에서 나온 소문",
+    )
+    invalid_transmission = updated.information_transmissions[0].model_copy(update={"mode": "유출"})
+    with pytest.raises(ValidationError, match="leak transmissions require private"):
+        GameState.model_validate({
+            **updated.model_dump(),
+            "information_transmissions": [invalid_transmission.model_dump()],
+        })
+
+
+def test_game_state_rejects_delivered_plan_with_changed_result_summary_or_belief():
+    from app.services.information import transmit_information
+
+    state = information_state()
+    planned = create_information_transmission_plan(
+        state,
+        plan_id="plan-summary-integrity",
+        transmission_id="trans-summary-integrity",
+        sender_id="npc-a",
+        recipient_id="npc-b",
+        source_information_id="info-source",
+        mode="소문",
+        plan_event_id="event-plan-summary-integrity",
+        transmission_event_id="event-send-summary-integrity",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+        resulting_information_id="info-summary-integrity",
+        transmitted_summary="계획된 전달 요약",
+        recipient_belief="의심",
+    )
+    delivered = transmit_information(
+        planned,
+        transmission_id="trans-summary-integrity",
+        source_information_id="info-source",
+        sender_id="npc-a",
+        recipient_id="npc-b",
+        mode="소문",
+        event_id="event-send-summary-integrity",
+        occurred_at="서기 900년 1월 1일 축시",
+        current_shijin=2,
+        resulting_information_id="info-summary-integrity",
+        transmitted_summary="계획된 전달 요약",
+        recipient_belief="의심",
+    )
+    altered_info = delivered.information[-1].model_copy(update={"summary": "변조된 요약"})
+    with pytest.raises(ValidationError, match="result does not match its planned summary"):
+        GameState.model_validate({
+            **delivered.model_dump(),
+            "information": [
+                altered_info.model_dump() if item.information_id == altered_info.information_id else item.model_dump()
+                for item in delivered.information
+            ],
+        })
+    altered_tx = delivered.information_transmissions[0].model_copy(update={"recipient_belief": "신뢰"})
+    with pytest.raises(ValidationError, match="no matching transmission"):
+        GameState.model_validate({
+            **delivered.model_dump(),
+            "information_transmissions": [altered_tx.model_dump()],
+        })

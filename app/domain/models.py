@@ -800,6 +800,7 @@ class GameState(CanonicalModel):
                 raise ValueError("quest reservation is ahead of the world clock")
         quests_by_id = {quest.quest_id: quest for quest in self.quests}
         character_id_set = set(character_ids)
+        npc_id_set = {npc.character_id for npc in self.npcs}
         for participation in self.quest_participations:
             if participation.quest_id not in quests_by_id:
                 raise ValueError("quest participation references an unknown quest")
@@ -983,6 +984,8 @@ class GameState(CanonicalModel):
                 raise ValueError(f"information plan {plan.plan_id} sender must know its source information")
             if plan.sender_id not in character_id_set or plan.recipient_id not in character_id_set:
                 raise ValueError(f"information plan {plan.plan_id} references an unknown character")
+            if plan.sender_id not in npc_id_set:
+                raise ValueError(f"information plan {plan.plan_id} sender must be an NPC")
             if plan.created_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"information plan {plan.plan_id} is ahead of the world clock")
             if (
@@ -1007,8 +1010,14 @@ class GameState(CanonicalModel):
                     or transmission.mode != plan.mode
                     or transmission.event_id != plan.transmission_event_id
                     or transmission.resulting_information_id != (plan.resulting_information_id or plan.source_information_id)
+                    or transmission.recipient_belief != plan.recipient_belief
                 ):
                     raise ValueError(f"delivered information plan {plan.plan_id} has no matching transmission")
+                result_info = information_by_id.get(transmission.resulting_information_id)
+                if plan.mode != "정확전달" and (
+                    result_info is None or result_info.summary != plan.transmitted_summary
+                ):
+                    raise ValueError(f"delivered information plan {plan.plan_id} result does not match its planned summary")
             elif transmission is not None:
                 raise ValueError(f"pending or cancelled information plan {plan.plan_id} already has a transmission")
             elif plan.transmission_event_id in event_ids_set:
@@ -1026,6 +1035,8 @@ class GameState(CanonicalModel):
                 raise ValueError(f"information transmission {transmission.transmission_id} recipient does not know the result")
             if transmission.sender_id not in result_info.known_by:
                 raise ValueError(f"information transmission {transmission.transmission_id} sender does not know the result")
+            if transmission.mode == "유출" and source_info.visibility != "비공개":
+                raise ValueError("information leak transmissions require private source information")
             if transmission.occurred_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"information transmission {transmission.transmission_id} is ahead of the world clock")
             event = events_by_id.get(transmission.event_id)
