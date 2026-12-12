@@ -7,7 +7,7 @@ from app.services.player_opportunity_actions import PlayerOpportunityActions
 from app.services.session import GameSession
 
 
-def opportunity_session(*, location="here", available=0, expiry=10, precondition="opportunity_open"):
+def opportunity_session(*, location="here", available=0, expiry=10, precondition="opportunity_open", tick=0):
     player = CharacterRecord(
         character_id="player", name="주인공", talent="수재",
         realm="삼류", realm_stage="초입", hp=100, max_hp=100,
@@ -20,7 +20,7 @@ def opportunity_session(*, location="here", available=0, expiry=10, precondition
         available_from_shijin=available, expires_at_shijin=expiry,
         precondition_key=precondition,
     )
-    return GameSession(GameState(player=player, opportunities=[opportunity]))
+    return GameSession(GameState(player=player, opportunities=[opportunity], world_tick_shijin=tick))
 
 
 def test_player_can_discover_only_while_present_and_within_availability_window():
@@ -37,7 +37,7 @@ def test_player_discovery_rejects_wrong_location_duplicate_expiry_and_stale_tick
     for session, expected_message in [
         (opportunity_session(location="elsewhere"), "physically present"),
         (opportunity_session(available=1), "not available"),
-        (opportunity_session(expiry=0), "expired"),
+        (opportunity_session(expiry=1, tick=1), "expired"),
         (opportunity_session(precondition="unknown"), "unsupported discovery precondition"),
     ]:
         before = session.snapshot()
