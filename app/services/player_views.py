@@ -439,9 +439,14 @@ def get_player_combat_preparation(state: GameState) -> dict[str, Any]:
                     for key in ("alias", "reported_realm", "appearance_grade", "public_profile")
                     if key in profile
                 }
+            player_side = encounter.side_by_participant.get(player_id, player_id)
+            opponent_side = encounter.side_by_participant.get(opponent_id, opponent_id)
             opponents.append({
                 "character_id": opponent_id,
                 "name": opponent.name,
+                "side": "아군" if opponent_side == player_side else "적군",
+                "is_defeated": opponent.hp is not None and opponent.hp <= 0,
+                "is_current_actor": encounter.current_actor_id == opponent_id,
                 "public_profile": public_profile,
                 "known_information": [
                     {
@@ -468,6 +473,9 @@ def get_player_combat_preparation(state: GameState) -> dict[str, Any]:
             "location_id": encounter.location_id,
             "started_at_shijin": encounter.started_at_shijin,
             "current_actor_id": encounter.current_actor_id,
+            "current_actor_name": characters[encounter.current_actor_id].name if encounter.current_actor_id in characters else None,
+            "turn_order": list(encounter.turn_order),
+            "participant_count": len(encounter.participant_ids),
             "is_player_turn": encounter.current_actor_id == player_id,
             "player_ap_per_round": encounter.ap_per_round[player_id],
             "player_ap_remaining": encounter.ap_remaining[player_id],
