@@ -528,11 +528,62 @@ def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]
         if player_id in item.participant_ids
     ]
     encounter_ids = {item.encounter_id for item in encounters}
+    # A player-participated encounter is visible as a whole: include NPC-vs-NPC
+    # actions that occurred in the same battle, not only actions targeting the player.
     actions = [
         item for item in state.combat_actions
         if item.encounter_id in encounter_ids
-        and player_id in {item.actor_id, item.target_id}
     ]
+    group_action_summaries = []
+    for encounter in encounters:
+        encounter_actions = [
+            action for action in actions
+            if action.encounter_id == encounter.encounter_id
+        ]
+        for group in encounter.combat_groups:
+            if group.handling != "집단":
+                continue
+            by_round: dict[int, list[Any]] = {}
+            for action in encounter_actions:
+                if action.actor_id in group.participant_ids:
+                    by_round.setdefault(action.round_number, []).append(action)
+            for round_number, group_actions in sorted(by_round.items()):
+                ordered_actions = sorted(
+                    group_actions,
+                    key=lambda action: (action.occurred_at_shijin, action.action_id),
+                )
+                group_action_summaries.append({
+                    "encounter_id": encounter.encounter_id,
+                    "group_id": group.group_id,
+                    "side_id": group.side_id,
+                    "round_number": round_number,
+                    "member_ids": list(group.participant_ids),
+                    "acting_member_ids": list(dict.fromkeys(
+                        action.actor_id for action in ordered_actions
+                    )),
+                    "target_ids": list(dict.fromkeys(
+                        action.target_id for action in ordered_actions
+                    )),
+                    "action_ids": [action.action_id for action in ordered_actions],
+                    "action_count": len(ordered_actions),
+                    "total_damage": sum(action.damage for action in ordered_actions),
+                    "total_ap_spent": sum(action.ap_spent for action in ordered_actions),
+                    "total_mp_spent": sum(action.mp_spent for action in ordered_actions),
+                    "member_results": [
+                        {
+                            "action_id": action.action_id,
+                            "actor_id": action.actor_id,
+                            "target_id": action.target_id,
+                            "ap_spent": action.ap_spent,
+                            "mp_spent": action.mp_spent,
+                            "damage": action.damage,
+                            "hit": action.hit,
+                            "critical": action.critical,
+                            "result": action.result,
+                        }
+                        for action in ordered_actions
+                    ],
+                })
     summaries = []
     for encounter in encounters:
         encounter_actions = [
@@ -577,6 +628,7 @@ def get_player_combat_history(state: GameState) -> dict[str, list[dict[str, Any]
         "summaries": summaries,
         "encounters": [_json(item) for item in encounters],
         "actions": [_json(item) for item in actions],
+        "group_actions": group_action_summaries,
     }
 
 

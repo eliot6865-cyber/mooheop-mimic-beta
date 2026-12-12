@@ -328,3 +328,78 @@ def test_general_enemy_group_turn_batches_misses_until_a_player_defense_is_neede
     assert encounter.pending_attack is not None
     assert encounter.pending_attack.actor_id == "npc-b"
     assert encounter.pending_attack.target_id == "player"
+
+
+def test_player_combat_history_includes_group_action_summaries_and_all_battle_actions():
+    from app.services.player_views import get_player_combat_history
+
+    def unique_art(suffix):
+        art = player_attack_art()
+        return art.model_copy(update={
+            "martial_art_id": f"sword-{suffix}",
+            "techniques": [
+                technique.model_copy(update={"technique_id": f"slash-{suffix}"})
+                for technique in art.techniques
+            ],
+        })
+
+    player = fighter("player", "주인공", arts=[unique_art("player")], agi=100)
+    npc_a = fighter("npc-a", "적졸 A", arts=[unique_art("npc-a")], agi=50)
+    npc_b = fighter("npc-b", "적졸 B", arts=[unique_art("npc-b")], agi=40)
+    npc_c = fighter("npc-c", "적졸 C", arts=[unique_art("npc-c")], agi=30)
+    state = GameState(
+        player=player, npcs=[npc_a, npc_b, npc_c], world_tick_shijin=7,
+    )
+    state = start_combat_encounter(
+        state,
+        encounter_id="group-history",
+        participant_ids=["player", "npc-a", "npc-b", "npc-c"],
+        turn_order=["player", "npc-a", "npc-b", "npc-c"],
+        side_by_participant={
+            "player": "player-side",
+            "npc-a": "enemy-side", "npc-b": "enemy-side", "npc-c": "enemy-side",
+        },
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+    for actor_id, action_id in (
+        ("player", "player-open"),
+        ("npc-a", "mob-a"),
+        ("npc-b", "mob-b"),
+        ("npc-c", "mob-c"),
+    ):
+        target_id = "npc-a" if actor_id == "player" else "player"
+        state = resolve_attack_action(
+            state,
+            action_id=action_id,
+            encounter_id="group-history",
+            actor_id=actor_id,
+            target_id=target_id,
+            martial_art_id=f"sword-{actor_id}",
+            technique_id=f"slash-{actor_id}",
+            hit_roll=100,
+            critical_roll=100,
+            evasion_selected=False,
+            evasion_roll=None,
+            event_id=f"event-{action_id}",
+            occurred_at="서기 900년 1월 2일 축시",
+            current_shijin=7,
+        )
+    history = get_player_combat_history(state)
+    assert {action["action_id"] for action in history["actions"]} == {
+        "player-open", "mob-a", "mob-b", "mob-c",
+    }
+    assert len(history["group_actions"]) == 1
+    group_action = history["group_actions"][0]
+    assert group_action["group_id"] == next(
+        group.group_id for group in state.combat_encounters[0].combat_groups
+        if group.side_id == "enemy-side"
+    )
+    assert group_action["action_count"] == 3
+    assert set(group_action["acting_member_ids"]) == {"npc-a", "npc-b", "npc-c"}
+    assert group_action["total_damage"] == sum(
+        action.damage for action in state.combat_actions
+        if action.actor_id in {"npc-a", "npc-b", "npc-c"}
+    )
+
