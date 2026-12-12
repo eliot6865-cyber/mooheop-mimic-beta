@@ -80,3 +80,10 @@
 - CI run `48993960883`, commit `a0416187955b7f11886638011710335758efe687`: **998 passed / 0 failed**.
 - Added end-to-end flow: authenticated account autosaves → NPC quest-linked route schedule and travel → arrival event → actor-scoped NPC participation/quest completion → validator attestation append → new account registry activates verified latest snapshot.
 - Browser JavaScript syntax, Docker image build, container startup, `GET /health` smoke test passed.
+
+
+## 2026-12-13 전투 준비 패널 CI
+
+- CI run `48994570228`, commit `244e641363e5e324a81c3189f7653bfa3d08225d`: **1000 passed / 0 failed**.
+- Browser JavaScript syntax check, Docker image build, container startup and `GET /health` smoke test passed.
+- Added read-model regression coverage for active combat context and privacy of opponent hidden stats/information.
