@@ -20,11 +20,34 @@ class GameSession:
     outer application layer. A failed transition never replaces the session state.
     """
 
-    def __init__(self, initial_state: GameState | None = None) -> None:
+    def __init__(
+        self,
+        initial_state: GameState | None = None,
+        *,
+        save_store: SQLiteSaveStore | None = None,
+        account_id: str | None = None,
+        save_record_factory: Callable[[GameState], SaveRecord] | None = None,
+    ) -> None:
         self._lock = RLock()
         self._state = GameState.model_validate(
             initial_state.model_dump() if initial_state is not None else {}
         )
+        persistence_values = (save_store, account_id, save_record_factory)
+        if any(value is not None for value in persistence_values) and not all(
+            value is not None for value in persistence_values
+        ):
+            raise ValueError(
+                "save_store, account_id, and save_record_factory must be configured together"
+            )
+        if save_store is not None and not isinstance(save_store, SQLiteSaveStore):
+            raise TypeError("save_store must be a SQLiteSaveStore")
+        if account_id is not None and (not isinstance(account_id, str) or not account_id.strip()):
+            raise ValueError("account_id must be a non-empty authenticated account identity")
+        if save_record_factory is not None and not callable(save_record_factory):
+            raise TypeError("save_record_factory must be callable")
+        self._save_store = save_store
+        self._account_id = account_id.strip() if account_id is not None else None
+        self._save_record_factory = save_record_factory
 
     def snapshot(self) -> GameState:
         with self._lock:
@@ -79,7 +102,15 @@ class GameSession:
         *,
         expected_world_tick: int | None = None,
     ) -> GameState:
-        """Commit a validated game action without allowing it to bypass world-time systems."""
+        """Commit a validated action, persisting it when this session is account-bound."""
+        if self._save_store is not None:
+            return self.apply_and_save(
+                transition,
+                store=self._save_store,
+                account_id=self._account_id,
+                record_factory=self._save_record_factory,
+                expected_world_tick=expected_world_tick,
+            )
         return self._apply_transition(
             transition,
             expected_world_tick=expected_world_tick,
@@ -187,7 +218,16 @@ class GameSession:
         world_preconditions_by_tick: dict[int, dict[str, bool]] | None = None,
         expected_world_tick: int | None = None,
     ) -> GameState:
-        """Advance world/NPC systems and commit the complete result atomically."""
+        """Advance world/NPC systems and persist when this session is account-bound."""
+        if self._save_store is not None:
+            return self.advance_time_and_save(
+                elapsed_shijin,
+                store=self._save_store,
+                account_id=self._account_id,
+                record_factory=self._save_record_factory,
+                world_preconditions_by_tick=world_preconditions_by_tick,
+                expected_world_tick=expected_world_tick,
+            )
         return self._apply_transition(
             lambda state: advance_world_time_on_canonical_calendar(
                 state,
