@@ -2,7 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    WUXIA_SAVE_DB_PATH=/data/wuxia_saves.sqlite3
+    WUXIA_SAVE_DB_PATH=/data/wuxia_saves.sqlite3 \
+    PYTHONPATH=/app
 
 WORKDIR /app
 
