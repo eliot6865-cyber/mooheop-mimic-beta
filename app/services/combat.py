@@ -1,5 +1,7 @@
 """Validated 1v1 combat encounter and attack-action state machine."""
 
+import secrets
+
 from app.domain.models import (
     CombatActionRecord,
     CombatEncounterRecord,
@@ -13,6 +15,7 @@ from app.rules.combat import (
     CultivationRealm,
     CultivationSubstage,
     calculate_combat_hit_threshold,
+    calculate_initiative_score,
     calculate_round_ap,
     resolve_combat_initiative,
     calculate_technique_mp_cost,
@@ -96,6 +99,13 @@ def start_combat_encounter(
         second_stars, second_mastered = _movement_mastery(second)
         if initiative_rolls is not None and (not isinstance(initiative_rolls, dict) or set(initiative_rolls) != set(participant_ids)):
             raise ValueError("initiative rolls must contain exactly both participant IDs")
+        first_score = calculate_initiative_score(first.core_stats["AGI"], first_stars, first_mastered)
+        second_score = calculate_initiative_score(second.core_stats["AGI"], second_stars, second_mastered)
+        if initiative_rolls is None and abs(first_score - second_score) <= 10:
+            initiative_rolls = {
+                participant_ids[0]: secrets.randbelow(100) + 1,
+                participant_ids[1]: secrets.randbelow(100) + 1,
+            }
         result = resolve_combat_initiative(
             first_agi=first.core_stats["AGI"], first_lightness_stars=first_stars, first_lightness_mastered=first_mastered,
             second_agi=second.core_stats["AGI"], second_lightness_stars=second_stars, second_lightness_mastered=second_mastered,

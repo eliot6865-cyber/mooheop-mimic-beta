@@ -535,6 +535,25 @@ def test_close_initiative_requires_both_d100_and_applies_agility_bonus():
     assert result.first_moves_first is False
 
 
+def test_start_combat_generates_server_d100_for_close_initiative(monkeypatch):
+    import app.services.combat as combat_module
+
+    rolls = iter([39, 59])
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: next(rolls))
+    state = combat_state()
+    started = start_combat_encounter(
+        state, encounter_id="fight-random-initiative",
+        participant_ids=["player", "npc-a"], turn_order=None,
+        location_id="yard", occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=1,
+    )
+    evidence = started.events[-1].conditions["initiative"]
+    assert evidence["method"] == "대항 D100"
+    assert evidence["rolls"] == {"player": 40, "npc-a": 60}
+    assert evidence["adjusted_rolls"] == {"player": 40, "npc-a": 60}
+    assert started.combat_encounters[-1].turn_order == ["npc-a", "player"]
+
+
 def test_start_combat_automatic_initiative_records_the_evidence():
     state = combat_state()
     player = state.player.model_copy(update={"core_stats": {**state.player.core_stats, "AGI": 20}})
