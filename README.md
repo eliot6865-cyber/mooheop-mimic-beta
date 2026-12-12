@@ -49,3 +49,11 @@ pytest
 진행 현황: [docs/REBUILD_STATUS.md](docs/REBUILD_STATUS.md)
 
 구현 추적: [docs/IMPLEMENTATION_MAP.md](docs/IMPLEMENTATION_MAP.md)
+
+
+## 계정별 자동 저장 및 재시작 안전성
+
+- Kakao 인증 계정별 게임 세션은 SQLite 파일(`WUXIA_SAVE_DB_PATH`, 기본값 `data/wuxia_saves.sqlite3`)에 자동 저장한다.
+- 캐릭터 생성과 세계 시계 진행은 저장 성공 후에만 세션 상태를 반영한다.
+- 외부 검증기가 연결되기 전까지 저장본은 미검증이며, 서버 재시작 후에는 자동 활성화하지 않고 안전하게 접근을 차단한다.
+- 운영 환경은 영속 쓰기 디스크와 단일 worker를 사용해야 한다. 무료 호스팅의 임시 디스크는 저장 지속성을 보장하지 않는다.
