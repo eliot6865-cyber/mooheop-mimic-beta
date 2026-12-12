@@ -78,3 +78,10 @@
 - This is durable local persistence, not a complete recovery workflow. Production deployment must provide persistent writable storage and a single application worker/process until a shared concurrency model is implemented. Ephemeral hosting disks do not provide durability.
 - The external validator, verified save activation, and rollback remain open blockers.
 - Regression coverage: `tests/test_account_runtime.py`, campaign API tests, and session/persistence suites.
+
+## 인증 계정 저장본 메타데이터 조회 (2026-12-12)
+
+- `AccountSessionRegistry.list_save_summaries`는 서명된 카카오 계정 namespace에 속한 저장본의 ID·버전·생성 시각·게임 시각·부모 링크·규칙/세계 버전·검증 메타데이터만 반환한다. 전체 GameState 스냅샷은 반환하지 않는다.
+- 인증된 `GET /api/v1/player/saves`는 계정별 저장 목록을 읽기 전용으로 제공하며, 런타임 세션을 생성하거나 저장본을 복원/활성화하지 않는다. 따라서 재시작 후 미검증 저장본이 있는 경우에도 저장 UI에서 현재 검증 상태를 확인할 수 있다.
+- 저장 UI는 17번 패널에 연결되며 `미검증` 등 실제 기록된 검증 상태와 복원/활성화 미연결 사유를 표시한다. 복원·롤백 버튼이나 성공 상태를 가장하지 않는다.
+- 계정 간 조회 격리, 스냅샷 본문 미노출, 재시작 이후 조회, 인증 필요 및 복원 게이트 유지 테스트를 추가했다.
