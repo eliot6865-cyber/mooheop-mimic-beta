@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import get_type_hints
 
 import pytest
 from pydantic import ValidationError
@@ -20,6 +21,7 @@ from app.domain.npc_models import (
 )
 from app.services.world_clock import advance_world_time_on_canonical_calendar
 from app.services.npc_autonomy import (
+    _npc_is_unable_to_act,
     advance_npc_travels,
     advance_world_time,
     deliver_due_npc_messages,
@@ -3462,3 +3464,9 @@ def test_npc_opportunity_route_choice_breaks_time_ties_by_distance_then_route_id
 
     assert len(generated.npc_goals) == 1
     assert generated.npc_goals[0].target_id == "route-a"
+
+
+def test_npc_actionability_annotation_resolves_on_supported_python_versions():
+    hints = get_type_hints(_npc_is_unable_to_act)
+    assert hints["npc"] is CharacterRecord
+    assert hints["return"] is bool
