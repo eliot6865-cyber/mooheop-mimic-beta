@@ -338,3 +338,23 @@ def test_character_preview_marks_missing_weapon_affinity_and_unrolled_traits_unr
     assert status["weapon_affinity"]["status"] == "unresolved"
     assert status["constitution"]["status"] == "unresolved"
     assert status["yin_yang"]["status"] == "unresolved"
+
+
+
+def test_public_api_does_not_expose_unbound_player_or_session_actions():
+    paths = {route.path for route in app.routes}
+    assert not any(path.startswith("/api/v1/player") for path in paths)
+    assert not any(path.startswith("/api/v1/session") for path in paths)
+
+    mutating_routes = {
+        (route.path, method)
+        for route in app.routes
+        for method in getattr(route, "methods", set())
+        if method in {"POST", "PUT", "PATCH", "DELETE"}
+    }
+    assert mutating_routes == {
+        ("/api/v1/economy/market-quote", "POST"),
+        ("/api/v1/economy/barter-compare", "POST"),
+        ("/api/v1/character/roll-preview", "POST"),
+        ("/api/v1/character/roll-preview/random", "POST"),
+    }
