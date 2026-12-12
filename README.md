@@ -111,3 +111,6 @@ NPC 혼인 의사 판단은 월드 시계에서 각 당사자가 독립적으로
 
 
 2026-12-13 부상 판정 1차 연결 CI run 49005565320: **1,058 passed / 0 failed**. 플레이어/NPC 간 실제 전투 피해에 서버 권위 부상 D100, 부위 D100, 반복 부위 악화 및 심각 부위 전투 불능 판정을 연결했다. 브라우저 JavaScript syntax, Docker build, container startup, /health smoke test 통과. 세부 규칙은 docs/INJURY_IMPLEMENTATION.md, 진행률은 docs/PROGRESS_LEDGER.md 기준 **86.1%**다. 부위별 능력치 효과, 출혈·내상·장기 손상, 시진별 악화, 치료 수단/API/UI, NPC-NPC 전체 피해 경로는 미완료이며 playable_beta=false를 유지한다.
+
+
+2026-12-13 부상 능력치 효과 1차 연결 CI run 49005977334: **1,062 passed / 0 failed**. 활성 부상의 AGI/SENSE/DUR 페널티를 명중·회피·방어 계산에 연결했으며, 회복 부상은 자동 제외한다. 팔 부상 STR 페널티는 현행 피해 공식에 STR 의존성이 없어 기록만 유지한다. 최신 관리 진행률 docs/PROGRESS_LEDGER.md: **86.2%**. 부상·상태 전체 수명주기 및 치료 종단 연결은 여전히 미완료, playable_beta=false.
