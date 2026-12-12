@@ -1047,3 +1047,14 @@ def test_authenticated_save_restore_endpoint_stays_blocked_without_active_rules_
     response = client.post("/api/v1/player/saves/any-save/restore", json={})
     assert response.status_code == 503
     assert "rules hash" in response.json()["detail"]
+
+
+def test_runtime_readiness_recognizes_container_sidecar_supervisor_without_claiming_beta_ready(monkeypatch):
+    monkeypatch.setenv("WUXIA_SAVE_VALIDATOR_SCHEDULER_ENABLED", "true")
+    response = client.get("/api/v1/runtime/readiness")
+    assert response.status_code == 200
+    payload = response.json()
+    assert "save_validator_sidecar_execution_schedule" not in payload["blockers"]
+    assert "unverified_save_restart_gate" in payload["blockers"]
+    assert "free_deployment_persistent_storage" in payload["blockers"]
+    assert payload["playable_beta"] is False
