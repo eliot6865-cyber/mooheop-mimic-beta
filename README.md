@@ -14,7 +14,7 @@
 
 2026-12-12 최신 기능 코드 검증 GitHub Actions 실행 `48990763790`에서 **978 passed, 0 failed**를 확인했다. 검증 커밋은 `811f335be929ac8fe148d2a6c407bc31fb9d9231`이며 브라우저 JavaScript 문법 검사와 Docker 이미지 빌드도 통과했다. 선공 대항 D100, 플레이어 공격 명중/치명타 D100, NPC의 1차 회피 반응, 플레이어의 능동 방어, NPC 선공 공격 대기 및 플레이어의 회피/받아내기 응답을 서버 권위 1대1 전투 흐름으로 연결했다. 인증 API와 전투 기록 패널 UI에서 전투 시작·공격·능동 방어·NPC 턴·피격 응답을 실행할 수 있다. NPC 공격 초식과 주사위/결과는 서버에서 결정하며, 명중 공격은 플레이어가 응답하기 전까지 대기 상태로 저장한다. CI run 48979336979: **904 passed, 0 failed**; browser JavaScript syntax check passed. 이후 NPC 혼인 동의, 서버 권위 수련, 플레이어 이동 연결을 추가 검증했다. 최신 CI run `48981612233`: **921 passed, 0 failed**; browser JavaScript syntax check passed. 기연 현장 발견 API의 위치·시기·중복 검증과 클라이언트 발견/보상 위조 거부도 포함한다. 플레이어 이동 인증 API의 정상 시작/중단, 중복 시작 및 클라이언트 이동시간 위조 거부도 포함한다. 테스트 통과는 해당 커밋의 테스트 범위에 한정되며 다수 전투·전술 AI 전체·부상/환경·저장본 복원 등 미구현 기능의 완료를 뜻하지 않는다.
 
-주요 잔여 작업은 1대3+ 일반 적 집단 전투 엔진/그룹 원장, 전술·방어·반격·부상/상태 수명주기, 범용 NPC 목표 매핑, 미연결 도감/UI·이미지, 실제 무료 영속 호스팅 및 운영 백업/복원 검증이다. 1대2 개별 전투 모델·서비스·API·UI 및 승리 진영까지의 통합 흐름은 CI 검증을 통과했다. 주인공 사망 선택과 검증 저장본 롤백 UI, 상세/요약 전투 기록, 실제 전투 원장 기반 퀘스트 기여도 자동 산정을 추가했다. 최신 코드 커밋 acc574d1e3a23581300e1bf5f7651be737e572df는 CI 1027 passed / 0 failed, JS syntax, Docker build, container /health smoke test를 통과했다. 현재 `playable_beta=false`이며 다수 전투와 실제 무료 영속 호스팅 운영 검증이 끝나기 전까지 베타 완성으로 표시하지 않는다.
+주요 잔여 작업은 1대3+ 일반 적 집단 전투 엔진/그룹 원장, 전술·방어·반격·부상/상태 수명주기, 범용 NPC 목표 매핑, 미연결 도감/UI·이미지, 실제 무료 영속 호스팅 및 운영 백업/복원 검증이다. 1대2 개별 전투 모델·서비스·API·UI 및 승리 진영까지의 통합 흐름은 CI 검증을 통과했다. 주인공 사망 선택과 검증 저장본 롤백 UI, 상세/요약 전투 기록, 실제 전투 원장 기반 퀘스트 기여도 자동 산정을 추가했다. 최신 코드 커밋 ab135fe37a9c9a7323a417568846d184125fc545는 CI 1029 passed / 0 failed, JS syntax, Docker build, container /health smoke test를 통과했다. 현재 `playable_beta=false`이며 다수 전투와 실제 무료 영속 호스팅 운영 검증이 끝나기 전까지 베타 완성으로 표시하지 않는다.
 
 최근 승인된 확장 규칙은 [승인 규칙 추가 명세](docs/APPROVED_RULES_ADDENDUM_2026-12-11.md)에, 이전 대화/통합 규칙 자료와 대조한 누락 감사는 [기능 누락 감사](docs/audits/LEGACY_FEATURE_GAP_AUDIT.md)에 기록한다.
 
@@ -92,3 +92,8 @@ NPC 혼인 의사 판단은 월드 시계에서 각 당사자가 독립적으로
 
 - GitHub Actions run 48999175030 / commit acc574d1e3a23581300e1bf5f7651be737e572df: **1027 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
 - 1대2 개별 처리와 1대3+ 전술 집단 분류/initiative block/읽기 모델은 구현·검증 중. 집단 행동 원장 교차 검증, 부상/상태 수명주기, 기타 베타 차단 항목은 미완료.
+
+## 2026-12-13 전술 집단 행동 블록 검증
+
+- GitHub Actions run 48999651751 / commit ab135fe37a9c9a7323a417568846d184125fc545: **1029 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
+- 집단은 단일 합산 피해가 아니라 구성원별 행동을 유지하는 연속 전술 블록으로 처리한다.

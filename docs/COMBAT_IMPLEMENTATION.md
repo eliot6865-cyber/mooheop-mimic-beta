@@ -285,3 +285,11 @@
 - 전투 이력은 플레이어 참여 encounter의 전체 행동 원장을 포함한다. 집단별/라운드별 group_actions는 원장으로부터 산출한 읽기 전용 요약으로, 참여 구성원·대상·행동 ID·피해·AP/MP 합계와 구성원별 결과를 포함한다.
 - 집단 요약은 별도 저장 상태가 아니므로 개별 행동 원장과 불일치할 수 없다. 상세 원장이 진실의 원천이다.
 - CI run `48999505330`: 1,029 tests passed; browser JS syntax, Docker build, /health smoke test passed.
+
+## 2026-12-13 전술 집단 행동 블록 통합 검증
+
+- 1대3+에서 핵심 적은 개별 전투 단위로 유지하고, 같은 적대 진영/소속의 일반 적은 집단 전술 블록으로 묶는다. 플레이어 측 아군은 개별 처리한다.
+- 집단 구성원은 자기 무공과 AP/MP를 사용해 개별 공격·명중·피해 판정을 수행하며, 같은 전술 블록 안에서 연속 행동한다. 빗나간 공격은 다음 구성원 행동으로 이어지고, 명중 시 플레이어의 방어 응답을 기다린 뒤 다음 구성원 행동을 재개한다.
+- 전투 기록은 각 구성원의 상세 CombatActionRecord를 보존하고, 집단별·라운드별 요약은 읽기 전용으로 산출한다. 플레이어가 참여한 전투에서는 같은 전투 안의 NPC 간 행동도 상세 기록에 포함한다.
+- GitHub Actions run 48999651751 / commit ab135fe37a9c9a7323a417568846d184125fc545: **1029 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
+- 남은 전투 범위는 부상/상태 수명주기, 전술·방어·반격의 잔여 연결과 전체 베타 통합이다.
