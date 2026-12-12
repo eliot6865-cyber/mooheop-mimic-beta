@@ -9,7 +9,10 @@ from app.domain.models import (
     ItemRecord,
     InformationRecord,
     QuestRecord,
+    TravelRouteRecord,
+    TravelSegmentRecord,
 )
+from app.services.npc_autonomy import start_npc_travel
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_combat_actions import PlayerCombatActions
 from app.services.player_inventory_actions import PlayerInventoryActions
@@ -414,3 +417,59 @@ def test_player_recovery_rejects_invalid_activity_without_mutating_session():
     with pytest.raises(ValueError, match="activity must be"):
         PlayerProgressionActions(session).recover("instant_full_heal", 1, expected_world_tick=0)
     assert session.snapshot().world_tick_shijin == 0
+
+
+def test_player_recovery_runs_npc_travel_and_world_clock_in_the_same_transition():
+    route = TravelRouteRecord(
+        route_id="recovery-route",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        segments=[
+            TravelSegmentRecord(
+                origin_location_id="place-a",
+                destination_location_id="place-b",
+                distance_li=10,
+                travel_time_shijin=2,
+                travel_mode="도보",
+            )
+        ],
+    )
+    state = GameState(
+        player=CharacterRecord(
+            character_id="resting-player",
+            name="휴식 중인 주인공",
+            hp=10,
+            max_hp=100,
+            mp=10,
+            max_mp=100,
+            location="place-c",
+        ),
+        npcs=[CharacterRecord(
+            character_id="travelling-npc",
+            name="이동 중인 NPC",
+            hp=100,
+            location="place-a",
+        )],
+        travel_routes=[route],
+    )
+    travelling = start_npc_travel(
+        state,
+        npc_id="travelling-npc",
+        route_id="recovery-route",
+        travel_id="npc-trip",
+        event_id="npc-trip-start",
+        occurred_at="서기 900년 1월 1일 자시",
+        started_at_shijin=0,
+    )
+    session = GameSession(travelling)
+
+    updated = PlayerProgressionActions(session).recover(
+        "rest", 2, expected_world_tick=0,
+    )
+
+    assert updated.world_tick_shijin == 2
+    assert updated.player.hp == 14
+    assert updated.player.mp == 20
+    assert updated.npcs[0].location == "place-b"
+    assert updated.npc_travels[0].status == "도착"
+    assert updated.npc_travels[0].elapsed_shijin == 2
