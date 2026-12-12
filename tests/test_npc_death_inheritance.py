@@ -290,6 +290,12 @@ def test_npc_death_stops_active_travel_and_dead_traveler_never_moves_again():
         current_shijin=0,
     )
     assert dead.npc_travels[0].status == "중단"
+    tampered_travel = dead.npc_travels[0].model_copy(update={"status": "이동중"}).model_dump()
+    with pytest.raises(ValueError, match="cannot have active travel"):
+        GameState.model_validate({
+            **dead.model_dump(),
+            "npc_travels": [tampered_travel],
+        })
     later = advance_npc_travels(dead, 5)
     assert later.npc_travels[0].status == "중단"
     assert later.npc_travels[0].elapsed_shijin == 0
