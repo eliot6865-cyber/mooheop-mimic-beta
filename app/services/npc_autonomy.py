@@ -441,6 +441,11 @@ def start_npc_travel(
     npc = next((item for item in state.npcs if item.character_id == npc_id), None)
     if npc is None:
         raise ValueError("unknown NPC")
+    if any(
+        encounter.status == "진행중" and npc_id in encounter.participant_ids
+        for encounter in state.combat_encounters
+    ):
+        raise ValueError("an NPC in active combat cannot start travel")
     route = next((item for item in state.travel_routes if item.route_id == route_id), None)
     if route is None:
         raise ValueError("unknown travel route")
@@ -856,6 +861,11 @@ def execute_npc_schedule(
     result_text = ""
 
     if schedule.action_type == "travel":
+        if any(
+            encounter.status == "진행중" and schedule.npc_id in encounter.participant_ids
+            for encounter in state.combat_encounters
+        ):
+            return state
         route = next((item for item in state.travel_routes if item.route_id == schedule.target_id), None)
         if route is None:
             raise ValueError("scheduled route does not exist")

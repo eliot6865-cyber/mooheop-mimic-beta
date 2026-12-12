@@ -378,3 +378,25 @@ def test_status_recovery_rejects_encounter_with_incapacitated_opponent():
     assert state.combat_encounters[0].ap_remaining["player"] == 2
     assert state.player.status_conditions[0]["condition_id"] == "poison-1"
     assert len(state.events) == 1
+
+
+def test_combat_cannot_start_while_a_participant_npc_is_traveling():
+    from decimal import Decimal
+    from app.domain.npc_models import NpcTravelRecord
+
+    state = combat_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npc_travels": [NpcTravelRecord(
+            travel_id="travel-active",
+            npc_id="npc-a",
+            route_id="route-yard",
+            started_at_shijin=1,
+            elapsed_shijin=0,
+            current_location_id="yard",
+            distance_traveled_li=Decimal("0"),
+            status="이동중",
+        ).model_dump()],
+    })
+    with pytest.raises(ValueError, match="cannot enter combat while traveling"):
+        start(state)

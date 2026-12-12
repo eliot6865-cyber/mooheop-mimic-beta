@@ -1811,3 +1811,54 @@ def test_autonomous_opportunity_goal_generation_is_idempotent_and_location_bound
     assert len(generated.npc_goals) == 1
     assert repeated.npc_goals == generated.npc_goals
     assert len(repeated.events) == len(generated.events)
+
+
+def test_active_combat_blocks_direct_and_scheduled_npc_travel():
+    from app.domain.models import CombatEncounterRecord
+
+    state = npc_state()
+    encounter = CombatEncounterRecord(
+        encounter_id="combat-npc-travel",
+        participant_ids=["player", "npc-a"],
+        turn_order=["player", "npc-a"],
+        ap_per_round={"player": 2, "npc-a": 2},
+        ap_remaining={"player": 2, "npc-a": 2},
+        current_actor_id="player",
+        round_number=1,
+        location_id="place-a",
+        started_at_shijin=0,
+        status="진행중",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "combat_encounters": [encounter.model_dump()],
+    })
+    with pytest.raises(ValueError, match="in active combat cannot start travel"):
+        from app.services.npc_autonomy import start_npc_travel
+        start_npc_travel(
+            state, npc_id="npc-a", route_id="route-ab",
+            travel_id="travel-blocked", event_id="event-travel-blocked",
+            occurred_at="서기 900년 1월 1일 자시", started_at_shijin=0,
+        )
+
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-travel-during-combat",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-travel-during-combat",
+        event_id="event-scheduled-travel-during-combat",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npc_schedules": [schedule.model_dump()],
+    })
+    updated = execute_npc_schedule(
+        state, schedule_id=schedule.schedule_id, current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시", world_preconditions={},
+    )
+    assert updated.npc_schedules[0].status == "pending"
+    assert updated.npc_travels == []
+    assert updated.combat_encounters[0].status == "진행중"

@@ -72,6 +72,11 @@ def start_combat_encounter(
         for encounter in state.combat_encounters
     ):
         raise ValueError("a combat participant is already in an active encounter")
+    traveling_participants = {
+        travel.npc_id for travel in state.npc_travels if travel.status == "이동중"
+    }
+    if traveling_participants.intersection(participant_ids):
+        raise ValueError("a traveling NPC cannot enter combat before reaching a location")
     for character_id in participant_ids:
         character = characters[character_id]
         if character.realm is None or character.realm_stage is None:
