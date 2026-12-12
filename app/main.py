@@ -240,7 +240,7 @@ def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
         "durable_session_action_commits": "계정별 세션은 인증 쿠키에 연결됐으나, SQLite 저장소 자동 구성과 저장 메타데이터 정책, 검증 저장본 재시작 복원이 남아 있습니다.",
-        "character_creation_rules_incomplete": "시작 배경·초기 능력치·경지·HP/MP·기초 무학 패키지는 구현됐으나, 체질 세부 유형·체질/음양 효과와 재굴림 초안 저장 규칙은 미확정입니다.",
+        "character_creation_rules_incomplete": "승인된 시작 배경과 캐릭터 생성 API는 연결됐으나, 체질 세부 유형·체질/음양 효과와 재굴림 초안 저장 규칙은 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "캐릭터는 계정의 현재 프로세스 세션에 생성되지만, 초기 NPC·세력·퀘스트·기연 세계 데이터는 아직 구성되지 않았습니다.",
         "gameplay_action_api_and_ui_integration": "전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
         "external_save_validator": "외부 저장 검증기가 아직 연결되지 않았습니다.",
