@@ -330,6 +330,12 @@ def generate_npc_marriage_goals(
                 created_at_shijin=current_shijin,
                 action_type="marry",
                 target_id=second.character_id,
+                quest_id=_matching_npc_opportunity_quest_id(
+                    state,
+                    npc_id=first.character_id,
+                    related_entity_ids={second.character_id},
+                    action_type="marry",
+                ),
                 precondition_key="marriage_ready",
                 source_event_id=event_id,
                 status="활성",
@@ -615,6 +621,7 @@ def _matching_npc_opportunity_quest_id(
         "travel": {"기연 발견", "기연 획득", "NPC 이동 시작"},
         "discover": {"기연 발견", "기연 획득"},
         "acquire": {"기연 획득"},
+        "marry": {"혼인"},
     }.get(action_type, set())
     if not actionable_events:
         return None
@@ -649,6 +656,7 @@ def _matching_npc_opportunity_quest_id(
                 "기연 획득": "획득",
                 "기연 발견": "발견",
                 "NPC 이동 시작": "이동중",
+                "혼인": "혼인 성립",
             }[event_type]
             if requirement.get("result_equals") not in (None, expected_result):
                 continue
