@@ -78,7 +78,6 @@ class PlayerCharacterCreationActions:
     ) -> GameState:
         if field not in CHARACTER_ROLL_FIELD_DICE:
             raise ValueError("field is not an eligible character roll")
-        new_roll = secrets.randbelow(CHARACTER_ROLL_FIELD_DICE[field]) + 1
 
         def transition(state: GameState) -> GameState:
             draft = state.character_creation_draft
@@ -86,6 +85,14 @@ class PlayerCharacterCreationActions:
                 raise ValueError("no character creation draft exists")
             if state.player is not None:
                 raise ValueError("campaign already initialized for this account")
+            # Validate the one-time/two-field allowance before consuming secure randomness.
+            apply_character_reroll(
+                draft.rolls,
+                field=field,
+                new_roll=1,
+                rerolled_fields=draft.rerolled_fields,
+            )
+            new_roll = secrets.randbelow(CHARACTER_ROLL_FIELD_DICE[field]) + 1
             rolls, rerolled = apply_character_reroll(
                 draft.rolls,
                 field=field,

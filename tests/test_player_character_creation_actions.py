@@ -35,7 +35,7 @@ def test_character_draft_reroll_limit_is_two_distinct_fields_and_server_generate
         background_id="shaolin_outer_disciple", name="무인", age=19, gender="남성",
         expected_world_tick=0,
     )
-    rolls = iter([99, 100])
+    rolls = iter([99, 99])
     monkeypatch.setattr(module.secrets, "randbelow", lambda upper: next(rolls))
     changed = actions.reroll("talent_roll", expected_world_tick=0)
     assert changed.character_creation_draft.rolls["talent_roll"] == 100

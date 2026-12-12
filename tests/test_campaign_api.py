@@ -388,6 +388,9 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
     }
     assert mutating_routes == {
         ("/api/v1/campaign/initialize", "POST"),
+        ("/api/v1/character-creation/draft", "POST"),
+        ("/api/v1/character-creation/draft/reroll", "POST"),
+        ("/api/v1/character-creation/confirm", "POST"),
         ("/api/v1/player/actions/advance-time", "POST"),
         ("/api/v1/player/actions/combat/start", "POST"),
         ("/api/v1/player/actions/combat/attack", "POST"),
