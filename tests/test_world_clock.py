@@ -102,3 +102,72 @@ def test_canonical_world_clock_advances_character_age_and_records_birthday():
         and event.result == "주인공 1세"
         for event in updated.events
     )
+
+
+def test_world_clock_decrements_shijin_status_duration_and_records_expiry():
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player",
+            name="주인공",
+            status_conditions=[
+                {
+                    "condition_id": "poison-short",
+                    "name": "단기 독",
+                    "duration_unit": "시진",
+                    "remaining_duration": 1,
+                },
+                {
+                    "condition_id": "poison-long",
+                    "name": "장기 독",
+                    "duration_unit": "시진",
+                    "remaining_duration": 3,
+                },
+                {
+                    "condition_id": "unknown-duration",
+                    "name": "지속 미확인 상태",
+                },
+            ],
+        ),
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        state,
+        elapsed_shijin=2,
+        world_preconditions_by_tick={},
+    )
+    assert [item["condition_id"] for item in updated.player.status_conditions] == [
+        "poison-long", "unknown-duration"
+    ]
+    assert updated.player.status_conditions[0]["remaining_duration"] == 1
+    expiry = [event for event in updated.events if event.event_type == "상태 이상 만료"]
+    assert len(expiry) == 1
+    assert expiry[0].conditions["expired_at_shijin"] == 1
+    assert expiry[0].occurred_at == "서기 900년 1월 2일 축시"
+
+
+def test_world_clock_does_not_expire_permanent_or_combat_round_conditions():
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player",
+            name="주인공",
+            status_conditions=[
+                {
+                    "condition_id": "permanent",
+                    "name": "영구 상태",
+                    "duration_unit": "영구",
+                },
+                {
+                    "condition_id": "rounds",
+                    "name": "전투 지속 상태",
+                    "duration_unit": "전투 라운드",
+                    "remaining_duration": 2,
+                },
+            ],
+        ),
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        state,
+        elapsed_shijin=4,
+        world_preconditions_by_tick={},
+    )
+    assert updated.player.status_conditions == state.player.status_conditions
+    assert not any(event.event_type == "상태 이상 만료" for event in updated.events)
