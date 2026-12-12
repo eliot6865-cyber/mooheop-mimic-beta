@@ -309,3 +309,13 @@
 - 이동 시작/중단 인증 API에 대한 통합 테스트를 추가했다. 클라이언트 이동 시진 위조는 422, 중복 이동은 409, 정상 시작·중단은 200을 확인한다.
 - CI run 48981071070, commit cb6bae9295a0c03c7e8464e6a29fa3de23518f54: **918 passed, 0 failed**; browser JavaScript syntax check passed.
 - 상세 설계·상태 불변식·API 계약은 docs/PLAYER_TRAVEL_IMPLEMENTATION.md에 기록한다.
+
+
+
+## 2026-12-12 플레이어 기연 현장 발견 연결
+
+- PlayerOpportunityActions.discover는 인증 플레이어가 기연의 정본 위치에 실제로 있을 때만 현장 발견을 기록한다. 이용 가능 시기/만료, 미지원 precondition, 이미 획득된 기연, 중복 발견, stale tick을 검증한다.
+- 서버가 발견 ID·사건 ID·시각·발견 수단을 생성하고 OpportunityDiscoveryRecord와 기연 발견 사건을 원자적으로 저장한다. 클라이언트는 발견 결과·위치·보상·source를 지정할 수 없다.
+- 인증 API와 기연/비밀 탐색 패널 UI 연결. 발견은 획득과 분리하며 보상 템플릿/비밀 정보를 자동 공개하지 않는다.
+- CI run 48981406924, commit 70e7c6747c2c576632744be739953a3cf70871c3: **921 passed, 0 failed**; browser JavaScript syntax check passed.
+- 상세 계약: docs/PLAYER_OPPORTUNITY_IMPLEMENTATION.md.
