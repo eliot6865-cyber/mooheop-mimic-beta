@@ -88,11 +88,6 @@ def get_player_inventory(state: GameState) -> dict[str, list[dict[str, Any]]]:
         for item_id in event.related_entities
         if item_id in items_by_id
     )
-    acquisition_event_ids = {
-        items_by_id[item_id].acquisition_event_id
-        for item_id in relevant_item_ids
-        if items_by_id[item_id].acquisition_event_id is not None
-    }
     transfer_history = []
     for item_id in sorted(relevant_item_ids):
         item = items_by_id[item_id]
