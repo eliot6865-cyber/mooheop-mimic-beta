@@ -1233,3 +1233,14 @@
 - 별도 프로세스 CLI `app.services.save_validator`를 구현했다. 검증 대상 최신 저장본만 허용하고, 정본 해시·규칙/월드 버전·GameState 내부 정합성·부모 이력을 검사한 뒤 새 verified snapshot을 append한다.
 - 모든 계정의 최신 미검증 저장본을 처리하는 `--all-latest` 모드를 지원한다. 자동 실행 scheduler/cron은 배포 환경 선택 후 연결해야 한다.
 - 저장·복원·롤백 단계는 80%, 전체 관리 진행률은 82.4%로 재산정한다. 세부 기준은 PROGRESS_LEDGER.md.
+
+
+## 2026-12-13 최신 구현 상태
+
+- NPC 혼인 행동의 구조화 퀘스트 연결과 NPC 이동 도착 증거 기반 완료 판정을 추가했다.
+- 검증된 저장본 롤백 성공/거부/원본 보존 종단 회귀 테스트를 추가했다.
+- Docker 컨테이너 시작 전 및 주기별 별도 프로세스 저장 검증 sidecar 실행 감독자를 연결했다. 실행 실패는 저장본 활성화 게이트를 우회하지 않는다.
+- CI run 48992755342 / commit 6e902f4386069b3cedd4bfc67f3d1173ab79fc0f: **993 passed / 0 failed**; JavaScript syntax, Docker image build, container /health smoke test 통과.
+- 최신 관리 진행률: **83.3%** (단계별 100/95/95/85/75/88/86/61/85/63). 이전 퍼센트는 당시의 역사적 기록이다.
+- 미완료: 다수 전투·전술·부상/상태 수명주기, 퀘스트 기여도 자동 산정·범용 NPC 목표 매핑, 미연결 UI/도감/이미지, 무료 영속 호스팅 선택 및 실제 운영 재시작/백업/복원 검증.
+- PR #1은 Open + Draft, 병합하지 않았다. 공개 배포도 하지 않았다. `playable_beta=false`.
