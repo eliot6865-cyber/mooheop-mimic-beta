@@ -1,13 +1,14 @@
 """FastAPI entry point for the canonical wuxia RPG beta."""
 
 from pathlib import Path
+import os
 import secrets
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
-from app.services.account_runtime import AccountSessionRegistry
+from app.services.account_runtime import AccountSessionRegistry, UnverifiedSaveOnRestart
 from app.services.character_creation import available_starting_backgrounds, create_initial_campaign
 from app.services.initial_world import initialize_canonical_world
 from app.services.kakao_auth import (
@@ -69,7 +70,13 @@ def get_authenticated_game_session(request: Request):
     account_id = read_session_cookie(request.cookies.get(SESSION_COOKIE_NAME), config)
     if account_id is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    return _account_sessions.get_or_create(account_id)
+    try:
+        return _account_sessions.get_or_create(account_id)
+    except UnverifiedSaveOnRestart as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="A saved game exists but awaits external validation before safe restoration",
+        ) from exc
 
 
 
@@ -274,7 +281,7 @@ def advance_player_time(payload: AdvanceTimeRequest, request: Request) -> dict:
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
-        "durable_session_action_commits": "계정별 세션은 인증 쿠키에 연결됐으나, SQLite 저장소 자동 구성과 저장 메타데이터 정책, 검증 저장본 재시작 복원이 남아 있습니다.",
+        "verified_save_activation_and_rollback": "검증된 저장본의 활성화와 롤백 완료 판정이 필요합니다.",
         "character_creation_rules_incomplete": "승인된 시작 배경과 캐릭터 생성 API는 연결됐으나, 체질 세부 유형·체질/음양 효과와 재굴림 초안 저장 규칙은 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "정본에 등록된 NPC 10명과 세력 21개를 초기화합니다. 개별 퀘스트·기연의 위치·조건·보상 원본 데이터는 아직 구체적으로 확정되지 않았습니다.",
         "gameplay_action_api_and_ui_integration": "세계 시간 진행 외에 전투·수련·퀘스트·인벤토리 등 실제 행동을 UI와 세션에 연결해야 합니다.",
