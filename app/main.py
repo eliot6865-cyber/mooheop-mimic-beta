@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
 from app.services.account_runtime import AccountSessionRegistry, UnverifiedSaveOnRestart
+from app.services.canonical_rules_hash import compute_canonical_rules_hash
 from app.services.character_creation import STARTING_BACKGROUNDS, available_starting_backgrounds, create_initial_campaign
 from app.services.initial_world import initialize_canonical_world
 from uuid import uuid4
@@ -70,10 +71,15 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # This registry is deliberately process-local until verified-save restoration
 # is connected. It never loads or activates an unverified persisted snapshot.
+_active_rules_hash = compute_canonical_rules_hash()
+_configured_rules_hash = os.getenv("WUXIA_RULES_HASH")
+if _configured_rules_hash and _configured_rules_hash != _active_rules_hash:
+    raise RuntimeError("WUXIA_RULES_HASH does not match the preserved canonical documents")
+
 _account_sessions = AccountSessionRegistry(
     expected_rule_version=os.getenv("WUXIA_RULE_VERSION", "1.1"),
     expected_world_version=os.getenv("WUXIA_WORLD_VERSION", "2.0"),
-    expected_rules_hash=os.getenv("WUXIA_RULES_HASH"),
+    expected_rules_hash=_active_rules_hash,
     expected_validator_version=os.getenv("WUXIA_VALIDATOR_VERSION"),
 )
 
@@ -1090,8 +1096,8 @@ def runtime_readiness() -> dict:
         "free_deployment_persistent_storage": "무료 배포 대상과 영속 디스크 제공 여부가 아직 확정되지 않았습니다. 임시 파일 시스템이나 다중 worker에서는 계정별 SQLite/메모리 세션 연속성을 보장하지 않습니다.",
     }
     if not _account_sessions.verified_restore_configured:
-        blocker_messages["verified_save_rules_hash_configuration"] = (
-            "검증 저장본 자동 활성화·롤백을 사용하려면 운영 환경에 WUXIA_RULES_HASH를 설정해야 합니다."
+        blocker_messages["verified_save_validator_configuration"] = (
+            "검증 저장본 자동 활성화·롤백을 사용하려면 운영 환경에 WUXIA_VALIDATOR_VERSION을 설정해야 합니다. 규칙 해시는 보존된 정본 문서에서 자동 계산합니다."
         )
     blockers = list(blocker_messages)
     return {
