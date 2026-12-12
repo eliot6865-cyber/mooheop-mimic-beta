@@ -26,7 +26,10 @@ def base_state():
             character_id="player", name="주인공", currency_wen=1200,
             location="장안", core_stats={"STR": 20, "AGI": 30, "STA": 40, "DUR": 50, "SENSE": 60},
         ),
-        npcs=[CharacterRecord(character_id="npc", name="NPC")],
+        npcs=[
+            CharacterRecord(character_id="npc", name="NPC"),
+            CharacterRecord(character_id="npc2", name="다른 NPC"),
+        ],
     )
 
 
@@ -37,9 +40,17 @@ def test_player_dashboard_uses_canonical_clock_and_own_counters():
         "world_tick_shijin": 1,
         "items": [
             ItemRecord(item_id="held", category="도구", name="밧줄", quantity=2, weight=1,
-                       owner_id="player", holder_id="player", current_location="장안"),
+                       owner_id="player", holder_id="player", current_location="장안",
+                       acquisition_event_id="acq-held"),
             ItemRecord(item_id="stored", category="장비", name="검", quantity=1, weight=2,
-                       owner_id="player", holder_id="npc", current_location="낙양"),
+                       owner_id="player", holder_id="npc", current_location="낙양",
+                       acquisition_event_id="acq-stored"),
+        ],
+        "events": [
+            EventRecord(event_id="acq-held", occurred_at="시각", related_entities=["held", "player"],
+                        event_type="물품 획득", result="획득"),
+            EventRecord(event_id="acq-stored", occurred_at="시각", related_entities=["stored", "player"],
+                        event_type="물품 획득", result="획득"),
         ],
         "quests": [QuestRecord(quest_id="q1", status="진행중")],
         "quest_participations": [
@@ -62,11 +73,22 @@ def test_player_inventory_separates_ownership_from_physical_custody():
         **state.model_dump(),
         "items": [
             ItemRecord(item_id="held", category="도구", name="밧줄", quantity=1, weight=1,
-                       owner_id="player", holder_id="player", current_location="장안"),
+                       owner_id="player", holder_id="player", current_location="장안",
+                       acquisition_event_id="acq-held"),
             ItemRecord(item_id="stored", category="장비", name="검", quantity=1, weight=2,
-                       owner_id="player", holder_id="npc", current_location="낙양"),
+                       owner_id="player", holder_id="npc", current_location="낙양",
+                       acquisition_event_id="acq-stored"),
             ItemRecord(item_id="borrowed", category="장비", name="창", quantity=1, weight=2,
-                       owner_id="npc", holder_id="player", current_location="장안"),
+                       owner_id="npc", holder_id="player", current_location="장안",
+                       acquisition_event_id="acq-borrowed"),
+        ],
+        "events": [
+            EventRecord(event_id="acq-held", occurred_at="시각", related_entities=["held", "player"],
+                        event_type="물품 획득", result="획득"),
+            EventRecord(event_id="acq-stored", occurred_at="시각", related_entities=["stored", "player"],
+                        event_type="물품 획득", result="획득"),
+            EventRecord(event_id="acq-borrowed", occurred_at="시각", related_entities=["borrowed", "npc"],
+                        event_type="물품 획득", result="획득"),
         ],
     })
     view = get_player_inventory(state)
@@ -98,6 +120,11 @@ def test_known_information_hides_private_records_not_known_by_player():
     state = base_state()
     state = GameState.model_validate({
         **state.model_dump(),
+        "events": [
+            EventRecord(event_id="e1", occurred_at="시각", event_type="정보 출처", result="기록"),
+            EventRecord(event_id="e2", occurred_at="시각", event_type="정보 출처", result="기록"),
+            EventRecord(event_id="e3", occurred_at="시각", event_type="정보 출처", result="기록"),
+        ],
         "information": [
             InformationRecord(
                 information_id="public", subject_id="npc", source_event_id="e1",
