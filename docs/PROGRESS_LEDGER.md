@@ -68,3 +68,12 @@
 | 2026-12-12 | 정본 초기 세계 인물·세력 배치 | 최초 캐릭터 생성 시 정본 공략집의 공개 인물 10명과 세계관 설정집의 문파·조직 14개 및 역사적 지방 권력 7개를 캠페인에 초기화한다. NPC ID는 UUIDv4이며 알려진 평판을 실제 능력치로 오인하지 않도록 분리했다. 개별 퀘스트·기연의 이름·위치·조건·보상은 정본에 명시되지 않아 생성하지 않았다. | `app/services/initial_world.py`, `app/main.py`, `tests/test_initial_world.py`, `tests/test_campaign_api.py`; CI run `48965521485`: 789 passed, 0 failed |
 
 | 2026-12-12 | 인증 계정 SQLite 자동 저장 | 계정별 GameSession에 SQLite 저장소와 서버 측 SaveRecord factory를 연결. 캐릭터 생성·세계 시계 진행은 persist-before-activate로 자동 저장하며 UUIDv4 save_id, 증가 버전, parent_save_id를 기록한다. 미검증 저장본은 재시작 시 활성화하지 않고 HTTP 503으로 차단한다. 외부 검증기·검증 저장본 복원·롤백은 미완료. | `app/services/account_runtime.py`, `app/main.py`, `tests/test_account_runtime.py`, `tests/test_campaign_api.py`; CI run `48966182355`: 793 passed, 0 failed, including updated browser UI status checks (commit `8b733ae`) |
+
+
+## 2026-12-12 인증 플레이어 행동 API/UI 통합
+
+| 날짜 | 작업 | 완료 내용 및 경계 | 검증 |
+|---|---|---|---|
+| 2026-12-12 | 플레이어 행동 API/UI | 퀘스트 수락·자발적 포기, 확인 정보의 정확 전달, 화폐 증여, 플레이어 가문 창설을 카카오 인증 계정의 GameSession과 29패널 UI에 연결. 정본 세계 tick 검증 및 SQLite autosave 적용. | GitHub Actions 48968298878: 808 passed, 0 failed; JS syntax check passed (da68472) |
+
+미완료 경계: 전투/수련/XP, 퀘스트 완료·기여·보상, 소유권이 바뀌는 인벤토리 이전, NPC 동의/믿음이 필요한 혼인·관계·거래는 클라이언트가 결과를 제출하는 형태로 공개하지 않는다. 검증된 재시작 복원/롤백과 외부 검증기는 미연결이다.
