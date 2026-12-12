@@ -76,3 +76,10 @@ def test_repeated_hit_to_same_body_part_worsens_active_injury():
 def test_invalid_d100_evidence_is_rejected(roll):
     with pytest.raises(ValueError, match="D100"):
         adjudicate(character(), damage=30, injury_roll=roll)
+
+
+def test_legacy_unstructured_injury_notes_are_preserved_and_do_not_break_adjudication():
+    updated, event = adjudicate(character([{"name": "과거 기록 메모"}]), damage=60)
+    assert updated.injuries[0] == {"name": "과거 기록 메모"}
+    assert len(updated.injuries) == 2
+    assert event is not None
