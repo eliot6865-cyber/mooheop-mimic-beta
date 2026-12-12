@@ -3,10 +3,10 @@
 ## 현재 구성
 
 - 워크플로: `.github/workflows/tests.yml`
-- 실행 방식: GitHub Actions의 수동 실행(`workflow_dispatch`)만 허용
+- 실행 방식: 수동 실행(`workflow_dispatch`) 및 작업 브랜치 push 시 자동 실행
 - 자동 push / pull request 실행은 아직 활성화하지 않음
-- 실행기: 표준 `ubuntu-slim`
-- Python: 3.11
+- 실행기: `ubuntu-latest`
+- Python: 3.11 (`actions/setup-python@v5`로 고정)
 - 의존성: `pip install -e ".[dev]"`
 - 테스트 명령: `python -m pytest -q`
 - 권한: `contents: read`만 부여
@@ -24,6 +24,6 @@
 ## 검증 상태
 
 - 워크플로 파일 생성: 완료
-- 워크플로 실행: 미실행
-- 현재 브랜치 전체 pytest 결과: 미확인
-- 이 문서는 테스트 통과를 의미하지 않는다.
+- 워크플로 실행: push마다 자동 실행되며 Actions 기록에서 커밋별 결과를 확인한다.
+- 2026-12-12 기준 최신 검증 커밋 `96213ee6a97a6391dd9b70c320b9724daf4fa70e`: 632 passed, 0 failed, 1 warning (Python 3.14 기본 실행기).
+- Python 3.11 고정 실행은 이번 변경 후 CI에서 별도 확인한다.
