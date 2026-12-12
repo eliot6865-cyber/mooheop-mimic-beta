@@ -1428,12 +1428,15 @@ class GameState(CanonicalModel):
                     if plan.status != "전달":
                         raise ValueError(f"information schedule {schedule.schedule_id} requires a delivered plan")
                     execution = next(
-                        item for item in self.schedule_executions
-                        if item.schedule_id == schedule.schedule_id
+                        (item for item in self.schedule_executions
+                         if item.schedule_id == schedule.schedule_id),
+                        None,
                     )
-                    execution_event = events_by_id[schedule.event_id]
+                    execution_event = events_by_id.get(schedule.event_id)
                     if (
-                        execution_event.event_type != "NPC 정보 전달 실행"
+                        execution is None
+                        or execution_event is None
+                        or execution_event.event_type != "NPC 정보 전달 실행"
                         or execution_event.result != plan.mode
                         or not {schedule.npc_id, plan.plan_id}.issubset(set(execution_event.related_entities))
                         or execution.executed_at_shijin < plan.created_at_shijin
@@ -1502,13 +1505,16 @@ class GameState(CanonicalModel):
                     if not message.sent:
                         raise ValueError(f"executed message schedule {schedule.schedule_id} has not sent its message")
                     execution = next(
-                        item for item in self.schedule_executions
-                        if item.schedule_id == schedule.schedule_id
+                        (item for item in self.schedule_executions
+                         if item.schedule_id == schedule.schedule_id),
+                        None,
                     )
-                    route = routes_by_id[schedule.target_id] if schedule.target_id in routes_by_id else routes_by_id[message.route_id]
-                    event = events_by_id[schedule.event_id]
+                    route = routes_by_id[message.route_id]
+                    event = events_by_id.get(schedule.event_id)
                     if (
-                        execution.executed_at_shijin != message.sent_at_shijin
+                        execution is None
+                        or event is None
+                        or execution.executed_at_shijin != message.sent_at_shijin
                         or event.event_type != "서신 발송"
                         or event.location != route.origin_location_id
                         or event.result != "전달 대기"
