@@ -79,3 +79,6 @@ NPC 혼인 의사 판단은 월드 시계에서 각 당사자가 독립적으로
 
 
 2026-12-13 최신 CI run 48994570228: **1000 passed / 0 failed**. 플레이어 범위 전투 준비 패널의 상대 정보 비공개 검증까지 통과했다. Browser JavaScript syntax, Docker build, container /health smoke test 통과. 관리 진행률은 docs/PROGRESS_LEDGER.md의 **84.0%**다.
+
+
+2026-12-13 최신 CI run 48994838200: **1001 passed / 0 failed**. 세계 현황 패널의 공개 정보 집계와 비공개 정보 제외, JS syntax, Docker build, container /health smoke test 통과. 최신 관리 진행률 docs/PROGRESS_LEDGER.md: **84.1%**.
