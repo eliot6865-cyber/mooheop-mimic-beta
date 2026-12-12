@@ -1530,11 +1530,47 @@ class GameState(CanonicalModel):
                 ):
                     raise ValueError(f"executed travel schedule {schedule.schedule_id} has an invalid travel event or record")
             if schedule.status == "executed" and schedule.action_type == "discover":
-                if schedule.result_id not in discovery_ids:
-                    raise ValueError(f"executed discovery schedule {schedule.schedule_id} has no discovery record")
+                opportunity = opportunities_by_id[schedule.target_id]
+                discovery = next(
+                    (item for item in opportunity.discoveries if item.discovery_id == schedule.result_id),
+                    None,
+                )
+                execution = next(
+                    item for item in self.schedule_executions
+                    if item.schedule_id == schedule.schedule_id
+                )
+                event = events_by_id[schedule.event_id]
+                if (
+                    discovery is None
+                    or discovery.character_id != schedule.npc_id
+                    or discovery.discovered_at_shijin != execution.executed_at_shijin
+                    or discovery.event_id != schedule.event_id
+                    or event.event_type != "기연 발견"
+                    or event.location != opportunity.location_id
+                    or event.result != "발견"
+                    or not {schedule.npc_id, opportunity.opportunity_id}.issubset(set(event.related_entities))
+                ):
+                    raise ValueError(f"executed discovery schedule {schedule.schedule_id} has an invalid discovery event or record")
             if schedule.status == "executed" and schedule.action_type == "acquire":
-                if schedule.result_id not in acquisition_ids:
-                    raise ValueError(f"executed acquisition schedule {schedule.schedule_id} has no acquisition record")
+                opportunity = opportunities_by_id[schedule.target_id]
+                acquisition = opportunity.acquisition
+                execution = next(
+                    item for item in self.schedule_executions
+                    if item.schedule_id == schedule.schedule_id
+                )
+                event = events_by_id[schedule.event_id]
+                if (
+                    acquisition is None
+                    or acquisition.acquisition_id != schedule.result_id
+                    or acquisition.character_id != schedule.npc_id
+                    or acquisition.acquired_at_shijin != execution.executed_at_shijin
+                    or acquisition.event_id != schedule.event_id
+                    or event.event_type != "기연 획득"
+                    or event.location != opportunity.location_id
+                    or event.result != "획득"
+                    or not {schedule.npc_id, opportunity.opportunity_id}.issubset(set(event.related_entities))
+                ):
+                    raise ValueError(f"executed acquisition schedule {schedule.schedule_id} has an invalid acquisition event or record")
 
         for opportunity in self.opportunities:
             discovery_character_ids = [

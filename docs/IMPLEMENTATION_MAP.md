@@ -424,3 +424,8 @@
 ## 2026-12-12 가족 생애 원장 교차 검증
 
 - MarriageRecord ↔ 혼인 EventRecord, ParentChildRecord ↔ 출생 EventRecord, SuccessionRecord ↔ 가주 승계 EventRecord의 유형·당사자 참조를 검증한다.
+
+
+## 2026-12-12 NPC 기연 발견·획득 일정 정합성
+
+- discover/acquire 실행 일정 ↔ 발견/획득 레코드(행위자·실행 시진·사건 ID) ↔ 사건(유형·위치·결과·참조)을 교차 검증한다.

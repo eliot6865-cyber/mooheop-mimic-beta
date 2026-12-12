@@ -2406,3 +2406,60 @@ def test_game_state_rejects_npc_travel_record_detached_from_schedule():
             "travel_routes": [*started.travel_routes, other_route.model_dump()],
             "npc_travels": tampered_travels,
         })
+
+
+def test_game_state_rejects_tampered_npc_discovery_schedule_event():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-discover-ledger", npc_id="npc-a",
+        due_at_shijin=1, action_type="discover", target_id="opportunity-ledger",
+        precondition_key="opportunity_open", execution_id="execution-discover-ledger",
+        event_id="event-discover-ledger", result_id="discovery-ledger",
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-ledger", location_id="place-a",
+        available_from_shijin=1, precondition_key="opportunity_open",
+    )
+    started = advance_world_time_on_canonical_calendar(
+        npc_state(schedule=schedule, opportunity=opportunity),
+        elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    tampered_events = [
+        event.model_copy(update={"result": "다른 결과"}).model_dump()
+        if event.event_id == schedule.event_id else event.model_dump()
+        for event in started.events
+    ]
+    with pytest.raises(ValueError, match="invalid discovery event or record"):
+        GameState.model_validate({**started.model_dump(), "events": tampered_events})
+
+
+def test_game_state_rejects_npc_acquisition_schedule_detached_from_acquisition_record():
+    from app.domain.npc_models import OpportunityDiscoveryRecord
+
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-acquire-ledger", location_id="place-a",
+        available_from_shijin=1, precondition_key="opportunity_open",
+        discoveries=[OpportunityDiscoveryRecord(
+            discovery_id="discovery-acquire-ledger", character_id="npc-a",
+            discovered_at_shijin=0, event_id="source-event", source="현장",
+        )],
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-acquire-ledger", npc_id="npc-a",
+        due_at_shijin=1, action_type="acquire", target_id=opportunity.opportunity_id,
+        precondition_key="opportunity_open", execution_id="execution-acquire-ledger",
+        event_id="event-acquire-ledger", result_id="acquisition-ledger",
+    )
+    started = advance_world_time_on_canonical_calendar(
+        npc_state(schedule=schedule, opportunity=opportunity),
+        elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    tampered_opportunities = [
+        item.model_copy(update={"acquisition": item.acquisition.model_copy(
+            update={"character_id": "player"}
+        )}).model_dump()
+        for item in started.opportunities
+    ]
+    with pytest.raises(ValueError, match="invalid acquisition event or record"):
+        GameState.model_validate({
+            **started.model_dump(), "opportunities": tampered_opportunities,
+        })
