@@ -572,6 +572,43 @@
     }
   });
 
+  playerRecoveryForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!playerRecoveryForm.reportValidity() || !playerReadModel) return;
+    const activity = document.getElementById("player-recovery-activity").value;
+    const elapsedShijin = Number(document.getElementById("player-recovery-duration").value);
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    const submit = playerRecoveryForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    playerRecoveryResult.textContent = "정본 세계 시계·NPC 일정·회복을 하나의 전이로 처리하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/player/actions/recover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          activity,
+          elapsed_shijin: elapsedShijin,
+          expected_world_tick: expectedWorldTick
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      const labels = { rest: "일반 휴식", sleep: "수면", meditation: "집중 좌공" };
+      const character = playerReadModel.dashboard.character;
+      playerRecoveryResult.textContent =
+        `${labels[result.activity]} ${result.elapsed_shijin}시진 완료 · HP ${character.hp}/${character.max_hp} · MP ${character.mp}/${character.max_mp} · ${playerReadModel.dashboard.world_clock.datetime}`;
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      playerRecoveryResult.textContent = `활동 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
   const pendingTitle = document.querySelector(".data-pending h3");
   const pendingText = document.querySelector(".data-pending p");
   const pendingFootnote = document.querySelector(".pending-footnote");
