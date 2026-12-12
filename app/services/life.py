@@ -134,9 +134,17 @@ def record_npc_death(
         family.family_id: _choose_family_heir(state, family, character_id)
         for family in families
     }
-    inheritance_heir = next(
-        (heir for heir in heir_by_family.values() if heir is not None),
-        None,
+    distinct_family_heirs = {
+        heir for heir in heir_by_family.values() if heir is not None
+    }
+    # Personal property is transferred only when all family records that
+    # identify a living heir agree on the same recipient. If separate family
+    # lines point to different heirs, retain the estate rather than arbitrarily
+    # preferring the first family ID.
+    inheritance_heir = (
+        next(iter(distinct_family_heirs))
+        if len(distinct_family_heirs) == 1
+        else None
     )
     death = DeathRecord(
         death_id=death_id,
