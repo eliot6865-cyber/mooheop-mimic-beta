@@ -271,3 +271,60 @@ def test_tactical_group_initiative_keeps_general_enemies_in_one_turn_block():
     assert order[0] == "player"
     assert order[1] == "leader"
     assert set(order[2:]) == {"npc-a", "npc-b"}
+
+
+def test_general_enemy_group_turn_batches_misses_until_a_player_defense_is_needed(monkeypatch):
+    from app.domain.models import MartialArtRecord, TechniqueRecord
+    from app.services.player_combat_actions import PlayerCombatActions
+    from app.services.session import GameSession
+    import app.services.player_combat_actions as actions_module
+
+    def npc_art(suffix):
+        return MartialArtRecord(
+            martial_art_id=f"npc-art-{suffix}",
+            name="기초검법",
+            category="검법",
+            martial_realm_stars=1,
+            overall_mastery_stars=1,
+            techniques=[TechniqueRecord(
+                technique_id=f"npc-tech-{suffix}",
+                name="횡베기",
+                kind="공격",
+                ap_cost=1,
+                mp_cost=5,
+                base_damage=10,
+                mastery_stars=1,
+            )],
+        )
+
+    player = fighter("player", "주인공", agi=50)
+    npc_a = fighter("npc-a", "적졸 A", agi=50, arts=[npc_art("a")])
+    npc_b = fighter("npc-b", "적졸 B", agi=50, arts=[npc_art("b")])
+    npc_c = fighter("npc-c", "적졸 C", agi=50, arts=[npc_art("c")])
+    state = start_combat_encounter(
+        GameState(player=player, npcs=[npc_a, npc_b, npc_c], world_tick_shijin=7),
+        encounter_id="group-turn-fight",
+        participant_ids=["npc-a", "npc-b", "npc-c", "player"],
+        turn_order=["npc-a", "npc-b", "npc-c", "player"],
+        side_by_participant={
+            "npc-a": "enemy-side", "npc-b": "enemy-side", "npc-c": "enemy-side",
+            "player": "player-side",
+        },
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+    rolls = iter([0, 99])
+    monkeypatch.setattr(actions_module.secrets, "randbelow", lambda upper: next(rolls))
+    session = GameSession(state)
+    result = PlayerCombatActions(session).take_npc_turn(
+        encounter_id="group-turn-fight", expected_world_tick=7,
+    )
+    encounter = result.combat_encounters[0]
+    assert len(result.combat_actions) == 1
+    assert result.combat_actions[0].actor_id == "npc-a"
+    assert result.combat_actions[0].hit is False
+    assert encounter.current_actor_id == "npc-b"
+    assert encounter.pending_attack is not None
+    assert encounter.pending_attack.actor_id == "npc-b"
+    assert encounter.pending_attack.target_id == "player"
