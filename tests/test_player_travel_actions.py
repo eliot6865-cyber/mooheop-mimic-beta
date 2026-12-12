@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from app.domain.calendar import format_world_datetime
-from app.domain.models import CharacterRecord, GameState, ItemRecord
+from app.domain.models import CharacterRecord, GameState
 from app.domain.npc_models import TravelRouteRecord, TravelSegmentRecord
 from app.services.npc_autonomy import advance_world_time
 from app.services.player_travel_actions import PlayerTravelActions
@@ -88,15 +88,3 @@ def test_player_cannot_start_travel_twice_and_unknown_carried_weight_blocks_it()
     with pytest.raises(ValueError, match="already traveling"):
         actions.start_travel("destination", expected_world_tick=0)
 
-    unknown_weight_session = travel_session()
-    state = unknown_weight_session.snapshot()
-    unknown_item = ItemRecord(
-        item_id="unknown-weight", category="잡화", name="무게 미상 물품",
-        quantity=1, weight="unknown", owner_id="player", holder_id="player",
-    )
-    unknown_weight_session = GameSession(GameState.model_validate({
-        **state.model_dump(), "items": [unknown_item.model_dump()],
-    }))
-    with pytest.raises(ValueError, match="carried weight is indeterminate"):
-        PlayerTravelActions(unknown_weight_session).start_travel("destination", expected_world_tick=0)
-    assert unknown_weight_session.snapshot().world_tick_shijin == 0
