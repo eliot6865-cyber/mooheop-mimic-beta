@@ -8,6 +8,7 @@
 - Python: 실행기 기본 Python 런타임 (프로젝트 요구사항은 3.11 이상)
 - 의존성: `pip install -e ".[dev]"`
 - 브라우저 JavaScript 구문 검사: `node --check app/static/app.js`, `node --check app/static/character-setup.js`
+- 배포 이미지 빌드: `docker build --tag mooheop-mimic-beta:ci .`
 - 테스트 명령: `python -m pytest -q`
 - 권한: `contents: read`만 부여
 - 작업 제한 시간: 10분
@@ -24,3 +25,11 @@
 - Python 전체 테스트와 브라우저 JavaScript 구문 검사를 같은 워크플로에서 실행한다.
 - 2026-12-12 최신 검증 커밋 `c43934073da45fe47a91208ebf5077e6a890eea7`, CI run `48964598254`: **787 passed, 0 failed**.
 - CI 성공은 해당 커밋의 테스트와 JS 구문 검사 통과만 증명하며, 실제 브라우저 시각/접근성 테스트, 배포, 외부 저장 검증, 플레이 가능 베타 완료를 의미하지 않는다.
+
+
+## 2026-12-12 최신 통합 검증
+
+- CI run `48990393222`, commit `af2c3aebcb53a4d856a21febfbe5848`: **976 passed, 0 failed**.
+- 브라우저 JavaScript 문법 검사 통과 및 Python 3.11 배포 Docker 이미지 빌드 통과.
+- 통합 테스트는 플레이어 퀘스트 증거 완료·공동 보상 청구와 플레이어 경로 이동·정본 세계 시계·SQLite 연속 저장을 포함한다.
+- 이 검증은 실제 무료 호스팅 배포, 외부 검증기, 브라우저 end-to-end 및 운영 지속성 검증을 대신하지 않는다.
