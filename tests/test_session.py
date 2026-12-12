@@ -52,11 +52,11 @@ def test_invalid_or_non_game_state_transition_is_not_committed():
     assert session.snapshot().world_tick_shijin == 0
 
 
-def test_session_rejects_stale_world_tick_and_backwards_ordinary_transition():
+def test_session_rejects_stale_tick_and_any_ordinary_clock_change():
     session = GameSession(GameState(world_tick_shijin=2))
     with pytest.raises(ValueError, match="world clock changed"):
         session.apply(lambda state: state, expected_world_tick=1)
-    with pytest.raises(ValueError, match="backwards"):
+    with pytest.raises(ValueError, match="use advance_time"):
         session.apply(
             lambda state: GameState.model_validate({
                 **state.model_dump(),
