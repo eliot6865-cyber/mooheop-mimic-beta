@@ -1498,8 +1498,23 @@ class GameState(CanonicalModel):
                 message = next(item for item in self.npc_messages if item.message_id == schedule.target_id)
                 if message.sender_id != schedule.npc_id or message.sent_at_shijin != schedule.due_at_shijin:
                     raise ValueError(f"schedule {schedule.schedule_id} does not match its message sender/time")
-                if schedule.status == "executed" and not message.sent:
-                    raise ValueError(f"executed message schedule {schedule.schedule_id} has not sent its message")
+                if schedule.status == "executed":
+                    if not message.sent:
+                        raise ValueError(f"executed message schedule {schedule.schedule_id} has not sent its message")
+                    execution = next(
+                        item for item in self.schedule_executions
+                        if item.schedule_id == schedule.schedule_id
+                    )
+                    route = routes_by_id[schedule.target_id] if schedule.target_id in routes_by_id else routes_by_id[message.route_id]
+                    event = events_by_id[schedule.event_id]
+                    if (
+                        execution.executed_at_shijin != message.sent_at_shijin
+                        or event.event_type != "서신 발송"
+                        or event.location != route.origin_location_id
+                        or event.result != "전달 대기"
+                        or not {message.sender_id, message.recipient_id, message.message_id}.issubset(set(event.related_entities))
+                    ):
+                        raise ValueError(f"executed message schedule {schedule.schedule_id} has an invalid send event")
                 if schedule.status != "executed" and message.sent:
                     raise ValueError(f"unexecuted message schedule {schedule.schedule_id} already sent its message")
             if schedule.action_type in ("travel", "discover", "acquire") and schedule.result_id is None:

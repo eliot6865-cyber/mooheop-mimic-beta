@@ -1518,6 +1518,54 @@ def test_message_schedule_runs_when_sender_knows_information_and_is_at_route_ori
     assert updated.npc_schedules[0].status == "executed"
 
 
+
+
+def test_executed_npc_message_schedule_requires_matching_send_event():
+    info = InformationRecord(
+        information_id="info-message-event",
+        subject_id="subject-message-event",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="발신자가 알고 있는 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-event-check",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-message-event"],
+        sent_at_shijin=0,
+        arrival_at_shijin=2,
+    )
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-message-event-check",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="send_message",
+        target_id="message-event-check",
+        precondition_key="message_ready",
+        execution_id="execution-message-event-check",
+        event_id="event-message-event-check",
+    )
+    state = npc_state(schedule=schedule, message=message, info=info, player_location="place-c")
+    sent = execute_npc_schedule(
+        state, schedule_id=schedule.schedule_id, current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"message_ready": True},
+    )
+    tampered_events = [
+        event.model_copy(update={"result": "이미 전달됨"}).model_dump()
+        if event.event_id == schedule.event_id else event.model_dump()
+        for event in sent.events
+    ]
+    with pytest.raises(ValueError, match="invalid send event"):
+        GameState.model_validate({**sent.model_dump(), "events": tampered_events})
+
+
 def test_npc_autonomously_accepts_open_quest_from_its_scheduled_goal():
     quest = QuestRecord(
         quest_id="quest-auto",
