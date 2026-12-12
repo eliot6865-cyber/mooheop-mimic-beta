@@ -535,3 +535,47 @@ def test_player_dashboard_omits_internal_relationship_knowledge_secret_and_sched
     assert "known_information" not in character
     assert "secrets" not in character
     assert "schedule" not in character
+
+
+
+def test_player_quest_journal_excludes_other_characters_item_reward_claims():
+    from app.domain.models import QuestItemRewardClaimRecord
+
+    state = base_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [QuestRecord(
+            quest_id="shared-item-quest", objective="공동 임무", status="완료",
+        )],
+        "quest_participations": [
+            QuestParticipationRecord(
+                quest_id="shared-item-quest", character_id="player",
+                accepted_at_shijin=0, status="완료",
+                contribution={"investigation": 100},
+            ),
+            QuestParticipationRecord(
+                quest_id="shared-item-quest", character_id="npc",
+                accepted_at_shijin=0, status="완료",
+                contribution={"investigation": 100},
+            ),
+        ],
+        "quest_item_reward_claims": [
+            QuestItemRewardClaimRecord(
+                claim_id="player-item-claim", quest_id="shared-item-quest",
+                character_id="player", reward_definition_id="herb",
+                quantity=0, total_quantity=1, claimed_at_shijin=0,
+            ),
+            QuestItemRewardClaimRecord(
+                claim_id="npc-item-claim", quest_id="shared-item-quest",
+                character_id="npc", reward_definition_id="manual",
+                quantity=0, total_quantity=1, claimed_at_shijin=0,
+            ),
+        ],
+    })
+
+    journal = get_player_quest_journal(state)
+    assert len(journal) == 1
+    assert [claim["claim_id"] for claim in journal[0]["item_reward_claims"]] == [
+        "player-item-claim"
+    ]
+    assert "npc-item-claim" not in str(journal)
