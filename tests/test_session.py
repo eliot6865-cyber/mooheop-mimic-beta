@@ -121,6 +121,7 @@ def test_session_save_snapshot_requires_exact_active_state(tmp_path):
 
     changed = record.model_copy(update={
         "save_id": "session-save-2",
+        "in_game_datetime": "서기 900년 1월 2일 사시",
         "state": GameState(world_tick_shijin=5),
     })
     with pytest.raises(ValueError, match="exactly match"):
