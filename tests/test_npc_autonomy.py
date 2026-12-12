@@ -30,6 +30,7 @@ from app.services.npc_autonomy import (
     plan_npc_goal_schedules,
     generate_npc_opportunity_goals,
     generate_npc_information_goals,
+    generate_npc_quest_goals,
 )
 
 
@@ -1565,6 +1566,84 @@ def test_executed_npc_message_schedule_requires_matching_send_event():
     with pytest.raises(ValueError, match="invalid send event"):
         GameState.model_validate({**sent.model_dump(), "events": tampered_events})
 
+
+def test_world_clock_generates_and_executes_quest_goal_only_for_npcs_who_know_it():
+    quest = QuestRecord(
+        quest_id="quest-known",
+        acceptance_mode="협력",
+        status="모집중",
+    )
+    posting = EventRecord(
+        event_id="event-quest-known",
+        occurred_at="서기 900년 1월 1일 자시",
+        location="place-a",
+        cause="의뢰 게시",
+        related_entities=["quest-known"],
+        event_type="퀘스트 게시",
+        result="의뢰가 게시되었다",
+    )
+    information = InformationRecord(
+        information_id="info-quest-known",
+        subject_id="quest-known",
+        source_event_id="event-quest-known",
+        confidence="확인",
+        visibility="비공개",
+        summary="인근에 호위 의뢰가 게시되었다",
+        known_by=["npc-a"],
+    )
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", location="place-b"),
+        npcs=[
+            CharacterRecord(character_id="npc-a", name="甲", location="place-a"),
+            CharacterRecord(character_id="npc-b", name="乙", location="place-a"),
+        ],
+        quests=[quest],
+        events=[posting],
+        information=[information],
+    )
+    updated = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert [(item.character_id, item.status) for item in updated.quest_participations] == [("npc-a", "수락")]
+    assert updated.quests[0].status == "진행중"
+    assert any(
+        goal.npc_id == "npc-a"
+        and goal.action_type == "accept_quest"
+        and goal.target_id == "quest-known"
+        and goal.status == "완료"
+        for goal in updated.npc_goals
+    )
+    assert not any(goal.npc_id == "npc-b" and goal.target_id == "quest-known" for goal in updated.npc_goals)
+
+
+def test_npc_quest_goal_generation_is_idempotent_and_requires_known_information():
+    quest = QuestRecord(quest_id="quest-known", acceptance_mode="협력", status="모집중")
+    event = EventRecord(
+        event_id="event-quest-known",
+        occurred_at="서기 900년 1월 1일 자시",
+        event_type="퀘스트 게시",
+        related_entities=["quest-known"],
+    )
+    info = InformationRecord(
+        information_id="info-quest-known",
+        subject_id="quest-known",
+        source_event_id="event-quest-known",
+        confidence="소문",
+        visibility="공개",
+        summary="의뢰 소문",
+        known_by=["npc-a"],
+    )
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공"),
+        npcs=[CharacterRecord(character_id="npc-a", name="甲")],
+        quests=[quest],
+        events=[event],
+        information=[info],
+    )
+    generated = generate_npc_quest_goals(state, current_shijin=0)
+    repeated = generate_npc_quest_goals(generated, current_shijin=0)
+    assert len(generated.npc_goals) == 1
+    assert repeated.npc_goals == generated.npc_goals
 
 def test_npc_autonomously_accepts_open_quest_from_its_scheduled_goal():
     quest = QuestRecord(
