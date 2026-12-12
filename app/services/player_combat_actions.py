@@ -201,6 +201,8 @@ class PlayerCombatActions:
                 event_id=event_id,
                 occurred_at=format_world_datetime(state.world_tick_shijin),
                 current_shijin=state.world_tick_shijin,
+                injury_roll=secrets.randbelow(100) + 1 if hit else None,
+                body_part_roll=secrets.randbelow(100) + 1 if hit else None,
             )
             return attach_quest_evidence_context(updated, event_ids=[event_id], quest_id=quest_id, actor_id=player.character_id) if quest_id else updated
 
@@ -380,6 +382,8 @@ class PlayerCombatActions:
                 evasion_selected=selected, evasion_roll=evasion_roll,
                 event_id=pending.event_id, occurred_at=format_world_datetime(pending.occurred_at_shijin),
                 current_shijin=state.world_tick_shijin,
+                injury_roll=secrets.randbelow(100) + 1,
+                body_part_roll=secrets.randbelow(100) + 1,
             )
         return self._session.apply(transition, expected_world_tick=expected_world_tick)
 
