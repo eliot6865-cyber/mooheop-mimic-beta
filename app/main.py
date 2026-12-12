@@ -127,6 +127,15 @@ class CampaignCreationRequest(BaseModel):
         return self
 
 
+class AdvanceTimeRequest(BaseModel):
+    """Advance the canonical world clock from the authenticated player session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    elapsed_shijin: Annotated[StrictInt, Field(gt=0)]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
 class CharacterRollPreviewRequest(BaseModel):
     """Accepts explicit raw roll results; it never rolls for clients."""
 
@@ -233,6 +242,28 @@ def authenticated_player_view(request: Request) -> dict:
         return session.read_player_view()
     except ValueError as exc:
         raise HTTPException(status_code=409, detail="Player character has not been created") from exc
+
+
+@app.post("/api/v1/player/actions/advance-time", tags=["player-actions"])
+def advance_player_time(payload: AdvanceTimeRequest, request: Request) -> dict:
+    """Advance canonical world time and run existing NPC/world schedules."""
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    try:
+        session.advance_time(
+            payload.elapsed_shijin,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "advanced": True,
+        "elapsed_shijin": payload.elapsed_shijin,
+        "persistence": "process_memory_only",
+        "player": session.read_player_view(),
+    }
 
 
 @app.get("/api/v1/runtime/readiness", tags=["runtime"])
