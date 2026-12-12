@@ -64,3 +64,6 @@
 - `SQLiteSaveStore.latest_save(account_id)` returns the last appended snapshot within that account namespace, or `None` when the account has no saves.
 - The lookup is read-only and does not activate or validate the snapshot.
 - Tests confirm insertion ordering, account isolation, and the empty-account result.
+
+- The save builder revalidates the mutable GameState instance before copying it, so post-construction in-memory mutation cannot bypass the canonical model checks.
+- `restore_verified_save_record` validates a detached SaveRecord directly; the store-loading wrapper delegates to this same gate.
