@@ -181,6 +181,13 @@
         `피해 보정: ${modifier.damage_bonus_percent}%`
       );
     }
+    if (result.constitution_rarity) {
+      lines.push(
+        "",
+        `체질 희귀도: ${result.constitution_rarity.rarity} (D1000 ${result.constitution_rarity.roll})`,
+        "세부 체질 유형과 실제 효과는 미확정"
+      );
+    }
     if (result.hp_preview) {
       lines.push(
         "",
@@ -199,6 +206,7 @@
     const statusLabels = {
       resolved: "확정",
       raw_roll_only: "원시 주사위만 확보",
+      rarity_classified_subtype_unresolved: "희귀도 판정 완료·세부 유형 미확정",
       partial: "일부 계산",
       unresolved: "미확정"
     };
@@ -244,7 +252,7 @@
         DUR: result.core_stats.DUR.roll,
         SENSE: result.core_stats.SENSE.roll,
         weapon_affinity_roll: result.weapon_affinity.roll,
-        constitution_roll: result.unclassified_rolls.constitution.roll,
+        constitution_roll: result.constitution_rarity.roll,
         yin_yang_roll: result.unclassified_rolls.yin_yang.roll
       };
       Object.entries(rolls).forEach(([name, value]) => {
