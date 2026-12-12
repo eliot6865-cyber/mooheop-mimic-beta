@@ -8,6 +8,7 @@ from app.rules.calculations import (
     calculate_hp_recovery_amount,
     calculate_default_mp_recovery,
     calculate_max_hp_for_cultivation,
+    calculate_max_mp,
     apply_realm_advancement,
     calculate_stat_xp_progress,
 )
@@ -54,6 +55,61 @@ def apply_core_stat_xp(
         payload["max_hp"] = next_max_hp
     return CharacterRecord.model_validate(payload)
 
+
+
+def apply_calculated_max_hp(
+    character: CharacterRecord,
+    *,
+    constitution_bonus: int,
+    permanent_hp_bonus: int,
+) -> CharacterRecord:
+    """Persist the canonical maximum HP calculated from the character's current cultivation."""
+    if character.realm is None or character.realm_stage is None:
+        raise ValueError("known cultivation realm and substage are required")
+    if "STA" not in character.core_stats:
+        raise ValueError("STA is required to calculate maximum HP")
+    next_max_hp = calculate_max_hp_for_cultivation(
+        character.core_stats["STA"],
+        character.realm,
+        character.realm_stage,
+        constitution_bonus,
+        permanent_hp_bonus,
+    )
+    if character.max_hp is not None:
+        return apply_permanent_max_hp_change(
+            character,
+            old_max_hp=character.max_hp,
+            new_max_hp=next_max_hp,
+        )
+    if character.hp is not None and character.hp > next_max_hp:
+        raise ValueError("current HP cannot exceed calculated maximum HP")
+    payload = character.model_dump()
+    payload["max_hp"] = next_max_hp
+    return CharacterRecord.model_validate(payload)
+
+
+def apply_calculated_max_mp(
+    character: CharacterRecord,
+    *,
+    meridian_capacity: int | None,
+    dantian_capacity: int | None,
+    specific_meditation_max_mp: int | None = None,
+) -> CharacterRecord:
+    """Persist the documented maximum MP using explicit capacity and realm inputs."""
+    if character.realm is None or character.realm_stage is None:
+        raise ValueError("known cultivation realm and substage are required")
+    next_max_mp = calculate_max_mp(
+        meridian_capacity,
+        dantian_capacity,
+        character.realm,
+        character.realm_stage,
+        specific_meditation_max_mp,
+    )
+    if character.mp is not None and character.mp > next_max_mp:
+        raise ValueError("current MP cannot exceed calculated maximum MP")
+    payload = character.model_dump()
+    payload["max_mp"] = next_max_mp
+    return CharacterRecord.model_validate(payload)
 
 
 def apply_permanent_max_hp_change(
@@ -308,6 +364,8 @@ def apply_martial_art_mastery_xp(
 
 __all__ = [
     "apply_core_stat_xp",
+    "apply_calculated_max_hp",
+    "apply_calculated_max_mp",
     "apply_permanent_max_hp_change",
     "apply_hp_recovery",
     "apply_mp_recovery",
