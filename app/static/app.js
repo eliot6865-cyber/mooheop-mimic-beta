@@ -50,6 +50,8 @@
     button.textContent = name;
     button.setAttribute("aria-pressed", index === 0 ? "true" : "false");
     button.addEventListener("click", () => {
+      const marketTool = document.getElementById("market-quote-tool");
+      marketTool.hidden = index !== 18;
       nav.querySelectorAll(".panel-link").forEach((item) => {
         item.setAttribute("aria-pressed", item === button ? "true" : "false");
       });
@@ -87,6 +89,36 @@
       pendingText.textContent = "캠페인 API에 연결하지 못했습니다. 캐릭터와 세계 데이터는 표시하지 않습니다.";
     }
   }
+
+  const marketForm = document.getElementById("market-quote-form");
+  const marketResult = document.getElementById("market-quote-result");
+
+  marketForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!marketForm.reportValidity()) return;
+    const values = new FormData(marketForm);
+    const payload = {
+      base_price_wen: Number(values.get("base_price_wen")),
+      supply_index: Number(values.get("supply_index")),
+      demand_index: Number(values.get("demand_index")),
+      regional_price_index_percent: Number(values.get("regional_price_index_percent"))
+    };
+    marketResult.textContent = "참고 시세 계산 중...";
+    try {
+      const response = await fetch("/api/v1/economy/market-quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      marketResult.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      marketResult.textContent = `시세 계산 실패: ${error.message}`;
+    }
+  });
 
   const previewForm = document.getElementById("character-roll-preview-form");
   const previewResult = document.getElementById("character-roll-preview-result");

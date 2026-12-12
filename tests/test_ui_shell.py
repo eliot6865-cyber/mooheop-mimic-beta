@@ -49,3 +49,12 @@ def test_character_roll_preview_form_is_connected_to_read_only_api():
             "weapon_affinity_roll": 100,
         },
     ).json()
+
+
+def test_market_panel_shows_reference_quote_form_and_uses_quote_api():
+    response = client.get("/ui")
+    assert 'id="market-quote-tool"' in response.text
+    assert 'id="market-quote-form"' in response.text
+    script = client.get("/static/app.js").text
+    assert 'marketTool.hidden = index !== 18' in script
+    assert 'fetch("/api/v1/economy/market-quote"' in script

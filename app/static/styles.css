@@ -153,3 +153,6 @@ body {
   .preview-card { padding: 15px; }
   .roll-grid { grid-template-columns: 1fr; }
 }
+
+.market-tool { align-items: stretch; margin-top: 18px; }
+.market-tool[hidden] { display: none; }

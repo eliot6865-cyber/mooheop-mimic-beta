@@ -75,6 +75,20 @@
         <span>무협 RPG 베타 · UI 규격 1.1</span>
         <span>외부 검증기: 미연결</span>
       </footer>
+      <section id="market-quote-tool" class="preview-card market-tool" hidden>
+        <h3>상점 기준 시세 계산</h3>
+        <p>기준 가격과 수급·지역 지수를 입력해 참고 시세를 계산합니다. 실제 거래나 가격 합의는 발생하지 않습니다.</p>
+        <form id="market-quote-form">
+          <div class="roll-grid">
+            <label>기준 가격 (문) <input name="base_price_wen" type="number" min="1" step="1" required value="10000"></label>
+            <label>공급 지수 (0~100) <input name="supply_index" type="number" min="0" max="100" step="1" required value="50"></label>
+            <label>수요 지수 (0~100) <input name="demand_index" type="number" min="0" max="100" step="1" required value="50"></label>
+            <label>지역 물가 지수 (50~150%) <input name="regional_price_index_percent" type="number" min="50" max="150" step="1" required value="100"></label>
+          </div>
+          <button type="submit" class="preview-submit">참고 시세 계산</button>
+        </form>
+        <pre id="market-quote-result" class="preview-result" aria-live="polite">기준 시세가 여기에 표시됩니다.</pre>
+      </section>
     </main>
   </div>
 </body>
