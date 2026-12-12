@@ -77,7 +77,7 @@ FACTION_ROSTER = {
     "kunlun": {"name": "곤륜 계통", "type": "문파", "base": "농우 서쪽·서역권", "role": "산악·변경 무학"},
     "qingcheng": {"name": "청성 계통", "type": "문파", "base": "검남 성도 서쪽 청성산 일대", "role": "검법·경공·산악 수련"},
     "beggars_guild": {"name": "개방", "type": "문파", "base": "장안·낙양·양주·성도 등 교통로", "role": "분타·연락망 중심의 유랑민 네트워크"},
-    "tang_clan": {"name": "사천 당문", "type": "세가", "base": "검남·사천 분지 성도 동남 방면", "role": "암기·독物·기계 장치·가문 전승"},
+    "tang_clan": {"name": "사천 당문", "type": "세가", "base": "검남·사천 분지 성도 동남 방면", "role": "암기·독물·기계 장치·가문 전승"},
     "murong_clan": {"name": "모용세가", "type": "세가", "base": "하북의 유력 도시권", "role": "세가·검술·문무·가문 정치"},
     "murim_alliance": {"name": "무림맹", "type": "연합체", "base": "낙양", "role": "정파 중심 협의체"},
     "hyunmyeong_cult": {"name": "현명교", "type": "비밀 조직", "base": "농우와 서역 교역로 사이 산악 거점", "role": "마교 계통의 독자 교리·정보 조직"},
