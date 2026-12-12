@@ -35,6 +35,7 @@ def test_player_read_projections_are_public_services():
         "get_player_family_history",
         "get_player_inventory",
         "get_player_known_information",
+        "get_player_opportunity_journal",
         "get_player_quest_journal",
         "get_player_read_model",
         "get_player_relationships",
