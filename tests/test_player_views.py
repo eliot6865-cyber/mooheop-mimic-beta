@@ -1239,6 +1239,8 @@ def test_combat_preparation_shows_active_player_encounter_and_only_known_opponen
     assert active["current_actor_id"] == "npc"
     assert active["player_ap_remaining"] == 1
     assert active["player_active_defense"] == {
+        "martial_art_id": "guard-art",
+        "technique_id": "guard-technique",
         "damage_reduction_percent": 30,
         "attacks_remaining": 2,
     }
