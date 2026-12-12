@@ -203,3 +203,92 @@ def test_two_game_sessions_are_independent_even_when_created_from_the_same_state
     view_a["dashboard"]["character"]["name"] = "변조"
     assert view_b["dashboard"]["character"]["name"] == "주인공"
     assert session_b.snapshot().player.name == "주인공"
+
+
+def _verified_session_save(save_id, state):
+    from app.domain.calendar import format_world_datetime
+
+    return SaveRecord(
+        save_id=save_id,
+        save_version=1,
+        created_at="2026-12-12T00:00:00Z",
+        in_game_datetime=format_world_datetime(state.world_tick_shijin),
+        rule_version="1.1",
+        world_version="2.0",
+        rules_hash="sha256:rules",
+        validator_version="validator-1",
+        validation_execution_id=f"validation-{save_id}",
+        last_validated_at="2026-12-12T00:00:00Z",
+        validation_result="검증 통과",
+        state=state,
+    )
+
+
+def test_session_restore_activates_only_verified_matching_save_and_returns_copy(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "verified-restore.sqlite3")
+    target = GameState(
+        world_tick_shijin=7,
+        world_state={"restored_marker": "verified-state"},
+    )
+    store.save("account-a", _verified_session_save("verified-1", target))
+    session = GameSession(GameState(world_tick_shijin=2))
+
+    restored = session.restore_verified_save(
+        store,
+        "account-a",
+        "verified-1",
+        expected_rule_version="1.1",
+        expected_world_version="2.0",
+        expected_rules_hash="sha256:rules",
+        expected_validator_version="validator-1",
+        expected_world_tick=2,
+    )
+    assert restored.world_tick_shijin == 7
+    assert session.snapshot().world_state == {"restored_marker": "verified-state"}
+    restored.world_state["tampered"] = True
+    assert session.snapshot().world_state == {"restored_marker": "verified-state"}
+
+
+def test_session_restore_rejects_wrong_account_without_replacing_active_state(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "account-restore.sqlite3")
+    store.save(
+        "account-a",
+        _verified_session_save("private-save", GameState(world_tick_shijin=8)),
+    )
+    session = GameSession(GameState(world_tick_shijin=3, world_state={"active": True}))
+
+    with pytest.raises(KeyError, match="save not found"):
+        session.restore_verified_save(
+            store,
+            "account-b",
+            "private-save",
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:rules",
+            expected_validator_version="validator-1",
+        )
+    assert session.snapshot().world_tick_shijin == 3
+    assert session.snapshot().world_state == {"active": True}
+
+
+def test_session_restore_rejects_stale_expected_tick_before_activation(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "stale-restore.sqlite3")
+    store.save(
+        "account-a",
+        _verified_session_save("verified-2", GameState(world_tick_shijin=9)),
+    )
+    session = GameSession(GameState(world_tick_shijin=3, world_state={"active": True}))
+
+    with pytest.raises(ValueError, match="world clock changed"):
+        session.restore_verified_save(
+            store,
+            "account-a",
+            "verified-2",
+            expected_rule_version="1.1",
+            expected_world_version="2.0",
+            expected_rules_hash="sha256:rules",
+            expected_validator_version="validator-1",
+            expected_world_tick=2,
+        )
+    assert session.snapshot().world_tick_shijin == 3
+    assert session.snapshot().world_state == {"active": True}
