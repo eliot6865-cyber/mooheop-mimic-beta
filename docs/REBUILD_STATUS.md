@@ -1276,3 +1276,10 @@
 - 상대의 비공개 수치·미확인 정보·비밀 D100 결과는 숨긴다.
 - CI run 48994570228 / commit 244e641363e5e324a81c3189f7653bfa3d08225d: **1000 passed / 0 failed**; JS syntax, Docker build, container /health smoke test 통과.
 - 최신 관리 진행률 **84.0%** (100/95/95/85/75/89/86/65/86/64).
+
+
+## 2026-12-13 세계 현황 패널 최신 검증
+
+- 15번 세계 현황 패널은 정본 시각, 플레이어 현재 위치, 공개 인물·세력 명부, 공개 소문을 함께 표시한다. 비공개 NPC 이동·세력 내부 정보는 숨긴다.
+- CI run 48994838200 / commit f9340fa58e0553a37ffa1faa3033d4088795e0e9: **1001 passed / 0 failed**; JS syntax, Docker build, container /health smoke test 통과.
+- 최신 관리 진행률 **84.1%** (100/95/95/85/75/89/86/66/86/64).
