@@ -1235,7 +1235,8 @@ def test_combat_preparation_shows_active_player_encounter_and_only_known_opponen
     preparation = get_player_read_model(state)["combat_preparation"]
     active = preparation["active_encounters"][0]
     assert active["encounter_id"] == "active-fight"
-    assert active["is_player_turn"] is True
+    assert active["is_player_turn"] is False
+    assert active["current_actor_id"] == "npc"
     assert active["player_ap_remaining"] == 1
     assert active["player_active_defense"] == {
         "damage_reduction_percent": 30,
