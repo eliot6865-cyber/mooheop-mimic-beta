@@ -67,16 +67,53 @@ def get_player_dashboard(state: GameState) -> dict[str, Any]:
 
 
 def get_player_inventory(state: GameState) -> dict[str, list[dict[str, Any]]]:
-    """Separate items physically held by the player from property held elsewhere."""
+    """Separate ownership/custody and show non-private history of relevant items."""
     player_id = _require_player(state)
     held = [item for item in state.items if item.holder_id == player_id]
     owned_elsewhere = [
         item for item in state.items
         if item.owner_id == player_id and item.holder_id != player_id
     ]
+    items_by_id = {item.item_id: item for item in state.items}
+    relevant_item_ids = {
+        item.item_id for item in state.items
+        if item.owner_id == player_id or item.holder_id == player_id
+    }
+    # Keep an item's history visible after it leaves the player's custody when
+    # the player was a party or witness to one of its recorded transfers.
+    relevant_item_ids.update(
+        item_id
+        for event in state.events
+        if player_id in event.related_entities or player_id in event.witnesses
+        for item_id in event.related_entities
+        if item_id in items_by_id
+    )
+    acquisition_event_ids = {
+        items_by_id[item_id].acquisition_event_id
+        for item_id in relevant_item_ids
+        if items_by_id[item_id].acquisition_event_id is not None
+    }
+    transfer_history = []
+    for item_id in sorted(relevant_item_ids):
+        item = items_by_id[item_id]
+        for event in state.events:
+            if event.information_visibility == "비공개":
+                continue
+            is_acquisition = event.event_id == item.acquisition_event_id
+            is_transfer = (
+                event.event_type == "물품 소유·보유 상태 변경"
+                and item_id in event.related_entities
+            )
+            if is_acquisition or is_transfer:
+                transfer_history.append({
+                    "item_id": item_id,
+                    "item_name": item.name,
+                    "event": _json(event),
+                })
     return {
         "held": [_json(item) for item in held],
         "owned_elsewhere": [_json(item) for item in owned_elsewhere],
+        "transfer_history": transfer_history,
     }
 
 
