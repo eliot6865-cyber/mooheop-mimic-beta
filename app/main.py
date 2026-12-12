@@ -70,7 +70,12 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # This registry is deliberately process-local until verified-save restoration
 # is connected. It never loads or activates an unverified persisted snapshot.
-_account_sessions = AccountSessionRegistry()
+_account_sessions = AccountSessionRegistry(
+    expected_rule_version=os.getenv("WUXIA_RULE_VERSION", "1.1"),
+    expected_world_version=os.getenv("WUXIA_WORLD_VERSION", "2.0"),
+    expected_rules_hash=os.getenv("WUXIA_RULES_HASH"),
+    expected_validator_version=os.getenv("WUXIA_VALIDATOR_VERSION"),
+)
 
 
 def get_authenticated_account_id(request: Request) -> str:
@@ -260,6 +265,14 @@ class CreateFamilyRequest(BaseModel):
         if not self.name.strip():
             raise ValueError("family name cannot be blank")
         return self
+
+
+class SaveRestoreRequest(BaseModel):
+    """Select only the expected active world tick; validation data stays server-side."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)] | None = None
 
 
 class AdvanceTimeRequest(BaseModel):
@@ -543,13 +556,71 @@ def authenticated_player_view(request: Request) -> dict:
 
 @app.get("/api/v1/player/saves", tags=["player"])
 def authenticated_player_saves(request: Request) -> dict:
-    """List the authenticated account's save metadata without loading or activating it."""
+    """List only the authenticated account's save metadata."""
     account_id = get_authenticated_account_id(request)
+    configured = _account_sessions.verified_restore_configured
     return {
         "saves": _account_sessions.list_save_summaries(account_id),
-        "activation_available": False,
-        "activation_status": "미연결",
-        "activation_blocker": "저장본 목록 조회만 지원합니다. 외부 검증 결과 확인과 검증된 상태의 런타임 활성화·롤백은 아직 연결되지 않았습니다.",
+        "activation_available": configured,
+        "activation_status": "검증 규칙 연결" if configured else "검증 규칙 미설정",
+        "activation_blocker": None if configured else "WUXIA_RULES_HASH가 설정되어야 검증 저장본을 활성화할 수 있습니다.",
+    }
+
+
+@app.post("/api/v1/player/saves/{save_id}/restore", tags=["player"])
+def restore_authenticated_player_save(
+    save_id: str,
+    payload: SaveRestoreRequest,
+    request: Request,
+) -> dict:
+    """Activate one exact externally verified save for the authenticated account."""
+    account_id = get_authenticated_account_id(request)
+    try:
+        session = _account_sessions.activate_configured_verified_save(
+            account_id,
+            save_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Save not found for this account") from exc
+    except UnverifiedSaveOnRestart as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "restored": True,
+        "save_id": save_id,
+        "world_tick_shijin": session.snapshot().world_tick_shijin,
+    }
+
+
+@app.post("/api/v1/player/saves/{save_id}/rollback", tags=["player"])
+def rollback_authenticated_player_save(
+    save_id: str,
+    payload: SaveRestoreRequest,
+    request: Request,
+) -> dict:
+    """Roll the account session back to an exact verified save and append a rollback ledger."""
+    account_id = get_authenticated_account_id(request)
+    try:
+        session = _account_sessions.rollback_to_configured_verified_save(
+            account_id,
+            save_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Save not found for this account") from exc
+    except UnverifiedSaveOnRestart as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "rolled_back": True,
+        "target_save_id": save_id,
+        "world_tick_shijin": session.snapshot().world_tick_shijin,
+        "rollback_ledger_appended": True,
     }
 
 
