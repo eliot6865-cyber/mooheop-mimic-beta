@@ -261,3 +261,9 @@ def test_public_character_relationship_and_faction_codex_panels_use_safe_read_mo
     assert '12: ["faction_codex", "정본 공개 세력 목록"]' in script
     assert "숨겨진 능력치·관계·일정은 표시하지 않습니다." in script
     assert "비공개 전력·자산·내부 정보는 표시하지 않습니다." in script
+
+
+def test_combat_preparation_panel_uses_player_scoped_active_encounter_projection():
+    script = client.get("/static/app.js").text
+    assert '22: ["combat_preparation", "진행 중 전투·내 AP/HP/MP·활성 방어·확인된 상대 정보"]' in script
+    assert "숨겨진 능력치·비밀 주사위는 노출하지 않습니다." in script
