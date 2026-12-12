@@ -30,7 +30,7 @@ def test_player_can_discover_only_while_present_and_within_availability_window()
     assert discovery.character_id == "player"
     assert discovery.source == "현장"
     assert discovery.discovered_at_shijin == 0
-    assert any(event.event_type == "기연 현장 발견" for event in result.events)
+    assert any(event.event_type == "기연 발견" for event in result.events)
 
 
 def test_player_discovery_rejects_wrong_location_duplicate_expiry_and_stale_tick():
