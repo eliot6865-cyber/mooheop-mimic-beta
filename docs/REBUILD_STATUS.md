@@ -1260,3 +1260,11 @@
 - 7번 인물 도감, 11번 은원 도감, 13번 세력 도감을 기존 정본/플레이어 읽기 모델로 연결했다. 공개 명부/플레이어 자신의 관계만 노출하고 숨겨진 캐릭터 능력치·NPC 내부 감정·세력 기밀을 필터링한다.
 - CI run 48993701473 / commit af83604344328c4666567211ac11424957de6b7a: **997 passed / 0 failed**; JS syntax, Docker build, container /health smoke test 통과.
 - 최신 관리 진행률 **83.7%** (100/95/95/85/75/89/86/64/85/63).
+
+
+## 2026-12-13 NPC 퀘스트·검증 복원 종단 통합 검증
+
+- 통합 시나리오가 NPC 퀘스트 이동 목표 생성/실행, 도착 사건 생성, actor-scoped 완료 판정, SQLite autosave, 별도 validator attestation, 새 계정 런타임에서의 검증 저장본 자동 복원까지 통과했다.
+- CI run 48993960883 / commit a0416187955b7f11886638011710335758efe687: **998 passed / 0 failed**; JS syntax, Docker build, container /health smoke test 통과.
+- 최신 관리 진행률 **83.9%** (100/95/95/85/75/89/86/64/86/64).
+- 실제 무료 영속 호스팅·운영 백업/복원은 아직 미완료. Draft PR 유지, 공개 배포/병합하지 않음.
