@@ -64,6 +64,11 @@ def settle_item_trade(
     item = next((entry for entry in state.items if entry.item_id == item_id), None)
     if item is None:
         raise ValueError("unknown item")
+    if any(
+        offer.status == "대기" and offer.item_id == item_id
+        for offer in state.trade_offers
+    ):
+        raise ValueError("item is reserved by a pending trade offer")
     if item.owner_id != seller_id or item.holder_id != seller_id:
         raise ValueError("seller must own and currently hold the entire item stack")
     location = trade_location_id.strip()

@@ -254,3 +254,27 @@ def test_npc_goal_plans_and_completes_a_mutually_agreed_trade():
     assert updated.npc_schedules[0].status == "executed"
     assert updated.trades[0].trade_id == "trade-goal-1"
     assert updated.items[0].owner_id == "buyer"
+
+
+def test_direct_trade_cannot_bypass_an_existing_pending_trade_offer():
+    from app.services.trading import create_trade_offer
+
+    state = trade_state()
+    offered = create_trade_offer(
+        state, offer_id="reserved-offer", buyer_id="buyer", seller_id="seller",
+        item_id="item-trade", amount_wen=400, location_id="market",
+        buyer_agreed=True, seller_agreed=True, offer_event_id="event-offer",
+        currency_transaction_id="tx-reserved", currency_event_id="event-reserved-money",
+        item_event_id="event-reserved-item", occurred_at="시각", current_shijin=2,
+    )
+    with pytest.raises(ValueError, match="reserved by a pending trade offer"):
+        settle(
+            offered, trade_id="unrelated-direct-trade",
+            currency_transaction_id="tx-direct", currency_event_id="event-direct-money",
+            item_event_id="event-direct-item",
+        )
+    assert offered.player.currency_wen == 1000
+    assert offered.items[0].owner_id == "seller"
+    assert offered.trade_offers[0].status == "대기"
+    assert offered.trades == []
+    assert len(offered.currency_transactions) == 0
