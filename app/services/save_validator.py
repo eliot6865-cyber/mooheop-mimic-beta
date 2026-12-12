@@ -96,7 +96,7 @@ def main() -> int:
     parser.add_argument("--all-latest", action="store_true", help="validate each account's latest unverified snapshot")
     parser.add_argument("--rule-version", default=os.getenv("WUXIA_RULE_VERSION", "1.1"))
     parser.add_argument("--world-version", default=os.getenv("WUXIA_WORLD_VERSION", "2.0"))
-    parser.add_argument("--validator-version", default=os.getenv("WUXIA_VALIDATOR_VERSION", "local-sidecar-1"))
+    parser.add_argument("--validator-version", default=os.getenv("WUXIA_VALIDATOR_VERSION") or "local-sidecar-1")
     parser.add_argument("--rules-hash", default=os.getenv("WUXIA_RULES_HASH") or None)
     args = parser.parse_args()
 
