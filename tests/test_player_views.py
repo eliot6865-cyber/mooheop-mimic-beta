@@ -542,39 +542,77 @@ def test_player_quest_journal_excludes_other_characters_item_reward_claims():
     from app.domain.models import QuestItemRewardClaimRecord
 
     state = base_state()
+    reward_id = "shared-herb"
+    quest_id = "shared-item-quest"
+    claim_specs = [
+        ("player", "player-item-claim", "player-herb"),
+        ("npc", "npc-item-claim", "npc-herb"),
+    ]
+    events = []
+    items = []
+    claims = []
+    for character_id, claim_id, item_id in claim_specs:
+        event_id = f"{claim_id}:event"
+        events.append(EventRecord(
+            event_id=event_id,
+            occurred_at="시각",
+            related_entities=[quest_id, character_id, reward_id, claim_id, item_id],
+            event_type="퀘스트 물품 보상",
+            result="약초 1개 지급",
+        ))
+        items.append(ItemRecord(
+            item_id=item_id,
+            category="영약",
+            name="약초",
+            quantity=1,
+            weight="미확인",
+            owner_id=character_id,
+            holder_id=character_id,
+            current_location="장안",
+            source={
+                "quest_id": quest_id,
+                "reward_definition_id": reward_id,
+                "claim_id": claim_id,
+            },
+            acquisition_event_id=event_id,
+        ))
+        claims.append(QuestItemRewardClaimRecord(
+            claim_id=claim_id,
+            quest_id=quest_id,
+            character_id=character_id,
+            reward_definition_id=reward_id,
+            quantity=1,
+            total_quantity=2,
+            claimed_at_shijin=0,
+            item_id=item_id,
+            event_id=event_id,
+        ))
+
     state = GameState.model_validate({
         **state.model_dump(),
-        "quests": [QuestRecord(
-            quest_id="shared-item-quest", objective="공동 임무", status="완료",
-        )],
-        "reward_definitions": [
-            {"reward_definition_id": "herb", "category": "영약", "name": "약초", "quantity": 1},
-            {"reward_definition_id": "manual", "category": "비급", "name": "비급", "quantity": 1},
-        ],
+        "quests": [QuestRecord(quest_id=quest_id, objective="공동 임무", status="완료")],
+        "reward_definitions": [{
+            "reward_definition_id": reward_id,
+            "category": "영약",
+            "name": "약초",
+            "quantity": 2,
+            "weight": "미확인",
+        }],
         "quest_participations": [
             QuestParticipationRecord(
-                quest_id="shared-item-quest", character_id="player",
+                quest_id=quest_id, character_id="player",
                 accepted_at_shijin=0, status="완료",
                 contribution={"investigation": 100},
             ),
             QuestParticipationRecord(
-                quest_id="shared-item-quest", character_id="npc",
+                quest_id=quest_id, character_id="npc",
                 accepted_at_shijin=0, status="완료",
                 contribution={"investigation": 100},
             ),
         ],
-        "quest_item_reward_claims": [
-            QuestItemRewardClaimRecord(
-                claim_id="player-item-claim", quest_id="shared-item-quest",
-                character_id="player", reward_definition_id="herb",
-                quantity=0, total_quantity=1, claimed_at_shijin=0,
-            ),
-            QuestItemRewardClaimRecord(
-                claim_id="npc-item-claim", quest_id="shared-item-quest",
-                character_id="npc", reward_definition_id="manual",
-                quantity=0, total_quantity=1, claimed_at_shijin=0,
-            ),
-        ],
+        "quest_item_reward_claims": [claim.model_dump() for claim in claims],
+        "items": [item.model_dump() for item in items],
+        "events": [event.model_dump() for event in events],
     })
 
     journal = get_player_quest_journal(state)
