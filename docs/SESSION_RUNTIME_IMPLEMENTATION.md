@@ -41,7 +41,7 @@
 - The record factory receives a detached candidate snapshot. These methods do not execute or impersonate the external validator and never mark a save as verified.
 
 - Newly persisted transition snapshots are restricted to `미검증`, `미연결`, or `검증 대기`; a caller cannot attach a fabricated `검증 통과`, `검증 거부`, or `롤백 완료` result to this path.
-- These are trusted server-side primitives. The application must authenticate the account and select its session before passing `account_id`; no public HTTP route is added.
+- These are trusted server-side primitives. The application authenticates the account and selects its session before passing `account_id`; public HTTP exposure remains action-specific and separately gated.
 - Regression tests cover successful action persistence, duplicate save IDs, mismatched record snapshots, canonical time persistence, and preservation of the in-memory state on failure.
 
 
@@ -63,7 +63,7 @@
 - When configured, the existing `apply` and `advance_time` methods automatically use persist-before-activate transitions. Existing player action adapters therefore inherit durable commits without adding account IDs or persistence code to each action.
 - The record factory remains responsible for caller-approved save IDs/version/timestamps; no ID-generation policy is invented.
 - A failed transition or SQLite append leaves the active state unchanged. Snapshots created by this path remain `미검증` until an actual external validator is connected.
-- This is an internal trusted-server mode. It does not authenticate the account ID, create a login/session endpoint, or expose player mutations over HTTP.
+- This is an internal trusted-server mode. It relies on the application to authenticate the account ID and select its session. Only campaign creation and canonical world-time advancement are currently exposed as authenticated state-changing HTTP routes.
 - Tests cover automatic action and world-clock persistence, partial/invalid configuration rejection, persistence failure atomicity, and a player progression adapter committing through the configured session.
 
 
