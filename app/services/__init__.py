@@ -31,6 +31,10 @@ from app.services.family import (
     record_succession,
 )
 from app.services.life import advance_character_ages
+from app.services.relationships import (
+    record_relationship_change,
+    record_npc_marriage_consent,
+)
 from app.services.npc_autonomy import (
     advance_npc_travel_record,
     advance_npc_travels,
@@ -91,6 +95,8 @@ __all__ = [
     "record_marriage",
     "record_succession",
     "advance_character_ages",
+    "record_relationship_change",
+    "record_npc_marriage_consent",
     "advance_npc_travel_record",
     "advance_npc_travels",
     "advance_world_time",
