@@ -271,7 +271,13 @@
         : index === 13
         ? { available_quests: value, participation_journal: playerReadModel.quest_journal || [] }
         : index === 14
-          ? { public_rumors: value }
+          ? {
+              world_clock: playerReadModel.dashboard.world_clock,
+              player_location: playerReadModel.dashboard.location,
+              public_factions: playerReadModel.faction_codex || [],
+              public_npc_profiles: playerReadModel.character_codex || [],
+              public_rumors: value
+            }
           : index === 26
           ? { known_information: value, messages: playerReadModel.messages || [] }
         : index === 27
@@ -290,7 +296,7 @@
           : index === 13
         ? "공개 의뢰 게시판과 플레이어의 참여·보상 기록. 보상 템플릿과 NPC의 비공개 단서는 표시하지 않습니다."
         : index === 14
-          ? "세계에 공개된 소문만 표시합니다. 비공개 정보는 주인공이 알고 있어도 이 패널에 노출하지 않습니다."
+          ? "정본 세계 시각·주인공의 현재 위치·공개 인물/세력 명부·공개 소문만 표시합니다. NPC 비공개 이동과 세력 내부 동향은 노출하지 않습니다."
         : index === 26
           ? "플레이어가 확인한 정보와 본인에게 실제 발신·도착한 서신 이력. 미도착 서신과 타인의 서신은 표시하지 않습니다."
           : index === 27
