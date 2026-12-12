@@ -226,3 +226,79 @@ def test_player_attack_rejects_caller_supplied_rolls_and_wrong_target():
             expected_world_tick=7,
         )
     assert session.snapshot() == before
+
+
+
+def test_player_can_activate_owned_data_defined_active_defense():
+    from app.domain.models import TechniqueRecord
+
+    session = combat_session_with_npc_evasion()
+    state = session.snapshot()
+    art = MartialArtRecord(
+        martial_art_id="player-guard",
+        name="철포삼",
+        category="방어공",
+        overall_mastery_stars=1,
+        techniques=[TechniqueRecord(
+            technique_id="guard-stance",
+            name="호신식",
+            kind="능동 방어",
+            ap_cost=1,
+            mp_cost=8,
+            duration=2,
+            effects={"damage_reduction_percent": 25},
+        )],
+    )
+    player = state.player.model_copy(update={"martial_arts": [*state.player.martial_arts, art]})
+    state = state.model_copy(update={"player": player})
+    from app.services.combat import start_combat_encounter
+    # Rebuild the test session with the added art and an active encounter.
+    session = GameSession(state)
+    result = PlayerCombatActions(session).activate_defense(
+        encounter_id="player-fight",
+        martial_art_id="player-guard",
+        technique_id="guard-stance",
+        expected_world_tick=7,
+    )
+    assert result.player.mp == 92
+    assert result.combat_encounters[0].ap_remaining["player"] == 1
+    assert result.combat_encounters[0].current_actor_id == "npc"
+    assert result.combat_encounters[0].active_defenses["player"] == {
+        "martial_art_id": "player-guard",
+        "technique_id": "guard-stance",
+        "damage_reduction_percent": 25,
+        "attacks_remaining": 2,
+    }
+    assert result.events[-1].event_type == "전투 행동"
+
+
+def test_player_active_defense_rejects_incomplete_data_without_mutation():
+    from app.domain.models import TechniqueRecord
+
+    session = combat_session_with_npc_evasion()
+    state = session.snapshot()
+    art = MartialArtRecord(
+        martial_art_id="player-guard",
+        name="미완성 방어공",
+        category="방어공",
+        overall_mastery_stars=1,
+        techniques=[TechniqueRecord(
+            technique_id="guard-stance",
+            name="호신식",
+            kind="능동 방어",
+            mp_cost=8,
+            duration=2,
+            effects={"damage_reduction_percent": 25},
+        )],
+    )
+    player = state.player.model_copy(update={"martial_arts": [*state.player.martial_arts, art]})
+    session = GameSession(state.model_copy(update={"player": player}))
+    before = session.snapshot()
+    with pytest.raises(ValueError, match="explicit MP cost"):
+        PlayerCombatActions(session).activate_defense(
+            encounter_id="player-fight",
+            martial_art_id="player-guard",
+            technique_id="guard-stance",
+            expected_world_tick=7,
+        )
+    assert session.snapshot() == before

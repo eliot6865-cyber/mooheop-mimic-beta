@@ -11,6 +11,7 @@ from app.domain.models import GameState
 from app.rules.calculations import calculate_evasion_threshold, is_evasion_success, is_hit
 from app.services.combat import (
     _movement_mastery,
+    activate_active_defense,
     resolve_attack_action,
     start_combat_encounter,
 )
@@ -59,6 +60,35 @@ class PlayerCombatActions:
             expected_world_tick=expected_world_tick,
         )
 
+
+    def activate_defense(
+        self,
+        *,
+        encounter_id: str,
+        martial_art_id: str,
+        technique_id: str,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Activate the player's explicitly selected, data-defined active defense."""
+        def transition(state: GameState) -> GameState:
+            if state.player is None:
+                raise ValueError("player character has not been created")
+            token = str(uuid4())
+            return activate_active_defense(
+                state,
+                encounter_id=encounter_id,
+                character_id=state.player.character_id,
+                martial_art_id=martial_art_id,
+                technique_id=technique_id,
+                event_id=f"player-defense-event:{token}",
+                occurred_at=format_world_datetime(state.world_tick_shijin),
+                current_shijin=state.world_tick_shijin,
+            )
+
+        return self._session.apply(
+            transition,
+            expected_world_tick=expected_world_tick,
+        )
 
     def attack(
         self,
