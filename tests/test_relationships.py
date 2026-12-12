@@ -169,7 +169,10 @@ def test_npc_marriage_consent_rejects_player_unknown_partner_and_mismatched_even
 
     state = GameState(
         player=CharacterRecord(character_id="player", name="주인공"),
-        npcs=[CharacterRecord(character_id="npc-a", name="NPC A")],
+        npcs=[
+            CharacterRecord(character_id="npc-a", name="NPC A"),
+            CharacterRecord(character_id="npc-b", name="NPC B"),
+        ],
         world_tick_shijin=4,
     )
     with pytest.raises(ValueError, match="two known NPCs"):
@@ -206,12 +209,12 @@ def test_npc_marriage_consent_rejects_player_unknown_partner_and_mismatched_even
         record_npc_marriage_consent(
             state,
             subject_id="npc-a",
-            partner_id="npc-a",
+            partner_id="npc-b",
             status="동의",
             event=EventRecord(
                 event_id="wrong-consent",
                 occurred_at="시각",
-                related_entities=["npc-a"],
+                related_entities=["npc-a", "npc-b"],
                 event_type="관계 변화",
                 result="철회",
             ),
