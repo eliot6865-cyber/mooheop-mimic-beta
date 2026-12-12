@@ -46,7 +46,8 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert set(payload["blockers"]) == set(payload["blocker_messages"])
     assert all(payload["blocker_messages"].values())
     assert "생성 API" in payload["blocker_messages"]["character_creation_rules_incomplete"]
-    assert "초기 NPC" in payload["blocker_messages"]["campaign_initialization_from_confirmed_character"]
+    assert "NPC 10명" in payload["blocker_messages"]["campaign_initialization_from_confirmed_character"]
+    assert "퀘스트" in payload["blocker_messages"]["campaign_initialization_from_confirmed_character"]
 
 
 def test_character_roll_preview_uses_supplied_d100_without_committing_state():
@@ -423,6 +424,10 @@ def test_authenticated_campaign_creation_builds_player_and_starting_package_once
     assert payload["created"] is True
     assert payload["persistence"] == "process_memory_only"
     assert payload["player"]["dashboard"]["character"]["name"] == "검객"
+    assert payload["world_seed"]["npc_count"] == 10
+    assert payload["world_seed"]["faction_count"] == 21
+    assert payload["world_seed"]["quests"] == "not_seeded_no_canonical_individual_records"
+    assert payload["world_seed"]["opportunities"] == "not_seeded_no_canonical_individual_records"
 
     session = main_module._account_sessions.get_or_create("kakao:9001")
     state = session.snapshot()
