@@ -166,12 +166,46 @@ def record_npc_death(
         else travel
         for travel in state.npc_travels
     ]
+    changed_families = []
+    widowhood_events = []
+    existing_event_ids = {item.event_id for item in state.events} | {event.event_id}
+    for family in state.families:
+        changed_marriages = []
+        for marriage in family.marriages:
+            if marriage.status == "혼인" and character_id in marriage.partner_ids:
+                widowhood_event_id = f"{death_id}:widowhood:{marriage.marriage_id}"
+                if widowhood_event_id in existing_event_ids:
+                    raise ValueError("NPC death widowhood event ID already exists")
+                existing_event_ids.add(widowhood_event_id)
+                widowhood_events.append(EventRecord(
+                    event_id=widowhood_event_id,
+                    occurred_at=event.occurred_at,
+                    location=event.location,
+                    cause="배우자 사망에 따른 혼인 종료",
+                    related_entities=list(marriage.partner_ids),
+                    event_type="사별",
+                    result="사별",
+                ))
+                changed_marriages.append(marriage.model_copy(update={
+                    "status": "사별",
+                    "ended_at_shijin": current_shijin,
+                    "ended_event_id": widowhood_event_id,
+                }))
+            else:
+                changed_marriages.append(marriage)
+        changed_families.append(family.model_copy(update={
+            "marriages": changed_marriages,
+        }))
     updated = GameState.model_validate({
         **state.model_dump(),
         "npcs": changed_npcs,
         "npc_travels": [travel.model_dump() for travel in changed_travels],
+        "families": [family.model_dump() for family in changed_families],
         "deaths": [*state.deaths, death.model_dump()],
-        "events": [*state.events, event.model_dump()],
+        "events": [
+            *state.events, event.model_dump(),
+            *[item.model_dump() for item in widowhood_events],
+        ],
     })
 
     for family in families:
