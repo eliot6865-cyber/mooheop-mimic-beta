@@ -66,3 +66,10 @@
 - Docker deployment image build passed.
 - Container startup and `GET /health` smoke test passed.
 - Added player-message privacy projection tests: only player-originated messages and actually delivered incoming messages are visible; private payloads unknown to the player and third-party messages are hidden.
+
+
+## 2026-12-13 공개 도감 패널 통합 CI
+
+- CI run `48993701473`, commit `af83604344328c4666567211ac11424957de6b7a`: **997 passed / 0 failed**.
+- Browser JavaScript syntax check, Docker image build, container startup and `GET /health` smoke test passed.
+- Added privacy regression coverage for public NPC profiles, public faction directory fields, and player-directed relationship visibility.
