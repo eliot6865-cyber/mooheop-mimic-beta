@@ -158,14 +158,22 @@ def start_combat_encounter(
         if initiative_rolls is not None:
             raise ValueError("initiative rolls cannot accompany an explicit trusted turn order")
 
+    positions = {
+        character_id: CultivationPosition(
+            CultivationRealm(characters[character_id].realm),
+            CultivationSubstage(characters[character_id].realm_stage),
+        )
+        for character_id in participant_ids
+    }
     ap_by_id = {}
     for character_id in participant_ids:
-        character = characters[character_id]
-        ap, _ = calculate_round_ap(
-            CultivationPosition(CultivationRealm(character.realm), CultivationSubstage(character.realm_stage)),
-            CultivationPosition(CultivationRealm(character.realm), CultivationSubstage(character.realm_stage)),
-        )
-        ap_by_id[character_id] = ap
+        opposing_positions = [
+            positions[other_id]
+            for other_id in participant_ids
+            if side_by_participant[other_id] != side_by_participant[character_id]
+        ]
+        strongest_opponent = max(opposing_positions, key=lambda position: position.continuous_rank)
+        ap_by_id[character_id] = calculate_round_ap(positions[character_id], strongest_opponent)[0]
     encounter = CombatEncounterRecord(
         encounter_id=encounter_id, participant_ids=participant_ids, turn_order=turn_order,
         ap_per_round=ap_by_id, ap_remaining=ap_by_id, current_actor_id=turn_order[0],
