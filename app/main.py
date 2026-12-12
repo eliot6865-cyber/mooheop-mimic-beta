@@ -1089,9 +1089,9 @@ def train_player(payload: TrainingRequest, request: Request) -> dict:
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
-        "unverified_save_restart_gate": "미검증 SQLite 저장본은 외부 검증 결과가 기록되기 전까지 재시작 후 활성화하지 않습니다.",
+        "unverified_save_restart_gate": "미검증 SQLite 저장본은 별도 프로세스 검증기 sidecar가 새 검증 이력을 append하기 전까지 재시작 후 활성화하지 않습니다.",
         "campaign_initialization_from_confirmed_character": "정본 NPC 10명·세력 21개와 승인된 초기 의뢰 8개·기연 16개·38방향 이동 경로를 배치합니다. 플레이어 경로 이동과 기연 현장 발견·정본 보상 획득은 연결됐지만, 추가 기연 조사·감정 및 모든 퀘스트 목표의 범용 자동 배정은 남아 있습니다.",
-        "gameplay_action_api_and_ui_integration": "전투 1대1 흐름, 수련, 경로 이동, 기연 현장 발견, 플레이어 증거 기반 퀘스트 완료, NPC 명시적 퀘스트 행동 귀속·개인 완료 판정, 정본 공동 물품 보상 수령, 정확한 정보 전달, 화폐 증여, 플레이어 가문 창설은 연결됐습니다. 다수 인원 전투·전술·부상/상태 전이, 퀘스트 기여도 자동 산정, 추가 인벤토리 사용과 상호작용을 연결해야 합니다.",
+        "gameplay_action_api_and_ui_integration": "전투 1대1 흐름, 수련, 경로 이동, 기연 현장 발견, 플레이어 증거 기반 퀘스트 완료, NPC 구조화 기연/이동 목표 자동 귀속·개인 완료 판정, 정본 공동 물품 보상 수령, 정확한 정보 전달, 화폐 증여, 플레이어 가문 창설은 연결됐습니다. 다수 인원 전투·전술·부상/상태 전이, 퀘스트 기여도 자동 산정, 추가 인벤토리 사용과 상호작용을 연결해야 합니다.",
         "save_validator_sidecar_execution_schedule": "별도 프로세스 검증기 CLI가 준비되어 있습니다. 자동 주기 실행 작업은 아직 연결되지 않았으며, 검증 전 저장본은 재시작 후 활성화하지 않습니다.",
         "free_deployment_persistent_storage": "무료 배포 대상과 영속 디스크 제공 여부가 아직 확정되지 않았습니다. 임시 파일 시스템이나 다중 worker에서는 계정별 SQLite/메모리 세션 연속성을 보장하지 않습니다.",
     }
