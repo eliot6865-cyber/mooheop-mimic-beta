@@ -55,3 +55,10 @@ def test_account_session_registry_isolates_accounts_and_validates_identity(tmp_p
     assert registry.save_count("kakao:45678") == 0
     with pytest.raises(ValueError, match="authenticated Kakao"):
         registry.get_or_create("not-an-authenticated-account")
+
+
+def test_account_session_registry_rejects_ephemeral_or_blank_database_paths():
+    with pytest.raises(ValueError, match="persistent SQLite file"):
+        AccountSessionRegistry(":memory:")
+    with pytest.raises(ValueError, match="persistent SQLite file"):
+        AccountSessionRegistry("   ")
