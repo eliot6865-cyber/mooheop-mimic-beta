@@ -48,7 +48,11 @@ def test_random_character_preview_uses_only_supported_rolls_and_never_commits(mo
     assert result["unclassified_rolls"] == {}
     assert result["creation_field_status"]["constitution"]["status"] == "resolved"
     assert result["creation_field_status"]["yin_yang"]["status"] == "resolved"
-    assert result["hp_preview"]["final_max_hp"] is None
+    assert result["hp_preview"]["final_max_hp"] is not None
+    assert result["hp_preview"]["final_max_mp"] == 90
+    assert result["creation_field_status"]["realm_and_substage"]["status"] == "resolved"
+    assert result["creation_field_status"]["hp_and_mp"]["status"] == "resolved"
+    assert result["creation_field_status"]["meridians_and_dantian"]["status"] == "resolved"
     assert "realm_and_substage" in result["unresolved_creation_fields"]
     assert "meridians_and_dantian" in result["unresolved_creation_fields"]
 
@@ -85,4 +89,4 @@ def test_preview_accepts_d1000_constitution_rarity_and_resolves_subtype():
         "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
     }
     assert result["creation_field_status"]["constitution"]["status"] == "resolved"
-    assert result["hp_preview"]["final_max_hp"] is None
+    assert result["hp_preview"]["final_max_hp"] == 200

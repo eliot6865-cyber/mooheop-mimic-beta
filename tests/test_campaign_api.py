@@ -357,9 +357,9 @@ def test_character_preview_reports_resolution_status_without_promoting_raw_rolls
     assert status["weapon_affinity"]["status"] == "resolved"
     assert status["constitution"]["status"] == "resolved"
     assert status["yin_yang"]["status"] == "resolved"
-    assert status["realm_and_substage"]["status"] == "unresolved"
-    assert status["hp_and_mp"]["status"] == "partial"
-    assert status["meridians_and_dantian"]["status"] == "unresolved"
+    assert status["realm_and_substage"]["status"] == "resolved"
+    assert status["hp_and_mp"]["status"] == "resolved"
+    assert status["meridians_and_dantian"]["status"] == "resolved"
     assert status["origin_and_starting_location"]["status"] == "unresolved"
 
 
@@ -744,6 +744,8 @@ def test_authenticated_character_creation_draft_reroll_and_confirm_api(monkeypat
     assert created.status_code == 200
     assert created.json()["draft"]["rolls"]["talent_roll"] == 50
     assert created.json()["preview"]["preview_only"] is True
+    assert created.json()["preview"]["background"]["starting_location"] == "무당산 일대"
+    assert created.json()["preview"]["hp_preview"]["final_max_mp"] == 90
     loaded = client.get("/api/v1/character-creation/draft")
     assert loaded.status_code == 200
     assert loaded.json()["draft"]["draft_id"] == created.json()["draft"]["draft_id"]
