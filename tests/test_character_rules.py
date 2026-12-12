@@ -3,6 +3,8 @@ import pytest
 from app.rules.character import (
     ConstitutionRarity,
     classify_constitution_rarity_roll,
+    YinYangTendency,
+    classify_yin_yang_roll,
     TalentGrade,
     classify_talent_roll,
     simultaneous_meditation_method_limit,
@@ -173,3 +175,32 @@ def test_constitution_d1000_classifies_approved_rarity_weights(roll, expected):
 def test_constitution_rarity_rejects_invalid_d1000_rolls(roll):
     with pytest.raises(ValueError):
         classify_constitution_rarity_roll(roll)
+
+
+@pytest.mark.parametrize(
+    ("roll", "expected"),
+    [
+        (1, YinYangTendency.BALANCED),
+        (48, YinYangTendency.BALANCED),
+        (49, YinYangTendency.PARTIAL_YIN),
+        (66, YinYangTendency.PARTIAL_YIN),
+        (67, YinYangTendency.PARTIAL_YANG),
+        (84, YinYangTendency.PARTIAL_YANG),
+        (85, YinYangTendency.PURE_YIN),
+        (90, YinYangTendency.PURE_YIN),
+        (91, YinYangTendency.PURE_YANG),
+        (96, YinYangTendency.PURE_YANG),
+        (97, YinYangTendency.EXTREME_YIN),
+        (98, YinYangTendency.EXTREME_YANG),
+        (99, YinYangTendency.DUAL_HARMONY),
+        (100, YinYangTendency.DUAL_HARMONY),
+    ],
+)
+def test_yin_yang_d100_uses_rarity_weighted_symmetric_bands(roll, expected):
+    assert classify_yin_yang_roll(roll) is expected
+
+
+@pytest.mark.parametrize("roll", [0, 101, True, 1.5])
+def test_yin_yang_roll_rejects_invalid_d100_values(roll):
+    with pytest.raises(ValueError):
+        classify_yin_yang_roll(roll)
