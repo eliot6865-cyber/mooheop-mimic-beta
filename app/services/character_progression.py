@@ -115,8 +115,8 @@ def apply_mp_recovery(
     """
     if character.mp is None:
         raise ValueError("current MP must be known before recovery")
-    if isinstance(max_mp, bool) or not isinstance(max_mp, int) or max_mp < 0:
-        raise ValueError("max_mp must be a non-negative integer")
+    if isinstance(max_mp, bool) or not isinstance(max_mp, int) or max_mp <= 0:
+        raise ValueError("max_mp must be a positive integer")
     if character.mp > max_mp:
         raise ValueError("current MP cannot exceed maximum MP before recovery")
     if character.max_mp is not None and character.max_mp != max_mp:
