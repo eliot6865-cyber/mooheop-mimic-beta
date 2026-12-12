@@ -835,6 +835,49 @@ class GameState(CanonicalModel):
                     or tx.amount_wen != claim.amount_wen or tx.transaction_type != "보상"
                     or tx.event_id != claim.event_id):
                     raise ValueError("quest reward claim does not match its currency transaction")
+
+        for claim in self.quest_item_reward_claims:
+            quest = quests_by_id.get(claim.quest_id)
+            if quest is None or quest.status != "완료":
+                raise ValueError("quest item reward claim requires a completed quest")
+            if claim.character_id not in character_id_set:
+                raise ValueError("quest item reward claim references an unknown character")
+            participant = next((p for p in self.quest_participations if p.quest_id == claim.quest_id and p.character_id == claim.character_id), None)
+            if participant is None or participant.status != "완료":
+                raise ValueError("quest item reward claim requires a completed participant")
+            if claim.reward_definition_id not in reward_definition_ids:
+                raise ValueError("quest item reward claim references an unknown reward definition")
+            if claim.claimed_at_shijin > self.world_tick_shijin:
+                raise ValueError("quest item reward claim is ahead of the world clock")
+            if claim.item_id is not None and claim.item_id not in item_ids:
+                raise ValueError("quest item reward claim references an unknown item")
+            if claim.event_id is not None and claim.event_id not in event_ids_set:
+                raise ValueError("quest item reward claim references an unknown event")
+            if claim.item_id is not None:
+                item = next(item for item in self.items if item.item_id == claim.item_id)
+                if item.acquisition_event_id != claim.event_id or item.quantity != claim.quantity:
+                    raise ValueError("quest item reward claim does not match its item")
+                source = item.source
+                provenance_matches = False
+                while isinstance(source, dict):
+                    if source.get("quest_id") == claim.quest_id and source.get("reward_definition_id") == claim.reward_definition_id and source.get("claim_id") == claim.claim_id:
+                        provenance_matches = True
+                        break
+                    source = source.get("previous_source")
+                if not provenance_matches:
+                    raise ValueError("quest item reward claim has lost its acquisition provenance")
+                event = next(event for event in self.events if event.event_id == claim.event_id)
+                if event.event_type != "퀘스트 물품 보상" or not {claim.quest_id, claim.character_id, claim.reward_definition_id, claim.claim_id, claim.item_id}.issubset(set(event.related_entities)):
+                    raise ValueError("quest item reward claim has an invalid event")
+        item_claim_groups = {}
+        for claim in self.quest_item_reward_claims:
+            item_claim_groups.setdefault((claim.quest_id, claim.reward_definition_id), []).append(claim)
+        for claims in item_claim_groups.values():
+            if len({claim.total_quantity for claim in claims}) != 1:
+                raise ValueError("quest item reward claims must share one reward pool")
+            if sum(claim.quantity for claim in claims) > claims[0].total_quantity:
+                raise ValueError("quest item reward claims exceed the total reward pool")
+
         claims_by_quest: dict[str, list[QuestRewardClaimRecord]] = {}
         for claim in self.quest_reward_claims:
             claims_by_quest.setdefault(claim.quest_id, []).append(claim)

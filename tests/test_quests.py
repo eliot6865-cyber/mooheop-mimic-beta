@@ -412,3 +412,33 @@ def test_finalize_quest_rejects_active_or_unearned_completion():
     )
     with pytest.raises(ValueError, match="at least one completed participant"):
         finalize_quest(state, quest_id="quest-1", outcome="완료", event=event, current_shijin=0)
+
+
+def test_quest_item_reward_claim_survives_later_item_ownership_transfer():
+    from app.domain.models import EventRecord, RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+    from app.services.inventory import record_item_transfer
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(reward_definition_id="reward-herb", category="영약", name="설령초", quantity=1).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    claimed = claim_quest_item_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        reward_definition_id="reward-herb", total_quantity=5,
+        claim_id="item-claim-a", item_id="item-a", event_id="item-event-a",
+        occurred_at="시각", location_id="reward-hall", current_shijin=3,
+    )
+    event = EventRecord(
+        event_id="item-transfer-event", occurred_at="시각", location="reward-hall",
+        related_entities=["item-a", "npc-a", "npc-b"],
+        event_type="물품 소유·보유 상태 변경", result="증여",
+    )
+    transferred = record_item_transfer(
+        claimed, item_id="item-a", event=event, transfer_kind="증여",
+        new_owner_id="npc-b", new_holder_id="npc-b", new_location="reward-hall",
+    )
+    assert transferred.items[0].owner_id == "npc-b"
+    assert transferred.quest_item_reward_claims[0].character_id == "npc-a"
