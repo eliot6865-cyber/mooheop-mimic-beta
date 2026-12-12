@@ -45,6 +45,8 @@
   const questAcceptControls = document.getElementById("quest-accept-controls");
   const questAcceptForm = document.getElementById("quest-accept-form");
   const questAcceptResult = document.getElementById("quest-accept-result");
+  const questAbandonForm = document.getElementById("quest-abandon-form");
+  const questAbandonResult = document.getElementById("quest-abandon-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
@@ -260,6 +262,36 @@
       questAcceptForm.reset();
     } catch (error) {
       questAcceptResult.textContent = `퀘스트 수락 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  questAbandonForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!questAbandonForm.reportValidity() || !playerReadModel) return;
+    const questId = document.getElementById("quest-abandon-id").value.trim();
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    questAbandonResult.textContent = "퀘스트 포기 처리 중...";
+    const submit = questAbandonForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/abandon-quest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      questAbandonResult.textContent = `퀘스트 ${questId} 포기 완료 · 선점 상태는 정본 규칙에 따라 해제`;
+      questAbandonForm.reset();
+    } catch (error) {
+      questAbandonResult.textContent = `퀘스트 포기 실패: ${error.message}`;
     } finally {
       submit.disabled = false;
     }
