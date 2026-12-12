@@ -386,6 +386,11 @@ def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameSta
             continue
         if any(travel.npc_id == npc.character_id and travel.status == "이동중" for travel in state.npc_travels):
             continue
+        if any(
+            encounter.status == "진행중" and npc.character_id in encounter.participant_ids
+            for encounter in state.combat_encounters
+        ):
+            continue
         candidates = [goal for goal in goals if goal.npc_id == npc.character_id and goal.status == "활성"]
         if not candidates:
             continue
@@ -845,6 +850,11 @@ def execute_npc_schedule(
     if current_shijin != state.world_tick_shijin:
         raise ValueError("schedule execution must use the current world tick")
     if schedule.status != "pending" or schedule.due_at_shijin > current_shijin:
+        return state
+    if any(
+        encounter.status == "진행중" and schedule.npc_id in encounter.participant_ids
+        for encounter in state.combat_encounters
+    ):
         return state
     if not _schedule_precondition_is_met(state, schedule, world_preconditions):
         return state
