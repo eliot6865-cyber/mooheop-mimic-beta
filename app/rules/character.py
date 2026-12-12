@@ -57,19 +57,19 @@ YIN_YANG_RARITY = {
 def classify_yin_yang_roll(roll: int) -> YinYangTendency:
     """Classify D100 tendency using a symmetric, rarity-weighted distribution."""
     validate_d100_roll(roll)
-    if roll <= 48:
+    if roll <= 49:
         return YinYangTendency.BALANCED
-    if roll <= 66:
+    if roll <= 67:
         return YinYangTendency.PARTIAL_YIN
-    if roll <= 84:
+    if roll <= 85:
         return YinYangTendency.PARTIAL_YANG
-    if roll <= 90:
+    if roll <= 91:
         return YinYangTendency.PURE_YIN
-    if roll <= 96:
+    if roll <= 97:
         return YinYangTendency.PURE_YANG
-    if roll == 97:
-        return YinYangTendency.EXTREME_YIN
     if roll == 98:
+        return YinYangTendency.EXTREME_YIN
+    if roll == 99:
         return YinYangTendency.EXTREME_YANG
     return YinYangTendency.DUAL_HARMONY
 
