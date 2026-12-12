@@ -43,7 +43,10 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert "gameplay_action_api_and_ui_integration" in payload["blockers"]
     assert "정본 완료 퀘스트의 단일 공동 물품 보상 수령" in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
     assert "external_save_validator" in payload["blockers"]
-    assert "verified_save_activation_and_rollback" in payload["blockers"]
+    assert "verified_save_activation_and_rollback" not in payload["blockers"]
+    assert "verified_save_rules_hash_configuration" in payload["blockers"]
+    assert "free_deployment_persistent_storage" in payload["blockers"]
+    assert "플레이어 증거 기반 퀘스트 완료" in payload["blocker_messages"]["gameplay_action_api_and_ui_integration"]
     assert set(payload["blockers"]) == set(payload["blocker_messages"])
     assert all(payload["blocker_messages"].values())
     assert "character_creation_rules_incomplete" not in payload["blocker_messages"]
