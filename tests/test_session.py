@@ -80,7 +80,7 @@ def test_session_restore_requires_verified_save_and_replaces_state_atomically(tm
         save_id="unverified",
         save_version=1,
         created_at="2026-12-11T00:00:00Z",
-        in_game_datetime="서기 900년 1월 1일 자시",
+        in_game_datetime="서기 900년 1월 2일 미시",
         rule_version="1.1",
         world_version="2.0",
         validation_result="미검증",

@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
+from app.domain.calendar import format_world_datetime
 from app.domain.life_models import FamilyRecord
 from app.domain.npc_models import (
     InformationRecord,
@@ -1697,6 +1698,22 @@ class SaveRecord(CanonicalModel):
 
     @model_validator(mode="after")
     def validate_validation_metadata(self) -> "SaveRecord":
+        expected_datetime = format_world_datetime(self.state.world_tick_shijin)
+        if self.in_game_datetime != expected_datetime:
+            raise ValueError("save in_game_datetime must match the state world clock")
+        if "last_known_shijin" in self.state.world_state:
+            last_known_tick = self.state.world_state["last_known_shijin"]
+            if (
+                isinstance(last_known_tick, bool)
+                or not isinstance(last_known_tick, int)
+                or last_known_tick != self.state.world_tick_shijin
+            ):
+                raise ValueError("save last_known_shijin must match the state world clock")
+        if (
+            "last_known_datetime" in self.state.world_state
+            and self.state.world_state["last_known_datetime"] != expected_datetime
+        ):
+            raise ValueError("save last_known_datetime must match the state world clock")
         if self.parent_save_id == self.save_id:
             raise ValueError("save cannot be its own parent")
         if self.rollback_save_id == self.save_id:

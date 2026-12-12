@@ -66,6 +66,34 @@ def test_affection_obeys_the_documented_range() -> None:
         RelationshipRecord(subject_id="a", target_id="b", affection=101)
 
 
+def test_save_record_rejects_datetime_that_disagrees_with_state_clock() -> None:
+    with pytest.raises(ValidationError, match="must match the state world clock"):
+        SaveRecord(
+            save_id="save-clock-mismatch",
+            save_version=1,
+            created_at="2026-12-11T00:00:00Z",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="미검증",
+            state=GameState(world_tick_shijin=1),
+        )
+
+
+def test_save_record_rejects_stale_world_state_clock_markers() -> None:
+    with pytest.raises(ValidationError, match="last_known_shijin"):
+        SaveRecord(
+            save_id="save-stale-clock-marker",
+            save_version=1,
+            created_at="2026-12-11T00:00:00Z",
+            in_game_datetime="서기 900년 1월 1일 자시",
+            rule_version="1.1",
+            world_version="2.0",
+            validation_result="미검증",
+            state=GameState(world_state={"last_known_shijin": 1}),
+        )
+
+
 def test_save_record_keeps_unverified_state_explicit() -> None:
     save = SaveRecord(
         save_id="save-a",
