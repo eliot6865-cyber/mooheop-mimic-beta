@@ -121,3 +121,68 @@ def test_authenticated_account_playthrough_persists_quest_evidence_completion_an
     assert records[-1].state == claimed
     assert registry.list_save_summaries(account)[-1]["validation_result"] == "미검증"
     assert "state" not in registry.list_save_summaries(account)[-1]
+
+
+
+def test_persisted_player_travel_and_canonical_world_clock_complete_together(tmp_path):
+    from decimal import Decimal
+
+    from app.domain.models import CharacterRecord
+    from app.domain.npc_models import TravelRouteRecord, TravelSegmentRecord
+    from app.services.player_travel_actions import PlayerTravelActions
+
+    database = tmp_path / "core-travel-integration.sqlite3"
+    account = "kakao:60123"
+    registry = AccountSessionRegistry(database)
+    session = registry.get_or_create(account)
+    player = CharacterRecord(
+        character_id="player",
+        name="주인공",
+        talent="수재",
+        realm="삼류",
+        realm_stage="초입",
+        hp=100,
+        max_hp=100,
+        mp=90,
+        max_mp=90,
+        core_stats={"STR": 40, "AGI": 40, "STA": 40, "DUR": 40, "SENSE": 40},
+        location="origin",
+    )
+    route = TravelRouteRecord(
+        route_id="origin-destination",
+        origin_location_id="origin",
+        destination_location_id="destination",
+        segments=[TravelSegmentRecord(
+            origin_location_id="origin",
+            destination_location_id="destination",
+            distance_li=Decimal("20"),
+            travel_time_shijin=2,
+            travel_mode="육로",
+        )],
+    )
+    session.apply(
+        lambda current: current.model_copy(update={
+            "player": player,
+            "travel_routes": [route],
+        }),
+        expected_world_tick=0,
+    )
+
+    started = PlayerTravelActions(session).start_travel(
+        "destination",
+        expected_world_tick=0,
+    )
+    assert started.player_travels[0].status == "이동중"
+
+    arrived = session.advance_time(2, expected_world_tick=0)
+    assert arrived.world_tick_shijin == 2
+    assert arrived.player.location == "destination"
+    assert arrived.player_travels[0].status == "도착"
+    assert any(event.event_type == "플레이어 이동 도착" for event in arrived.events)
+
+    records = SQLiteSaveStore(database).list_saves(account)
+    assert len(records) == 3
+    assert records[-1].state == arrived
+    assert records[-1].validation_result == "미검증"
+    assert records[0].save_id == records[1].parent_save_id
+    assert records[1].save_id == records[2].parent_save_id
