@@ -113,8 +113,8 @@ def record_npc_death(
     npc = next((item for item in state.npcs if item.character_id == character_id), None)
     if npc is None:
         raise ValueError("death record requires a known NPC")
-    if not _is_alive(npc):
-        raise ValueError("NPC is already deceased or incapacitated")
+    if npc.life_status == "사망" or (isinstance(npc.life_status, dict) and npc.life_status.get("status") == "사망"):
+        raise ValueError("NPC is already deceased")
     if (
         not isinstance(event, EventRecord)
         or event.event_type != "사망"
