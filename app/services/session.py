@@ -238,4 +238,38 @@ class GameSession:
             return self._state.model_copy(deep=True)
 
 
+    def restore_latest_verified_save(
+        self,
+        store: SQLiteSaveStore,
+        account_id: str,
+        *,
+        expected_rule_version: str,
+        expected_world_version: str,
+        expected_rules_hash: str,
+        expected_validator_version: str | None = None,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Activate the latest appended save only if that exact snapshot is verified.
+
+        An unverified newest snapshot blocks automatic fallback to an older save;
+        this avoids silently restoring stale progress.
+        """
+        with self._lock:
+            self._check_expected_tick(self._state, expected_world_tick)
+            latest = store.latest_save(account_id)
+            if latest is None:
+                raise KeyError("no save exists for this account")
+            restored = restore_verified_game_state(
+                store,
+                account_id,
+                latest.save_id,
+                expected_rule_version=expected_rule_version,
+                expected_world_version=expected_world_version,
+                expected_rules_hash=expected_rules_hash,
+                expected_validator_version=expected_validator_version,
+            )
+            self._state = GameState.model_validate(restored.model_dump())
+            return self._state.model_copy(deep=True)
+
+
 __all__ = ["GameSession"]
