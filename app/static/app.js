@@ -59,6 +59,9 @@
   const questAcceptResult = document.getElementById("quest-accept-result");
   const questAbandonForm = document.getElementById("quest-abandon-form");
   const questAbandonResult = document.getElementById("quest-abandon-result");
+  const questClaimControls = document.getElementById("quest-claim-controls");
+  const questClaimForm = document.getElementById("quest-claim-form");
+  const questClaimResult = document.getElementById("quest-claim-result");
   const informationShareControls = document.getElementById("information-share-controls");
   const informationShareForm = document.getElementById("information-share-form");
   const informationShareResult = document.getElementById("information-share-result");
@@ -166,6 +169,7 @@
     playerOpportunityControls.hidden = index !== 25;
     questAcceptControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
+    questClaimControls.hidden = index !== 13;
     informationShareControls.hidden = index !== 26;
     currencyGiftControls.hidden = index !== 18;
     familyCreateControls.hidden = index !== 27;
@@ -546,6 +550,38 @@
       questAbandonForm.reset();
     } catch (error) {
       questAbandonResult.textContent = `퀘스트 포기 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  questClaimForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!questClaimForm.reportValidity() || !playerReadModel) return;
+    const questId = document.getElementById("quest-claim-id").value.trim();
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    questClaimResult.textContent = "정본 보상 수령 조건을 확인하고 있습니다...";
+    const submit = questClaimForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/claim-quest-item-reward", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      questClaimResult.textContent = result.item
+        ? `보상 수령 완료: ${result.item.name} ${result.item.quantity}개 · 현재 위치에 귀속`
+        : "보상 배분 결과 수량 0개 · 중복 수령 방지 기록 완료";
+      questClaimForm.reset();
+    } catch (error) {
+      questClaimResult.textContent = `보상 수령 실패: ${error.message}`;
     } finally {
       submit.disabled = false;
     }
