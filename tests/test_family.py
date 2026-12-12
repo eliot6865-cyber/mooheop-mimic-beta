@@ -321,3 +321,65 @@ def test_game_state_rejects_ended_marriage_without_end_event_reference():
     }).model_dump()
     with pytest.raises(ValidationError):
         GameState.model_validate({**state.model_dump(), "families": [tampered_family]})
+
+
+
+def test_game_state_rejects_duplicate_birth_lineage_for_one_child():
+    from app.domain.life_models import ParentChildRecord
+
+    state = _state_with_recorded_childbirth()
+    family = state.families[0]
+    duplicate = ParentChildRecord(
+        relation_id="second-birth-record",
+        parent_ids=["a"],
+        child_id="c",
+        born_at_shijin=10,
+        event_id="lineage-birth",
+    )
+    tampered_family = family.model_copy(update={
+        "parent_child": [*family.parent_child, duplicate]
+    }).model_dump()
+    with pytest.raises(ValueError, match="multiple birth lineage records"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "families": [tampered_family],
+        })
+
+
+def test_game_state_rejects_cyclic_family_parentage():
+    from app.domain.life_models import ParentChildRecord
+
+    state = _state()
+    family = FamilyRecord(
+        family_id="cyclic-family",
+        name="순환 가문",
+        member_ids=["a", "b", "c"],
+        founder_id="a",
+        head_id="a",
+        established_at_shijin=10,
+        parent_child=[
+            ParentChildRecord(
+                relation_id="cycle-ab", parent_ids=["a"], child_id="b",
+                born_at_shijin=0, event_id="cycle-event-ab",
+            ),
+            ParentChildRecord(
+                relation_id="cycle-bc", parent_ids=["b"], child_id="c",
+                born_at_shijin=0, event_id="cycle-event-bc",
+            ),
+            ParentChildRecord(
+                relation_id="cycle-ca", parent_ids=["c"], child_id="a",
+                born_at_shijin=0, event_id="cycle-event-ca",
+            ),
+        ],
+    )
+    events = [
+        _event("cycle-event-ab", "출생", "a", "b"),
+        _event("cycle-event-bc", "출생", "b", "c"),
+        _event("cycle-event-ca", "출생", "c", "a"),
+    ]
+    with pytest.raises(ValueError, match="lineage cycle"):
+        GameState.model_validate({
+            **state.model_dump(),
+            "families": [family.model_dump()],
+            "events": [event.model_dump() for event in events],
+        })
