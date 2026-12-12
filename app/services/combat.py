@@ -196,15 +196,31 @@ def _movement_mastery(character):
     return art.overall_mastery_stars or 0, art.overall_mastered
 
 
-def _next_turn(encounter: CombatEncounterRecord, ap_remaining: dict[str, int]):
+def _side_for(encounter: CombatEncounterRecord, character_id: str) -> str:
+    # Legacy 1v1 saves have no explicit side map and therefore remain opposing.
+    return encounter.side_by_participant.get(character_id, character_id)
+
+
+def _next_turn(
+    encounter: CombatEncounterRecord,
+    ap_remaining: dict[str, int],
+    alive_ids: set[str] | None = None,
+):
     order = encounter.turn_order
-    index = order.index(encounter.current_actor_id)
+    active = set(encounter.participant_ids) if alive_ids is None else set(alive_ids)
+    if not active:
+        raise ValueError("combat cannot advance without a living participant")
+    index = order.index(encounter.current_actor_id) if encounter.current_actor_id in order else -1
     for offset in range(1, len(order) + 1):
         candidate = order[(index + offset) % len(order)]
-        if ap_remaining[candidate] > 0:
+        if candidate in active and ap_remaining[candidate] > 0:
             return encounter.round_number, candidate, ap_remaining
-    refreshed = dict(encounter.ap_per_round)
-    return encounter.round_number + 1, order[0], refreshed
+    refreshed = {
+        character_id: encounter.ap_per_round[character_id] if character_id in active else 0
+        for character_id in order
+    }
+    first_active = next(character_id for character_id in order if character_id in active)
+    return encounter.round_number + 1, first_active, refreshed
 
 
 def activate_active_defense(state: GameState, *, encounter_id: str, character_id: str, martial_art_id: str, technique_id: str, event_id: str, occurred_at: str, current_shijin: int) -> GameState:
@@ -274,7 +290,9 @@ def resolve_attack_action(
     if encounter.current_actor_id != actor_id:
         raise ValueError("it is not this character's turn")
     if target_id not in encounter.participant_ids or target_id == actor_id:
-        raise ValueError("target must be the other combat participant")
+        raise ValueError("target must be another combat participant")
+    if _side_for(encounter, target_id) == _side_for(encounter, actor_id):
+        raise ValueError("combat actions must target an opposing side")
     characters = {character.character_id: character for character in _characters(state)}
     attacker, target = characters[actor_id], characters[target_id]
     if attacker.hp is None or target.hp is None:
@@ -391,14 +409,32 @@ def resolve_attack_action(
     ap_remaining = dict(encounter.ap_remaining)
     ap_remaining[actor_id] = remaining_attacker_ap
     ap_remaining[target_id] = resolution.defender_ap_remaining
-    ended = updated_target.hp == 0
+    living_ids = {
+        character.character_id
+        for character in ([player] if player is not None else []) + npcs
+        if character.hp is not None and character.hp > 0
+    }
+    opposing_sides = {
+        _side_for(encounter, participant_id)
+        for participant_id in encounter.participant_ids
+        if _side_for(encounter, participant_id) != _side_for(encounter, actor_id)
+    }
+    surviving_opposing_sides = {
+        _side_for(encounter, participant_id)
+        for participant_id in living_ids
+        if participant_id in encounter.participant_ids
+        and _side_for(encounter, participant_id) in opposing_sides
+    }
+    ended = not surviving_opposing_sides
     if ended:
         next_round, next_actor = encounter.round_number, None
         winner_id = actor_id
+        winner_side_id = _side_for(encounter, actor_id)
         status = "종료"
     else:
-        next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining)
+        next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining, living_ids)
         winner_id = None
+        winner_side_id = None
         status = "진행중"
     updated_encounter = encounter.model_copy(update={
         "ap_remaining": ap_remaining,
@@ -407,6 +443,7 @@ def resolve_attack_action(
         "current_actor_id": next_actor,
         "status": status,
         "winner_id": winner_id,
+        "winner_side_id": winner_side_id,
     })
     action = CombatActionRecord(
         action_id=action_id,
