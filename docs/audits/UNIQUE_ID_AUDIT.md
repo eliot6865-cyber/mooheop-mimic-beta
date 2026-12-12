@@ -3,6 +3,12 @@
 기준 브랜치: `rebuild/canonical-specs-and-foundation`
 기준 문서: `docs/canon/DATA_SCHEMA_AND_SAVE.md` 3절 및 `docs/canon/GAME_RULEBOOK.md`의 저장·검증 규칙
 
+## ID 발급 정책
+
+- 사용자 승인에 따라 캐릭터·무공·사건·시작 물품 ID는 서버 측 `uuid4()`로 자동 발급한다.
+- UUIDv4는 해당 시작 생성 서비스의 네 ID 계열에 적용한다. 다른 자료형의 발급 경로는 실제 생성 서비스가 연결될 때 같은 승인 범위를 확인해 적용한다.
+- GameState의 기존 자료형별 중복 검증은 유지한다. UUID 형식 자체를 기존 저장본 전체에 강제하지 않아 레거시 ID와의 호환성을 보존한다.
+
 ## 현재 모델에 구현된 중복 검증
 
 `GameState.ensure_unique_canonical_ids`에서 동일 자료형 컬렉션 범위의 ID 중복을 차단한다.
