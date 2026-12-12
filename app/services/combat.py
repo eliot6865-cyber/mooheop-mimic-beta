@@ -73,7 +73,7 @@ def _combatant_is_key_enemy(character) -> bool:
         "부대장", "총관", "단주", "주요 적",
     )
     source = [character.name, *_text_values(character.occupation)]
-    return any(title in value for value in key_titles for value in source)
+    return any(title in value for title in key_titles for value in source)
 
 
 def _faction_group_key(character) -> str:
@@ -104,10 +104,15 @@ def _build_combat_groups(state, participant_ids, side_by_participant, characters
         ]
     grouped = {}
     groups = []
+    player_side_id = side_by_participant[state.player.character_id]
     for character_id in participant_ids:
         character = characters[character_id]
         side_id = side_by_participant[character_id]
-        if character_id == state.player.character_id or _combatant_is_key_enemy(character):
+        if (
+            character_id == state.player.character_id
+            or side_id == player_side_id
+            or _combatant_is_key_enemy(character)
+        ):
             groups.append(CombatGroupRecord(
                 group_id=f"individual:{character_id}",
                 side_id=side_id,

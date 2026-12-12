@@ -181,3 +181,35 @@ def test_key_enemy_remains_individual_while_general_opponents_form_group():
     enemy_group = next(group for group in groups if group.side_id == "enemy-side" and group.handling == "집단")
     assert leader_group.handling == "개별"
     assert enemy_group.participant_ids == ["npc-a", "npc-b"]
+
+def test_player_side_allies_remain_individual_when_enemy_mob_is_grouped():
+    player = fighter("player", "주인공", agi=80, arts=[player_attack_art()])
+    ally_a = fighter("ally-a", "아군 A")
+    ally_b = fighter("ally-b", "아군 B")
+    enemy_a = fighter("enemy-a", "적졸 A")
+    enemy_b = fighter("enemy-b", "적졸 B")
+    enemy_c = fighter("enemy-c", "적졸 C")
+    state = GameState(
+        player=player, npcs=[ally_a, ally_b, enemy_a, enemy_b, enemy_c],
+        world_tick_shijin=7,
+    )
+    started = start_combat_encounter(
+        state,
+        encounter_id="allies-and-mob",
+        participant_ids=["player", "ally-a", "ally-b", "enemy-a", "enemy-b", "enemy-c"],
+        turn_order=["player", "ally-a", "ally-b", "enemy-a", "enemy-b", "enemy-c"],
+        side_by_participant={
+            "player": "player-side", "ally-a": "player-side", "ally-b": "player-side",
+            "enemy-a": "enemy-side", "enemy-b": "enemy-side", "enemy-c": "enemy-side",
+        },
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+    groups = started.combat_encounters[0].combat_groups
+    player_side_groups = [group for group in groups if group.side_id == "player-side"]
+    enemy_side_groups = [group for group in groups if group.side_id == "enemy-side"]
+    assert all(group.handling == "개별" for group in player_side_groups)
+    assert len(enemy_side_groups) == 1
+    assert enemy_side_groups[0].handling == "집단"
+    assert set(enemy_side_groups[0].participant_ids) == {"enemy-a", "enemy-b", "enemy-c"}
