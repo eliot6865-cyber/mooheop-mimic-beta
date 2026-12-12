@@ -85,6 +85,10 @@
   const logoutButton = document.getElementById("kakao-logout");
   const backgroundSelect = document.getElementById("starting-background");
   const backgroundDetails = document.getElementById("starting-background-details");
+  const campaignCreateCard = document.getElementById("campaign-create-card");
+  const campaignCreateForm = document.getElementById("campaign-create-form");
+  const campaignCreateResult = document.getElementById("campaign-create-result");
+  const campaignCreateSubmit = document.getElementById("campaign-create-submit");
   let startingBackgrounds = [];
   function renderStartingBackground() {
     const selected = startingBackgrounds.find(item => item.background_id === backgroundSelect.value);
@@ -152,6 +156,7 @@
         accountStatus.textContent = "로그인되지 않음";
         loginButton.hidden = false;
         logoutButton.hidden = true;
+        campaignCreateCard.hidden = true;
         return;
       }
       if (!response.ok) throw new Error("계정 확인 실패");
@@ -167,14 +172,57 @@
         playerReadModel = await playerResponse.json();
         document.querySelector(".data-pending").hidden = true;
         accountStatus.textContent = "카카오 계정 · 플레이어 데이터 연결됨";
+        campaignCreateCard.hidden = true;
         renderPlayerPanel(0);
-      } else if (playerResponse.status !== 409) {
+      } else if (playerResponse.status === 409) {
+        campaignCreateCard.hidden = false;
+        accountStatus.textContent = "카카오 계정 연결됨 · 첫 캐릭터 생성 가능";
+      } else {
         accountStatus.textContent = "카카오 계정 연결됨 · 플레이어 조회 대기";
       }
     } catch (_error) {
       accountStatus.textContent = "계정 연결 상태 확인 실패";
     }
   }
+
+  campaignCreateForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!campaignCreateForm.reportValidity()) return;
+    if (!backgroundSelect.value) {
+      campaignCreateResult.textContent = "시작 배경을 먼저 선택해 주세요.";
+      return;
+    }
+    const values = new FormData(campaignCreateForm);
+    const payload = {
+      background_id: backgroundSelect.value,
+      name: String(values.get("name")).trim(),
+      age: Number(values.get("age")),
+      gender: String(values.get("gender")).trim()
+    };
+    campaignCreateSubmit.disabled = true;
+    campaignCreateResult.textContent = "서버에서 캐릭터를 생성하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/campaign/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      campaignCreateCard.hidden = true;
+      document.querySelector(".data-pending").hidden = true;
+      accountStatus.textContent = "캐릭터 생성 완료 · 현재 세션은 임시 메모리 저장";
+      renderPlayerPanel(0);
+    } catch (error) {
+      campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
+    } finally {
+      campaignCreateSubmit.disabled = false;
+    }
+  });
 
   const pendingTitle = document.querySelector(".data-pending h3");
   const pendingText = document.querySelector(".data-pending p");
