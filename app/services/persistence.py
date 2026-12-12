@@ -148,6 +148,14 @@ class SQLiteSaveStore:
             return None
         return SaveRecord.model_validate_json(row["payload_json"])
 
+    def list_account_ids(self) -> list[str]:
+        """Return account IDs with at least one immutable save record."""
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT DISTINCT account_id FROM saves ORDER BY account_id"
+            ).fetchall()
+        return [str(row["account_id"]) for row in rows]
+
     def list_saves(self, account_id: str) -> list[SaveRecord]:
         """Return this account's snapshots in insertion order."""
         account = self._validate_account_id(account_id)
