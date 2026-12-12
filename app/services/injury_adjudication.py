@@ -80,6 +80,9 @@ def adjudicate_combat_injury(
     severity = _severity(damage_percent, critical)
     existing = []
     for raw in character.injuries:
+        raw_id = raw.get("injury_id") if isinstance(raw, dict) else getattr(raw, "injury_id", None)
+        if raw_id is None:
+            continue
         item = InjuryRecord.model_validate(raw)
         if item.body_part == body_part and item.status in ("진행중", "치료중") and item.severity in _SEVERITIES:
             existing.append(item)
