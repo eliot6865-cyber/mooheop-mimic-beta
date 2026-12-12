@@ -257,6 +257,8 @@ def _schedule_precondition_is_met(
 ) -> bool:
     """Use explicit scenario facts when supplied, otherwise derive core facts per NPC."""
     condition = key or schedule.precondition_key
+    if condition == "marriage_ready":
+        return _npc_marriage_is_eligible(state, schedule.npc_id, schedule.target_id)
     if condition in world_preconditions:
         return world_preconditions[condition] is True
     npc = next((item for item in state.npcs if item.character_id == schedule.npc_id), None)
@@ -699,7 +701,7 @@ def plan_npc_goal_schedules(state: GameState, *, current_shijin: int) -> GameSta
         execution_id = f"npc-goal-execution:{goal.goal_id}:{revision}"
         event_id = f"npc-goal-event:{goal.goal_id}:{revision}"
         result_id = None
-        if goal.action_type in ("travel", "discover", "acquire"):
+        if goal.action_type in ("travel", "discover", "acquire", "marry"):
             result_id = f"npc-goal-result:{goal.goal_id}:{revision}"
         schedule = NpcScheduleRecord(
             schedule_id=schedule_id,
@@ -1310,6 +1312,75 @@ def execute_npc_schedule(
 
 
 
+    elif schedule.action_type == "marry":
+        partner = next(
+            (item for item in state.npcs if item.character_id == schedule.target_id),
+            None,
+        )
+        if partner is None or not _npc_marriage_is_eligible(
+            state, npc.character_id, partner.character_id
+        ):
+            return state
+        if schedule.result_id is None:
+            raise ValueError("marriage schedule requires a marriage ID")
+
+        existing_family = next(
+            (
+                family for family in state.families
+                if npc.character_id in family.member_ids
+            ),
+            None,
+        ) or next(
+            (
+                family for family in state.families
+                if partner.character_id in family.member_ids
+            ),
+            None,
+        )
+        family_id = existing_family.family_id if existing_family is not None else None
+        if family_id is None:
+            family_id = f"npc-family:{npc.character_id}"
+            suffix = 1
+            existing_family_ids = {family.family_id for family in state.families}
+            while family_id in existing_family_ids:
+                family_id = f"npc-family:{npc.character_id}:{suffix}"
+                suffix += 1
+            family_event = EventRecord(
+                event_id=f"{schedule.event_id}:family",
+                occurred_at=occurred_at,
+                location=_location_id(npc.location),
+                cause="NPC 혼인에 따른 신규 가문 창설",
+                related_entities=[npc.character_id, partner.character_id],
+                event_type="가문 창설",
+                result=f"{npc.name} 가문",
+            )
+            updated_state = create_family(
+                state,
+                family_id=family_id,
+                name=f"{npc.name} 가문",
+                founder_id=npc.character_id,
+                event=family_event,
+                current_shijin=current_shijin,
+            )
+        marriage_event = EventRecord(
+            event_id=schedule.event_id,
+            occurred_at=occurred_at,
+            location=_location_id(npc.location),
+            cause="상호 호감과 혼인 조건 충족에 따른 NPC 자율 혼인",
+            related_entities=[npc.character_id, partner.character_id],
+            event_type="혼인",
+            result="혼인 성립",
+        )
+        updated_state = record_marriage(
+            updated_state,
+            family_id=family_id,
+            marriage_id=schedule.result_id,
+            partner_ids=[npc.character_id, partner.character_id],
+            event=marriage_event,
+            current_shijin=current_shijin,
+        )
+        result_text = "혼인 성립"
+
     elif schedule.action_type == "share_information":
         plan = next(
             (item for item in state.information_transmission_plans if item.plan_id == schedule.target_id),
@@ -1606,6 +1677,11 @@ def advance_world_time(
         updated = generate_npc_information_goals(
             updated, current_shijin=updated.world_tick_shijin,
         )
+        updated = generate_npc_marriage_goals(
+            updated,
+            current_shijin=updated.world_tick_shijin,
+            occurred_at=timestamp,
+        )
         updated = plan_npc_goal_schedules(updated, current_shijin=updated.world_tick_shijin)
         updated = advance_character_ages(updated, current_shijin=tick, occurred_at=timestamp)
         preconditions = world_preconditions_by_tick.get(tick, {})
@@ -1641,5 +1717,6 @@ __all__ = [
     "create_npc_goal",
     "generate_npc_opportunity_goals",
     "generate_npc_information_goals",
+    "generate_npc_marriage_goals",
     "plan_npc_goal_schedules",
 ]
