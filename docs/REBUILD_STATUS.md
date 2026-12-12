@@ -1092,5 +1092,5 @@
 - `app.main.get_authenticated_game_session` 내부 의존성을 추가했다. 서명된 카카오 세션 쿠키 검증을 통과한 요청만 계정별 `GameSession`을 선택할 수 있다.
 - 동일 카카오 계정은 프로세스 내 동일 세션을 재사용하고, 다른 계정은 격리된 세션을 받는다. 인증 누락은 401, 인증 설정 누락은 503으로 차단한다.
 - 기존 공개 API 경계는 유지했다. 플레이어/세션 HTTP 경로는 아직 추가하지 않았고, 게임 행동 API·SQLite 영속 저장·검증된 저장본 복원은 미완료다.
-- `tests/test_kakao_auth.py`에 인증 의존성 회귀 테스트를 추가했다. 변경 커밋 `ac090fceb35e6d0b36824dfbf9b8d8ac74770f0f`의 GitHub Actions 전체 테스트 실행은 기록 시점에 대기/실행 중이며, 결과 확인 전 통과로 계산하지 않는다.
+- `tests/test_kakao_auth.py`에 인증 의존성 회귀 테스트를 추가했다. GitHub Actions 전체 테스트 run `48960695358`에서 724개 테스트 통과, 실패 0개, 경고 1개(Starlette/httpx TestClient deprecation)를 확인했다. 검증 대상 코드는 인증 런타임 의존성 및 회귀 테스트가 포함된 커밋 `ac090fceb35e6d0b36824dfbf9b8d8ac74770f0f`이며, run은 문서 후속 커밋 `303825a4a212da3a6f41dcc0ecb1b766c5d37c34` 기준으로 전체 테스트를 실행했다.
 
