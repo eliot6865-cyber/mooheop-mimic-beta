@@ -1192,3 +1192,11 @@
 - 인증 이동 시작/중단 API와 지도·이동 패널을 연결했다. 이동 중복 시작, 전투 중 이동, 이동 중 전투/수련, 오래된 시계, 불완전 중량 데이터는 거부한다.
 - 상세 구현: docs/PLAYER_TRAVEL_IMPLEMENTATION.md.
 - CI run 48981071070, commit cb6bae9295a0c03c7e8464e6a29fa3de23518f54: **918 passed, 0 failed**; browser JavaScript syntax check passed.
+
+
+## 2026-12-12 플레이어 이동·기연 발견 상태 동기화
+
+- 플레이어 경로 이동 및 기연 현장 발견을 인증 행동 API/UI에 연결했다. 정본 위치·시기·세계 시계·서버 세션을 검증하며 발견은 획득과 분리한다.
+- 런타임 readiness는 더 이상 플레이어 탐색/발견 및 이동 API가 미연결이라고 보고하지 않는다. 남은 것은 기연 조사/감정/획득, 퀘스트 목표·기여·보상 판정 및 전체 플레이 통합이다.
+- 상세 명세: docs/PLAYER_TRAVEL_IMPLEMENTATION.md, docs/PLAYER_OPPORTUNITY_IMPLEMENTATION.md.
+- CI run 48981612233, commit 787e48f4c5b09de2f695a81d22a70a3ed488d6e8: **921 passed, 0 failed**; browser JavaScript syntax check passed.

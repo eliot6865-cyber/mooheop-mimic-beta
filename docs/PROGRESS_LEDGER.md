@@ -319,3 +319,11 @@
 - 인증 API와 기연/비밀 탐색 패널 UI 연결. 발견은 획득과 분리하며 보상 템플릿/비밀 정보를 자동 공개하지 않는다.
 - CI run 48981406924, commit 70e7c6747c2c576632744be739953a3cf70871c3: **921 passed, 0 failed**; browser JavaScript syntax check passed.
 - 상세 계약: docs/PLAYER_OPPORTUNITY_IMPLEMENTATION.md.
+
+
+
+## 2026-12-12 기연 발견 기능 및 readiness 상태 동기화
+
+- PlayerOpportunityActions를 신뢰된 서비스 패키지 공개 surface에 추가했다.
+- runtime readiness 설명에서 플레이어 이동·기연 현장 발견이 이미 연결된 사실을 반영하고, 남은 기연 조사/획득과 퀘스트 목표 판정을 분리했다.
+- CI run 48981612233, commit 787e48f4c5b09de2f695a81d22a70a3ed488d6e8: **921 passed, 0 failed**; browser JavaScript syntax check passed.
