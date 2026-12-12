@@ -237,7 +237,9 @@ def get_player_character_sheet(state: GameState) -> dict[str, Any]:
             "realm": player.realm,
             "realm_stage": player.realm_stage,
             "hp": player.hp,
+            "max_hp": player.max_hp,
             "mp": player.mp,
+            "max_mp": player.max_mp,
             "meridians_dantian": deepcopy(player.meridians_dantian),
         },
         "growth": {
