@@ -2600,3 +2600,36 @@ def test_canonical_clock_processes_message_delivery_information_sharing_and_oppo
     assert second_tick.opportunities[0].acquisition is not None
     assert second_tick.opportunities[0].acquisition.acquired_at_shijin == 2
     assert second_tick.world_tick_shijin == 2
+
+
+def test_reprocessing_the_same_due_tick_does_not_duplicate_npc_schedule_execution():
+    schedule = NpcScheduleRecord(
+        schedule_id="schedule-idempotent",
+        npc_id="npc-a",
+        due_at_shijin=0,
+        action_type="travel",
+        target_id="route-ab",
+        precondition_key="npc_ready",
+        execution_id="execution-idempotent",
+        event_id="event-idempotent",
+        result_id="travel-idempotent",
+    )
+    state = npc_state(schedule=schedule)
+    first = run_due_npc_schedules(
+        state,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": True},
+    )
+    repeated = run_due_npc_schedules(
+        first,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"npc_ready": True},
+    )
+
+    assert first.npc_schedules[0].status == "executed"
+    assert len(first.schedule_executions) == 1
+    assert len(first.npc_travels) == 1
+    assert len(first.events) == 2
+    assert repeated == first
