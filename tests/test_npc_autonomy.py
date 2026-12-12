@@ -2511,3 +2511,95 @@ def test_game_state_rejects_npc_acquisition_schedule_detached_from_acquisition_r
         GameState.model_validate({
             **started.model_dump(), "opportunities": tampered_opportunities,
         })
+
+
+def test_canonical_clock_processes_message_delivery_information_sharing_and_opportunity_discovery_in_order():
+    """All existing NPC knowledge and opportunity transitions share one clock loop."""
+    from app.services.information import create_information_transmission_plan
+
+    info = InformationRecord(
+        information_id="info-clock-loop",
+        subject_id="subject-clock-loop",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="비공개",
+        summary="NPC가 알고 있는 비밀 정보",
+        known_by=["npc-a"],
+    )
+    message = NpcMessageRecord(
+        message_id="message-clock-loop",
+        sender_id="npc-a",
+        recipient_id="player",
+        route_id="route-ab",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        information_ids=["info-clock-loop"],
+        sent_at_shijin=0,
+        arrival_at_shijin=1,
+        sent=True,
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-clock-loop",
+        location_id="place-a",
+        available_from_shijin=0,
+        expires_at_shijin=8,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(
+        message=message,
+        info=info,
+        opportunity=opportunity,
+        npc_location="place-a",
+        player_location="place-b",
+    )
+    npc_b = CharacterRecord(
+        character_id="npc-b",
+        name="NPC B",
+        location="place-a",
+        hp=100,
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [*state.npcs, npc_b.model_dump()],
+    })
+    state = create_information_transmission_plan(
+        state,
+        plan_id="plan-clock-loop",
+        transmission_id="transmission-clock-loop",
+        sender_id="npc-a",
+        recipient_id="npc-b",
+        source_information_id="info-clock-loop",
+        mode="정확전달",
+        plan_event_id="event-plan-clock-loop",
+        transmission_event_id="event-transmission-clock-loop",
+        occurred_at="서기 900년 1월 1일 자시",
+        current_shijin=0,
+    )
+
+    first_tick = advance_world_time_on_canonical_calendar(
+        state, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert first_tick.npc_messages[0].delivered_at_shijin == 1
+    assert "player" in next(
+        item for item in first_tick.information
+        if item.information_id == "info-clock-loop"
+    ).known_by
+    assert first_tick.information_transmission_plans[0].status == "전달"
+    assert "npc-b" in next(
+        item for item in first_tick.information
+        if item.information_id == "info-clock-loop"
+    ).known_by
+    assert not first_tick.opportunities[0].discoveries
+
+    second_tick = advance_world_time_on_canonical_calendar(
+        first_tick, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert second_tick.opportunities[0].discoveries[0].character_id == "npc-a"
+    assert second_tick.opportunities[0].discoveries[0].discovered_at_shijin == 2
+
+    third_tick = advance_world_time_on_canonical_calendar(
+        second_tick, elapsed_shijin=1, world_preconditions_by_tick={},
+    )
+    assert third_tick.opportunities[0].acquisition.character_id == "npc-a"
+    assert third_tick.opportunities[0].acquisition.acquired_at_shijin == 3
+    assert third_tick.world_tick_shijin == 3
