@@ -57,3 +57,12 @@
 - 컨테이너 시작 감독자의 초기 sidecar 호출 및 API 프로세스 기동 후 `GET /health` smoke test 통과.
 - 전체 Python 테스트에 NPC 혼인 퀘스트 연결, NPC 이동 도착 완료 판정, 검증 저장본 롤백 성공·거부, sidecar 주기 감독자 실행 테스트가 포함됐다.
 - 이 CI는 무료 호스팅 제공자의 영속 디스크, OAuth 비밀값, 실제 공개 URL, 실제 운영 계정의 지속성까지 검증하지 않는다.
+
+
+## 2026-12-13 서신 패널 최신 통합 CI
+
+- CI run `48993450791`, commit `2ff25d3803254896ebd3c0798836dbb8a1ced5ca`: **995 passed / 0 failed**.
+- Browser JavaScript syntax check passed.
+- Docker deployment image build passed.
+- Container startup and `GET /health` smoke test passed.
+- Added player-message privacy projection tests: only player-originated messages and actually delivered incoming messages are visible; private payloads unknown to the player and third-party messages are hidden.
