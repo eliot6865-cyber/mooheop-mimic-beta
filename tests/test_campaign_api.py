@@ -29,8 +29,9 @@ def test_runtime_readiness_does_not_claim_game_is_playable():
     assert payload["api"] == "ready"
     assert payload["gameplay_session"] == "not_ready"
     assert payload["playable_beta"] is False
-    assert "authenticated_account_identity" in payload["blockers"]
-    assert "player_read_api_session_binding" in payload["blockers"]
+    assert "authenticated_account_identity" not in payload["blockers"]
+    assert "player_read_api_session_binding" not in payload["blockers"]
+    assert "durable_session_action_commits" in payload["blockers"]
     assert "character_creation_rules_incomplete" in payload["blockers"]
     assert "gameplay_action_api_and_ui_integration" in payload["blockers"]
     assert "external_save_validator" in payload["blockers"]
@@ -350,7 +351,7 @@ def test_character_preview_marks_missing_weapon_affinity_and_unrolled_traits_unr
 
 def test_public_api_does_not_expose_unbound_player_or_session_actions():
     paths = {route.path for route in app.routes}
-    assert not any(path.startswith("/api/v1/player") for path in paths)
+    assert "/api/v1/player/view" in paths
     assert not any(path.startswith("/api/v1/session") for path in paths)
 
     mutating_routes = {
