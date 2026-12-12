@@ -92,3 +92,27 @@ def test_training_requires_known_talent_and_cannot_run_during_combat():
     with pytest.raises(ValueError, match="known talent"):
         actions.train("core_stat", "STR", elapsed_shijin=1, expected_world_tick=0)
     assert session.snapshot().world_tick_shijin == 0
+
+
+
+def test_training_api_calculates_xp_on_server_and_rejects_client_xp(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    import app.services.player_training_actions as training_module
+
+    session = training_session(talent="범부")
+    monkeypatch.setattr(main_module, "get_authenticated_game_session", lambda request: session)
+    monkeypatch.setattr(training_module.secrets, "randbelow", lambda upper: 99)
+    client = TestClient(main_module.app)
+    forged = client.post("/api/v1/player/actions/train", json={
+        "training_type": "core_stat", "target_id": "STR",
+        "elapsed_shijin": 1, "expected_world_tick": 0, "gained_xp": 999,
+    })
+    assert forged.status_code == 422
+    response = client.post("/api/v1/player/actions/train", json={
+        "training_type": "core_stat", "target_id": "STR",
+        "elapsed_shijin": 1, "expected_world_tick": 0,
+    })
+    assert response.status_code == 200
+    assert session.snapshot().player.xp["STR"] == 12
+    assert session.snapshot().world_tick_shijin == 1

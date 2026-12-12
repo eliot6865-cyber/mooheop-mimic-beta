@@ -205,3 +205,16 @@ def test_combat_panel_exposes_server_authoritative_actions_and_pending_response_
         assert endpoint in script
     assert 'value="evade"' in html
     assert 'value="stand"' in html
+
+
+
+def test_training_panel_exposes_target_and_duration_but_not_client_xp():
+    from pathlib import Path
+
+    html = (Path(__file__).parents[1] / "app" / "static" / "index.html").read_text()
+    script = (Path(__file__).parents[1] / "app" / "static" / "app.js").read_text()
+    assert 'id="training-controls"' in html
+    assert 'id="training-form"' in html
+    assert 'name="elapsed_shijin"' in html
+    assert "/api/v1/player/actions/train" in script
+    assert "gained_xp" not in html

@@ -62,6 +62,7 @@
   const familyCreateForm = document.getElementById("family-create-form");
   const familyCreateResult = document.getElementById("family-create-result");
   const combatControls = document.getElementById("combat-controls");
+  const trainingControls = document.getElementById("training-controls");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet.growth", "능력치·경험치·통찰"],
@@ -159,6 +160,7 @@
     currencyGiftControls.hidden = index !== 18;
     familyCreateControls.hidden = index !== 27;
     combatControls.hidden = index !== 11;
+    trainingControls.hidden = index !== 17 && index !== 3;
     helpPanelControls.hidden = index !== 28;
     if (index === 26) populateInformationShareOptions();
     if (index === 28) {
@@ -652,6 +654,41 @@
   wireCombatForm("combat-defense-form", "/api/v1/player/actions/combat/activate-defense", "능동 방어");
   wireCombatForm("combat-npc-turn-form", "/api/v1/player/actions/combat/npc-turn", "NPC 행동");
   wireCombatForm("combat-response-form", "/api/v1/player/actions/combat/respond", "피격 응답");
+
+
+  const trainingForm = document.getElementById("training-form");
+  trainingForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!playerReadModel || !trainingForm.reportValidity()) return;
+    const values = Object.fromEntries(new FormData(trainingForm).entries());
+    const payload = {
+      ...values,
+      elapsed_shijin: Number(values.elapsed_shijin),
+      expected_world_tick: playerReadModel.dashboard.world_clock.tick
+    };
+    if (!payload.technique_id) delete payload.technique_id;
+    const submit = trainingForm.querySelector("button[type='submit']");
+    const resultNode = document.getElementById("training-action-result");
+    submit.disabled = true;
+    resultNode.textContent = "수련 시간과 NPC 세계 행동을 함께 처리하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/player/actions/train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      playerReadModel = result.player;
+      resultNode.textContent = `${result.elapsed_shijin}시진 수련을 마쳤습니다. XP와 판정 기록은 수련 사건에서 확인하세요.`;
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      resultNode.textContent = `수련 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
 
   const pendingTitle = document.querySelector(".data-pending h3");
   const pendingText = document.querySelector(".data-pending p");

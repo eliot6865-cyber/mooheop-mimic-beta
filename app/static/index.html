@@ -151,6 +151,27 @@
           </form>
           <p id="combat-action-result" class="pending-footnote" role="status">현재 전투 상태를 확인한 뒤 행동을 선택하세요.</p>
         </section>
+        <section id="training-controls" class="preview-card" hidden>
+          <h4>수련</h4>
+          <p>수련 시간과 대상만 선택합니다. XP와 수련 성과는 재능·시진별 서버 판정으로 결정됩니다.</p>
+          <form id="training-form">
+            <label>수련 종류
+              <select name="training_type" required>
+                <option value="core_stat">핵심 능력치</option>
+                <option value="martial_art">무공 전체 숙련</option>
+                <option value="technique">개별 초식 숙련</option>
+                <option value="insight">통찰 영역</option>
+                <option value="meridian">경맥</option>
+                <option value="dantian">단전</option>
+              </select>
+            </label>
+            <label>대상 ID <input name="target_id" type="text" maxlength="128" required></label>
+            <label>초식 ID (개별 초식 수련 시) <input name="technique_id" type="text" maxlength="128"></label>
+            <label>수련 시간 (시진) <input name="elapsed_shijin" type="number" min="1" max="12" value="1" required></label>
+            <button type="submit" class="preview-submit">수련 실행</button>
+          </form>
+          <p id="training-action-result" class="pending-footnote" role="status">수련할 대상을 선택하세요.</p>
+        </section>
         <div id="family-create-controls" class="preview-card" hidden>
           <h4>가문 창설</h4>
           <p>현재 로그인한 플레이어가 창설자이자 초대 가주가 됩니다. 혼인·후계·상속은 별도 조건과 기록을 따릅니다.</p>
