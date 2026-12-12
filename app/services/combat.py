@@ -10,6 +10,7 @@ from app.domain.models import (
     GameState,
 )
 from app.services.encumbrance import calculate_encumbrance
+from app.services.injury_adjudication import adjudicate_combat_injury
 from app.rules.character import (
     resolve_constitution_martial_affinity,
     resolve_yin_yang_martial_affinity,
@@ -168,6 +169,8 @@ def start_combat_encounter(
     location_id: str,
     occurred_at: str,
     current_shijin: int,
+    injury_roll: int | None = None,
+    body_part_roll: int | None = None,
 ) -> GameState:
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
         raise ValueError("combat start time must match the current world clock")
@@ -660,6 +663,22 @@ def resolve_attack_action(
             active_defenses[target_id] = active_defense
     updated_attacker = attacker.model_copy(update={"mp": remaining_attacker_mp})
     updated_target = target.model_copy(update={"hp": max(0, target.hp - damage)})
+    injury_event = None
+    if damage > 0 and injury_roll is not None and body_part_roll is not None:
+        updated_target, injury_event = adjudicate_combat_injury(
+            updated_target,
+            damage=damage,
+            critical=resolution.attack.critical,
+            injury_roll=injury_roll,
+            body_part_roll=body_part_roll,
+            action_id=action_id,
+            combat_event_id=event_id,
+            occurred_at=occurred_at,
+            occurred_at_shijin=current_shijin,
+            location=encounter.location_id,
+            attacker_id=attacker_id if False else actor_id,
+            attacker_name=attacker.name,
+        )
     player, npcs = _replace_character(state, updated_attacker)
     intermediate = GameState.model_validate({
         **state.model_dump(),
@@ -756,7 +775,11 @@ def resolve_attack_action(
             for item in intermediate.combat_encounters
         ],
         "combat_actions": [*intermediate.combat_actions, action.model_dump()],
-        "events": [*intermediate.events, event.model_dump()],
+        "events": [
+            *intermediate.events,
+            *([injury_event.model_dump()] if injury_event is not None else []),
+            event.model_dump(),
+        ],
     })
     return _advance_combat_round_statuses(updated_state, previous_encounter=encounter, updated_encounter=updated_encounter, occurred_at=occurred_at)
 
