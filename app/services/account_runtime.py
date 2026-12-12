@@ -296,6 +296,16 @@ class AccountSessionRegistry:
                 "last_validated_at": record.last_validated_at,
                 "validation_result": record.validation_result,
                 "rollback_save_id": record.rollback_save_id,
+                "player_deceased": bool(
+                    record.state.player is not None
+                    and (
+                        record.state.player.life_status == "사망"
+                        or (
+                            isinstance(record.state.player.life_status, dict)
+                            and record.state.player.life_status.get("status") == "사망"
+                        )
+                    )
+                ),
             }
             for record in self._store.list_saves(account)
         ]

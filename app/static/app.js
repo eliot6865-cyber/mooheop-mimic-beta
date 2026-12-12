@@ -76,6 +76,12 @@
   const familyCreateResult = document.getElementById("family-create-result");
   const combatControls = document.getElementById("combat-controls");
   const trainingControls = document.getElementById("training-controls");
+  const playerDeathControls = document.getElementById("player-death-controls");
+  const playerDeathEndButton = document.getElementById("player-death-end");
+  const playerDeathRestoreButton = document.getElementById("player-death-restore");
+  const playerDeathResult = document.getElementById("player-death-result");
+  let playerGameEnded = false;
+  let playerDeathRestoreBusy = false;
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet.growth", "능력치·경험치·통찰"],
@@ -230,6 +236,18 @@
   function renderPlayerPanel(index) {
     if (!playerReadModel && index !== 16 && index !== 28) return;
     const entry = playerPanelData[index];
+    if (playerGameEnded) {
+      playerDataTitle.textContent = "플레이 종료";
+      playerDataDescription.textContent = "이번 플레이는 종료되었습니다. 저장본 복원 없이 게임 진행은 재개되지 않습니다.";
+      playerDataContent.textContent = "주인공 사망에 따라 플레이를 종료했습니다.";
+      playerDeathControls.hidden = true;
+      [helpPanelControls, combatControls, trainingControls, playerRecoveryControls,
+        playerTravelControls, playerOpportunityControls, questAcceptControls,
+        questCompleteControls, questClaimControls, informationShareControls,
+        currencyGiftControls, familyCreateControls].forEach(node => { if (node) node.hidden = true; });
+      playerDataPanel.hidden = false;
+      return;
+    }
     playerDataTitle.textContent = panels[index][0];
     playerRecoveryControls.hidden = index !== 21;
     playerTravelControls.hidden = index !== 19;
@@ -243,8 +261,22 @@
     familyCreateControls.hidden = index !== 27;
     combatControls.hidden = index !== 11;
     trainingControls.hidden = index !== 17 && index !== 3;
+    playerDeathControls.hidden = true;
     helpPanelControls.hidden = index !== 28;
     if (index === 26) populateInformationShareOptions();
+    if (playerReadModel?.player_death?.is_dead) {
+      playerDataTitle.textContent = "주인공 사망";
+      playerDataDescription.textContent = "사망이 확정되었습니다. 자동 승계는 없으며, 플레이 종료 또는 사망 이전의 가장 최근 검증 저장본 복원을 선택해야 합니다.";
+      playerDataContent.textContent = JSON.stringify(playerReadModel.player_death, null, 2);
+      [helpPanelControls, combatControls, trainingControls, playerRecoveryControls,
+        playerTravelControls, playerOpportunityControls, questAcceptControls,
+        questCompleteControls, questClaimControls, informationShareControls,
+        currencyGiftControls, familyCreateControls].forEach(node => { if (node) node.hidden = true; });
+      playerDeathControls.hidden = false;
+      playerDeathRestoreButton.disabled = playerDeathRestoreBusy;
+      playerDataPanel.hidden = false;
+      return;
+    }
     if (index === 28) {
       playerDataTitle.textContent = panels[index][0];
       playerDataDescription.textContent = "전투·성장·무공·지도 분야별 바로가기를 제공합니다. 실제 기록과 규칙은 각 패널에서 확인합니다.";
@@ -792,6 +824,53 @@
     }
   });
 
+
+  playerDeathEndButton.addEventListener("click", () => {
+    playerGameEnded = true;
+    renderPlayerPanel(currentPanelIndex);
+  });
+
+  playerDeathRestoreButton.addEventListener("click", async () => {
+    if (!playerReadModel?.player_death?.is_dead || playerDeathRestoreBusy) return;
+    playerDeathRestoreBusy = true;
+    playerDeathRestoreButton.disabled = true;
+    playerDeathResult.textContent = "계정 저장본 중 사망 이전의 가장 최근 검증 완료본을 확인하고 있습니다...";
+    try {
+      const savesResponse = await fetch("/api/v1/player/saves", {
+        headers: { Accept: "application/json" }, credentials: "same-origin"
+      });
+      const savesPayload = await savesResponse.json();
+      if (!savesResponse.ok) throw new Error(savesPayload.detail || "저장본 목록을 불러오지 못했습니다.");
+      const eligible = (savesPayload.saves || [])
+        .filter(save => save.validation_result === "검증 통과" && save.player_deceased !== true)
+        .sort((a, b) => b.save_version - a.save_version);
+      const target = eligible[0];
+      if (!target) throw new Error("사망 이전의 검증 완료 저장본이 없습니다. 외부 검증이 완료된 저장본이 있어야 복원할 수 있습니다.");
+      const rollbackResponse = await fetch(`/api/v1/player/saves/${encodeURIComponent(target.save_id)}/rollback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ expected_world_tick: playerReadModel.dashboard.world_clock.tick })
+      });
+      const rollbackPayload = await rollbackResponse.json();
+      if (!rollbackResponse.ok) throw new Error(rollbackPayload.detail || "저장본 복원에 실패했습니다.");
+      const viewResponse = await fetch("/api/v1/player/view", {
+        headers: { Accept: "application/json" }, credentials: "same-origin"
+      });
+      const restoredView = await viewResponse.json();
+      if (!viewResponse.ok) throw new Error(restoredView.detail || "복원된 플레이 상태를 불러오지 못했습니다.");
+      if (restoredView.player_death?.is_dead) throw new Error("선택한 저장본에도 사망 상태가 기록되어 있어 플레이를 재개할 수 없습니다.");
+      playerReadModel = restoredView;
+      playerGameEnded = false;
+      playerDeathResult.textContent = `저장본 ${target.save_id} (버전 ${target.save_version})으로 복원했습니다.`;
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      playerDeathResult.textContent = `복원할 수 없습니다: ${error.message}`;
+    } finally {
+      playerDeathRestoreBusy = false;
+      playerDeathRestoreButton.disabled = false;
+    }
+  });
 
   function wireCombatForm(formId, endpoint, resultLabel) {
     const form = document.getElementById(formId);

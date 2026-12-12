@@ -286,3 +286,14 @@ def test_world_status_panel_shows_only_public_world_context():
     assert "public_factions: playerReadModel.faction_codex || []" in script
     assert "public_npc_profiles: playerReadModel.character_codex || []" in script
     assert "NPC 비공개 이동과 세력 내부 동향은 노출하지 않습니다." in script
+
+def test_player_death_ui_offers_end_or_latest_predeath_verified_rollback():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert 'id="player-death-controls"' in page.text
+    assert 'id="player-death-end"' in page.text
+    assert 'id="player-death-restore"' in page.text
+    assert 'save.player_deceased !== true' in script.text
+    assert '"/api/v1/player/saves"' in script.text
+    assert '/rollback' in script.text
+    assert 'playerReadModel?.player_death?.is_dead' in script.text

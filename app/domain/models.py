@@ -2093,14 +2093,14 @@ class GameState(CanonicalModel):
             travel.npc_id for travel in self.npc_travels if travel.status == "이동중"
         }
         for death in self.deaths:
-            if death.character_id in active_travel_npc_ids:
+            if death.character_id in npc_ids and death.character_id in active_travel_npc_ids:
                 raise ValueError(f"deceased NPC {death.character_id} cannot have active travel")
             character = characters.get(death.character_id)
             event = event_by_id.get(death.event_id)
-            if death.character_id not in npc_ids or character is None:
-                raise ValueError(f"death {death.death_id} references an unknown NPC")
+            if character is None:
+                raise ValueError(f"death {death.death_id} references an unknown character")
             if not isinstance(character.life_status, dict) or character.life_status.get("status") != "사망":
-                raise ValueError(f"death {death.death_id} is not reflected in NPC life status")
+                raise ValueError(f"death {death.death_id} is not reflected in character life status")
             if (
                 character.life_status.get("cause") != death.cause
                 or character.life_status.get("died_at_shijin") != death.occurred_at_shijin
@@ -2120,6 +2120,8 @@ class GameState(CanonicalModel):
             ):
                 raise ValueError(f"death {death.death_id} has an invalid death event")
             if death.inherited_by is not None:
+                if self.player is not None and death.character_id == self.player.character_id:
+                    raise ValueError("player death cannot trigger automatic inheritance")
                 heir = characters.get(death.inherited_by)
                 eligible_family_members = {
                     member_id
@@ -2133,13 +2135,13 @@ class GameState(CanonicalModel):
                     or death.inherited_by not in eligible_family_members
                 ):
                     raise ValueError(f"death {death.death_id} has an invalid inheritance recipient")
-        for character in self.npcs:
+        for character in all_characters:
             if (
                 isinstance(character.life_status, dict)
                 and character.life_status.get("status") == "사망"
                 and character.character_id not in deaths_by_character
             ):
-                raise ValueError(f"NPC {character.character_id} has death status without a death record")
+                raise ValueError(f"character {character.character_id} has death status without a death record")
         return self
 
 

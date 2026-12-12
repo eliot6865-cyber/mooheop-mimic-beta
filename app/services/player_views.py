@@ -620,6 +620,35 @@ def get_player_messages(state: GameState) -> list[dict[str, Any]]:
     return sorted(result, key=lambda item: (item["sent_at_shijin"], item["message_id"]))
 
 
+def get_player_death_status(state: GameState) -> dict[str, Any] | None:
+    """Expose only the authenticated player's own confirmed death record."""
+    player_id = _require_player(state)
+    death = next((item for item in state.deaths if item.character_id == player_id), None)
+    life_status = state.player.life_status
+    is_dead = (
+        life_status == "사망"
+        or (isinstance(life_status, dict) and life_status.get("status") == "사망")
+        or death is not None
+    )
+    if not is_dead:
+        return None
+    return {
+        "is_dead": True,
+        "cause": death.cause if death is not None else (
+            life_status.get("cause") if isinstance(life_status, dict) else "사망"
+        ),
+        "occurred_at_shijin": death.occurred_at_shijin if death is not None else (
+            life_status.get("died_at_shijin") if isinstance(life_status, dict) else None
+        ),
+        "event_id": death.event_id if death is not None else (
+            life_status.get("event_id") if isinstance(life_status, dict) else None
+        ),
+        "death_id": death.death_id if death is not None else None,
+        "automatic_inheritance": False,
+        "available_choices": ["end_run", "rollback_latest_verified_save"],
+    }
+
+
 def get_player_read_model(state: GameState) -> dict[str, Any]:
     """Assemble the supported read-only player console from one validated state."""
     player_id = _require_player(state)
@@ -640,6 +669,7 @@ def get_player_read_model(state: GameState) -> dict[str, Any]:
         and event.information_visibility != "비공개"
     ]
     return {
+        "player_death": get_player_death_status(state),
         "dashboard": get_player_dashboard(state),
         "character_sheet": get_player_character_sheet(state),
         "inventory": get_player_inventory(state),
@@ -684,4 +714,5 @@ __all__ = [
     "get_player_combat_history",
     "get_player_combat_preparation",
     "get_player_read_model",
+    "get_player_death_status",
 ]

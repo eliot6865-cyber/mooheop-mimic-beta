@@ -13,6 +13,8 @@ from app.domain.models import (
     TechniqueRecord,
 )
 from app.domain.npc_models import NpcMessageRecord, TravelRouteRecord, TravelSegmentRecord
+from app.domain.calendar import format_world_datetime
+from app.services.life import record_player_death
 from app.services.player_views import (
     get_player_dashboard,
     get_player_character_sheet,
@@ -1306,3 +1308,26 @@ def test_combat_preparation_shows_active_player_encounter_and_only_known_opponen
     assert active["opponents"][0]["known_information"][0]["summary"] == "상대는 검술을 익혔다는 소문"
     assert "hidden-opponent-secret" not in str(preparation)
     assert "999" not in str(preparation)
+
+def test_player_read_model_exposes_only_own_confirmed_death_and_choices():
+    state = base_state()
+    event = EventRecord(
+        event_id="player-death-event",
+        occurred_at=format_world_datetime(state.world_tick_shijin),
+        location="장안",
+        cause="전투 중 치명상",
+        related_entities=["player"],
+        event_type="사망",
+        result="전투 중 치명상",
+    )
+    dead = record_player_death(
+        state, death_id="player-death", cause="전투 중 치명상",
+        event=event, current_shijin=state.world_tick_shijin,
+    )
+    view = get_player_read_model(dead)
+    assert view["player_death"]["is_dead"] is True
+    assert view["player_death"]["cause"] == "전투 중 치명상"
+    assert view["player_death"]["available_choices"] == [
+        "end_run", "rollback_latest_verified_save"
+    ]
+    assert view["player_death"]["automatic_inheritance"] is False

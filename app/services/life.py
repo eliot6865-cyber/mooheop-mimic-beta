@@ -353,4 +353,80 @@ def advance_character_ages(
     })
 
 
-__all__ = ["advance_character_ages", "record_npc_death"]
+def record_player_death(
+    state: GameState,
+    *,
+    death_id: str,
+    cause: str,
+    event: EventRecord,
+    current_shijin: int,
+) -> GameState:
+    """Record a narratively confirmed player death; HP zero alone is not enough.
+
+    Player death deliberately creates no automatic heir or estate transfer.
+    The player-facing flow offers ending the run or rolling back to the latest
+    eligible verified save.
+    """
+    if (
+        isinstance(current_shijin, bool)
+        or not isinstance(current_shijin, int)
+        or current_shijin != state.world_tick_shijin
+    ):
+        raise ValueError("player death must use the current world clock")
+    if state.player is None:
+        raise ValueError("player death requires an existing player character")
+    if not isinstance(death_id, str) or not death_id.strip():
+        raise ValueError("death_id must be a non-empty string")
+    if not isinstance(cause, str) or not cause.strip():
+        raise ValueError("death cause must be a non-empty string")
+    if any(record.death_id == death_id for record in state.deaths):
+        raise ValueError("death ID already exists")
+    if any(record.character_id == state.player.character_id for record in state.deaths):
+        raise ValueError("player already has a death record")
+    if (
+        state.player.life_status == "사망"
+        or (isinstance(state.player.life_status, dict) and state.player.life_status.get("status") == "사망")
+    ):
+        raise ValueError("player is already deceased")
+    if any(
+        encounter.status == "진행중" and state.player.character_id in encounter.participant_ids
+        for encounter in state.combat_encounters
+    ):
+        raise ValueError("player death must be resolved after the active encounter ends")
+    if (
+        not isinstance(event, EventRecord)
+        or event.event_type != "사망"
+        or event.result != cause
+        or state.player.character_id not in event.related_entities
+        or event.event_id in {item.event_id for item in state.events}
+        or event.occurred_at != format_world_datetime(current_shijin)
+        or event.location != _location_id(state.player.location)
+    ):
+        raise ValueError("player death requires a matching current-time death event")
+    death = DeathRecord(
+        death_id=death_id,
+        character_id=state.player.character_id,
+        cause=cause,
+        occurred_at_shijin=current_shijin,
+        event_id=event.event_id,
+        inherited_by=None,
+    )
+    player = CharacterRecord.model_validate({
+        **state.player.model_dump(),
+        "hp": 0,
+        "life_status": {
+            "status": "사망",
+            "cause": cause,
+            "died_at_shijin": current_shijin,
+            "event_id": event.event_id,
+        },
+    })
+    return GameState.model_validate({
+        **state.model_dump(),
+        "player": player.model_dump(),
+        "deaths": [*state.deaths, death.model_dump()],
+        "events": [*state.events, event.model_dump()],
+    })
+
+
+__all__ = ["advance_character_ages", "record_npc_death", "record_player_death"]

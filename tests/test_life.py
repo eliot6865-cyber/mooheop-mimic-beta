@@ -4,7 +4,7 @@ from datetime import datetime
 from app.domain.calendar import START_DATETIME, format_world_datetime
 from app.domain.models import CharacterRecord, EventRecord, GameState
 from app.services.family import create_family, record_childbirth, record_marriage
-from app.services.life import advance_character_ages, record_npc_death
+from app.services.life import advance_character_ages, record_npc_death, record_player_death
 
 
 def test_calendar_age_progression_uses_real_gregorian_anniversary():
@@ -387,3 +387,48 @@ def test_multiple_family_lines_with_different_heirs_do_not_arbitrarily_transfer_
     assert updated.deaths[0].inherited_by is None
     assert deceased.currency_wen == 700
     assert {family.head_id for family in updated.families} == {"heir-one", "heir-two"}
+
+def test_player_death_requires_explicit_narrative_resolution_and_does_not_inherit():
+    state = GameState(
+        player=CharacterRecord(
+            character_id="player", name="주인공", hp=50, max_hp=50,
+            location="장안", currency_wen=500,
+        ),
+        world_tick_shijin=0,
+    )
+    event = EventRecord(
+        event_id="player-death-event",
+        occurred_at=format_world_datetime(0),
+        location="장안",
+        cause="최후의 일격",
+        related_entities=["player"],
+        event_type="사망",
+        result="최후의 일격",
+    )
+    dead = record_player_death(
+        state, death_id="player-death", cause="최후의 일격",
+        event=event, current_shijin=0,
+    )
+    assert state.player.hp == 50
+    assert dead.player.hp == 0
+    assert dead.player.life_status["status"] == "사망"
+    assert dead.deaths[0].character_id == "player"
+    assert dead.deaths[0].inherited_by is None
+    assert dead.events[-1].event_id == "player-death-event"
+
+
+def test_player_death_rejects_hp_zero_without_a_matching_death_event():
+    state = GameState(
+        player=CharacterRecord(character_id="player", name="주인공", hp=0, location="장안"),
+        world_tick_shijin=0,
+    )
+    event = EventRecord(
+        event_id="wrong-death-event", occurred_at=format_world_datetime(0),
+        location="장안", event_type="부상", result="전투 불능",
+        related_entities=["player"],
+    )
+    with pytest.raises(ValueError, match="matching current-time death event"):
+        record_player_death(
+            state, death_id="player-death", cause="사망",
+            event=event, current_shijin=0,
+        )
