@@ -104,3 +104,14 @@ def test_character_setup_supports_preset_and_direct_draft_modes():
         assert f'name="{field}"' in script.text
     assert "정합성 확인 대기" in script.text
     assert "캐릭터 생성 및 캠페인 변경 없음" in script.text
+
+
+
+def test_player_console_has_manual_refresh_and_canonical_time_actions():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert 'id="refresh-player-view"' in page.text
+    assert 'id="advance-world-time"' in page.text
+    assert 'fetch("/api/v1/player/view"' in script.text
+    assert 'fetch("/api/v1/player/actions/advance-time"' in script.text
+    assert "플레이 상태를 새로 불러왔습니다." in script.text
