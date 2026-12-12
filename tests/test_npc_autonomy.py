@@ -3226,3 +3226,100 @@ def test_canonical_world_clock_completes_multi_hop_npc_opportunity_journey():
     )
     assert result.acquisition is not None
     assert result.acquisition.character_id == "npc-a"
+
+
+def test_npc_opportunity_route_choice_prefers_time_then_distance_deterministically():
+    from app.domain.calendar import format_world_datetime
+
+    slow_short = TravelRouteRecord(
+        route_id="route-slow-short",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        segments=[
+            TravelSegmentRecord(
+                origin_location_id="place-a",
+                destination_location_id="place-b",
+                distance_li=Decimal("10"),
+                travel_time_shijin=3,
+                travel_mode="도보",
+            )
+        ],
+    )
+    fast_short = TravelRouteRecord(
+        route_id="route-fast-short",
+        origin_location_id="place-a",
+        destination_location_id="place-b",
+        segments=[
+            TravelSegmentRecord(
+                origin_location_id="place-a",
+                destination_location_id="place-b",
+                distance_li=Decimal("80"),
+                travel_time_shijin=2,
+                travel_mode="도보",
+            )
+        ],
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="route-choice-opportunity",
+        location_id="place-b",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="route-choice-info",
+        subject_id="route-choice-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="기연 위치 정보",
+        known_by=["npc-a"],
+    )
+    initial = npc_state(opportunity=opportunity, info=public_info, npc_location="place-a")
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "travel_routes": [
+            route_record().model_dump(),
+            slow_short.model_dump(),
+            fast_short.model_dump(),
+        ],
+    })
+
+    generated = generate_npc_opportunity_goals(
+        state,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+    )
+
+    assert generated.npc_goals[0].target_id == "route-fast-short"
+
+
+def test_npc_does_not_invent_a_route_to_a_known_remote_opportunity():
+    opportunity = OpportunityRecord(
+        opportunity_id="unreachable-opportunity",
+        location_id="place-c",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="unreachable-opportunity-info",
+        subject_id="unreachable-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="경로가 없는 기연 위치",
+        known_by=["npc-a"],
+    )
+    initial = npc_state(opportunity=opportunity, info=public_info, npc_location="place-a")
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "travel_routes": [],
+    })
+
+    unchanged = generate_npc_opportunity_goals(
+        state,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+    )
+
+    assert unchanged.npc_goals == []
+    assert unchanged.events == state.events
