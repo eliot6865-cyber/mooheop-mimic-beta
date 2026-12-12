@@ -130,11 +130,15 @@ def get_player_quest_journal(state: GameState) -> list[dict[str, Any]]:
 
 
 def get_player_relationships(state: GameState) -> list[dict[str, Any]]:
-    """Return relationship records in which the player is one of the two parties."""
+    """Return only the player's own directed relationship assessments.
+
+    NPC-to-player records can contain private internal feelings and are not
+    disclosed merely because the player is the target of that relationship.
+    """
     player_id = _require_player(state)
     return [
         _json(item) for item in state.relationships
-        if player_id in {item.subject_id, item.target_id}
+        if item.subject_id == player_id
     ]
 
 

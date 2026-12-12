@@ -148,7 +148,7 @@ def test_known_information_hides_private_records_not_known_by_player():
     assert {item["information_id"] for item in known} == {"public", "known-private"}
 
 
-def test_relationship_view_contains_only_records_involving_player():
+def test_relationship_view_hides_npc_internal_feelings_about_the_player():
     state = base_state()
     state = GameState.model_validate({
         **state.model_dump(),
@@ -160,7 +160,7 @@ def test_relationship_view_contains_only_records_involving_player():
     })
     relationships = get_player_relationships(state)
     assert {(item["subject_id"], item["target_id"]) for item in relationships} == {
-        ("player", "npc"), ("npc", "player")
+        ("player", "npc")
     }
 
 
