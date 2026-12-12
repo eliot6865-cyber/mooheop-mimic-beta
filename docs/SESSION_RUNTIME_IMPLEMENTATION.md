@@ -38,6 +38,8 @@
 - `GameSession.apply_and_save` validates an ordinary action, asks a trusted record factory for metadata around the exact candidate state, appends that snapshot to SQLite, and only then replaces the active in-memory state.
 - `GameSession.advance_time_and_save` applies the same ordering to canonical world-clock advancement and NPC/world scheduled processing.
 - If the transition, GameState validation, SaveRecord validation, snapshot equality check, or SQLite append fails, the live session remains unchanged.
-- The record factory receives a detached candidate snapshot. Save validation status remains caller-supplied; these methods do not execute or impersonate the external validator and never mark a save as verified.
+- The record factory receives a detached candidate snapshot. These methods do not execute or impersonate the external validator and never mark a save as verified.
+
+- Newly persisted transition snapshots are restricted to `미검증`, `미연결`, or `검증 대기`; a caller cannot attach a fabricated `검증 통과`, `검증 거부`, or `롤백 완료` result to this path.
 - These are trusted server-side primitives. The application must authenticate the account and select its session before passing `account_id`; no public HTTP route is added.
 - Regression tests cover successful action persistence, duplicate save IDs, mismatched record snapshots, canonical time persistence, and preservation of the in-memory state on failure.
