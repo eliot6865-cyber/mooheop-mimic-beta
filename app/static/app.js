@@ -929,6 +929,9 @@
     Object.entries(result.core_stats).forEach(([key, value]) => {
       lines.push(`- ${statLabels[key] || key}: ${value.value} (D100 ${value.roll})`);
     });
+    if (result.background) {
+      lines.push("", `시작 배경: ${result.background.label}`, `출신/시작 위치: ${result.background.origin} · ${result.background.starting_location}`);
+    }
     if (result.weapon_affinity) {
       const modifier = result.weapon_affinity.modifier;
       lines.push(
@@ -955,10 +958,11 @@
     if (result.hp_preview) {
       lines.push(
         "",
-        "HP 계산 참고 (최종 HP 아님)",
-        `STA 반영분: +${result.hp_preview.sta_component}`,
-        `미확정 보정 전 기준값: ${result.hp_preview.base_before_unresolved_bonuses}`,
-        `미확정 보정: ${result.hp_preview.unresolved_components.join(", ")}`
+        "초기 자원 계산",
+        `초기 경지: ${result.hp_preview.initial_realm} ${result.hp_preview.initial_substage}`,
+        `최대 HP: ${result.hp_preview.final_max_hp} (STA 반영 +${result.hp_preview.sta_component})`,
+        `최대 MP: ${result.hp_preview.final_max_mp}`,
+        `경맥/단전 용량: ${result.hp_preview.meridian_capacity}/${result.hp_preview.dantian_capacity}`
       );
     }
     if (result.unclassified_rolls && Object.keys(result.unclassified_rolls).length) {
@@ -1081,7 +1085,7 @@
       const response = await fetch("/api/v1/character/roll-preview/random", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ weapon_type: weaponType })
+        body: JSON.stringify({ weapon_type: weaponType, background_id: backgroundSelect.value })
       });
       const result = await response.json();
       if (!response.ok) {
@@ -1123,6 +1127,7 @@
         SENSE: Number(values.get("SENSE"))
       },
       weapon_type: String(values.get("weapon_type")).trim(),
+      background_id: backgroundSelect.value || undefined,
       weapon_affinity_roll: Number(values.get("weapon_affinity_roll")),
       constitution_roll: Number(values.get("constitution_roll")),
       yin_yang_roll: Number(values.get("yin_yang_roll"))
