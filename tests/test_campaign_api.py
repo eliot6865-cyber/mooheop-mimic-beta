@@ -927,5 +927,4 @@ def test_quest_item_reward_claim_ui_is_connected_and_does_not_accept_reward_valu
     assert 'id="quest-claim-form"' in page.text
     assert "정본 물품 보상 수령" in page.text
     assert "/api/v1/player/actions/claim-quest-item-reward" in script.text
-    assert "total_quantity" not in script.text
-    assert "item_id" not in script.text
+    assert 'body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })' in script.text
