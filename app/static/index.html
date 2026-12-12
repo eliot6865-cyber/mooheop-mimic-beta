@@ -80,8 +80,30 @@
               <label>나이 <input name="age" type="number" min="0" step="1" required></label>
               <label>성별 <input name="gender" type="text" maxlength="40" required></label>
             </div>
-            <button type="submit" class="preview-submit" id="campaign-create-submit">선택한 배경으로 캐릭터 생성</button>
+            <button type="submit" class="preview-submit" id="campaign-create-submit">서버 주사위로 생성 초안 저장</button>
           </form>
+          <div id="character-draft-controls" class="preview-card" hidden>
+            <h4>캐릭터 생성 초안</h4>
+            <p>서버가 굴린 결과는 계정 세션에 저장됩니다. 서로 다른 항목 최대 2개까지 한 번씩 재굴림한 뒤 확정할 수 있습니다.</p>
+            <label>재굴림 항목
+              <select id="character-reroll-field">
+                <option value="talent_roll">재능</option>
+                <option value="STR">근력 STR</option>
+                <option value="AGI">민첩 AGI</option>
+                <option value="STA">체력 STA</option>
+                <option value="DUR">내구 DUR</option>
+                <option value="SENSE">감각 SENSE</option>
+                <option value="weapon_affinity_roll">무기 적성</option>
+                <option value="constitution_roll">체질 D1000</option>
+                <option value="yin_yang_roll">음양 성향</option>
+              </select>
+            </label>
+            <div class="preview-actions">
+              <button type="button" id="character-reroll-button" class="preview-submit">선택 항목 재굴림</button>
+              <button type="button" id="character-confirm-button" class="preview-submit">이 결과로 캐릭터 확정</button>
+            </div>
+            <p id="character-draft-status" class="pending-footnote" role="status"></p>
+          </div>
           <pre id="campaign-create-result" class="preview-result" aria-live="polite">로그인 후 캐릭터를 생성할 수 있습니다.</pre>
         </div>
         <div class="preview-card">

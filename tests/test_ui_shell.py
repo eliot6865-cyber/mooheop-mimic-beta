@@ -218,3 +218,14 @@ def test_training_panel_exposes_target_and_duration_but_not_client_xp():
     assert 'name="elapsed_shijin"' in html
     assert "/api/v1/player/actions/train" in script
     assert "gained_xp" not in html
+
+def test_character_creation_ui_exposes_saved_draft_reroll_and_confirm_controls():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert page.status_code == 200
+    assert 'id="character-draft-controls"' in page.text
+    assert 'id="character-reroll-field"' in page.text
+    assert 'id="character-reroll-button"' in page.text
+    assert 'id="character-confirm-button"' in page.text
+    assert "/api/v1/character-creation/draft/reroll" in script.text
+    assert "/api/v1/character-creation/confirm" in script.text

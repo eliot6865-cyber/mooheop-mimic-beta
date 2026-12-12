@@ -232,6 +232,12 @@
   const campaignCreateForm = document.getElementById("campaign-create-form");
   const campaignCreateResult = document.getElementById("campaign-create-result");
   const campaignCreateSubmit = document.getElementById("campaign-create-submit");
+  const characterDraftControls = document.getElementById("character-draft-controls");
+  const characterRerollField = document.getElementById("character-reroll-field");
+  const characterRerollButton = document.getElementById("character-reroll-button");
+  const characterConfirmButton = document.getElementById("character-confirm-button");
+  const characterDraftStatus = document.getElementById("character-draft-status");
+  let characterCreationDraft = null;
   let startingBackgrounds = [];
   function renderStartingBackground() {
     const selected = startingBackgrounds.find(item => item.background_id === backgroundSelect.value);
@@ -319,7 +325,20 @@
         renderPlayerPanel(0);
       } else if (playerResponse.status === 409) {
         campaignCreateCard.hidden = false;
-        accountStatus.textContent = "카카오 계정 연결됨 · 첫 캐릭터 생성 가능";
+        const draftResponse = await fetch("/api/v1/character-creation/draft", {
+          headers: { Accept: "application/json" }, credentials: "same-origin"
+        });
+        if (draftResponse.ok) {
+          const draftPayload = await draftResponse.json();
+          if (draftPayload.draft) {
+            displayCharacterCreationDraft(draftPayload);
+            accountStatus.textContent = "카카오 계정 연결됨 · 저장된 캐릭터 생성 초안 불러옴";
+          } else {
+            accountStatus.textContent = "카카오 계정 연결됨 · 첫 캐릭터 생성 가능";
+          }
+        } else {
+          accountStatus.textContent = "카카오 계정 연결됨 · 캐릭터 생성 초안 조회 실패";
+        }
       } else if (playerResponse.status === 503) {
         campaignCreateCard.hidden = true;
         accountStatus.textContent = "저장본 복원 검증 대기 · 저장 목록 확인 가능";
@@ -349,7 +368,7 @@
     campaignCreateSubmit.disabled = true;
     campaignCreateResult.textContent = "서버에서 캐릭터를 생성하고 있습니다...";
     try {
-      const response = await fetch("/api/v1/campaign/initialize", {
+      const response = await fetch("/api/v1/character-creation/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         credentials: "same-origin",
@@ -359,14 +378,8 @@
       if (!response.ok) {
         throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
       }
-      playerReadModel = result.player;
-      campaignCreateCard.hidden = true;
-      document.querySelector(".data-pending").hidden = true;
-      const worldSeedSummary = result.world_seed
-        ? `초기 NPC ${result.world_seed.npc_count}명·세력 ${result.world_seed.faction_count}개 배치`
-        : "초기 세계 데이터 상태 확인 필요";
-      accountStatus.textContent = `캐릭터 생성 완료 · ${worldSeedSummary} · 계정별 SQLite 자동 저장 · 재시작 복원은 검증 대기`;
-      renderPlayerPanel(0);
+      displayCharacterCreationDraft(result);
+      campaignCreateResult.textContent = "생성 초안을 계정 세션에 저장했습니다. 판정 결과를 확인하고 최대 2개 항목까지 재굴림할 수 있습니다.";
     } catch (error) {
       campaignCreateResult.textContent = `캐릭터 생성 실패: ${error.message}`;
     } finally {
@@ -902,12 +915,12 @@
 
   const previewForm = document.getElementById("character-roll-preview-form");
   const previewResult = document.getElementById("character-roll-preview-result");
-  const renderCharacterPreview = (result) => {
+  const renderCharacterPreview = (result, isDraft = false) => {
     const statLabels = {
       STR: "근력", AGI: "민첩", STA: "체력", DUR: "내구", SENSE: "감각"
     };
     const lines = [
-      "캐릭터 생성 미리보기 · 저장되지 않음",
+      isDraft ? "캐릭터 생성 초안 · 계정 세션 저장됨" : "캐릭터 생성 미리보기 · 저장되지 않음",
       `재능: ${result.talent.grade} (D100 ${result.talent.roll})`,
       `심법 동시 보유 한도: ${result.talent.simultaneous_meditation_method_limit}개`,
       "",
@@ -970,9 +983,82 @@
     if (result.roll_source === "server_secure_random") {
       lines.push("", "주사위 출처: 서버 보안 난수");
     }
-    lines.push("", "이 결과는 판정 참고용이며 캐릭터나 캠페인에 반영되지 않았습니다.");
+    if (isDraft) {
+      lines.push("", `재굴림 사용: ${(characterCreationDraft?.rerolled_fields || []).length}/2`, "확정 전까지 이 초안의 주사위 결과가 계정 세션에 유지됩니다.");
+    } else {
+      lines.push("", "이 결과는 판정 참고용이며 캐릭터나 캠페인에 반영되지 않았습니다.");
+    }
     return lines.join("\n");
   };
+
+
+  function displayCharacterCreationDraft(payload) {
+    characterCreationDraft = payload.draft;
+    if (!characterCreationDraft) {
+      characterDraftControls.hidden = true;
+      campaignCreateSubmit.disabled = false;
+      return;
+    }
+    campaignCreateSubmit.disabled = true;
+    for (const input of campaignCreateForm.querySelectorAll("input")) input.disabled = true;
+    backgroundSelect.disabled = true;
+    characterDraftControls.hidden = false;
+    characterDraftStatus.textContent = `재굴림 ${characterCreationDraft.rerolled_fields.length}/2회 사용 · ${characterCreationDraft.background_id}`;
+    characterRerollButton.disabled = characterCreationDraft.rerolled_fields.length >= 2;
+    characterRerollField.querySelectorAll("option").forEach(option => {
+      option.disabled = characterCreationDraft.rerolled_fields.includes(option.value);
+    });
+    previewResult.textContent = renderCharacterPreview(payload.preview, true);
+  }
+
+  characterRerollButton.addEventListener("click", async () => {
+    if (!characterCreationDraft) return;
+    characterRerollButton.disabled = true;
+    characterDraftStatus.textContent = "서버 보안 난수로 재굴림 중...";
+    try {
+      const response = await fetch("/api/v1/character-creation/draft/reroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          field: characterRerollField.value,
+          expected_world_tick: characterCreationDraft.created_at_shijin
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      displayCharacterCreationDraft(result);
+    } catch (error) {
+      characterDraftStatus.textContent = `재굴림 실패: ${error.message}`;
+      characterRerollButton.disabled = false;
+    }
+  });
+
+  characterConfirmButton.addEventListener("click", async () => {
+    if (!characterCreationDraft) return;
+    characterConfirmButton.disabled = true;
+    characterDraftStatus.textContent = "저장된 판정 결과로 초기 세계를 구성하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/character-creation/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ expected_world_tick: characterCreationDraft.created_at_shijin })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      characterCreationDraft = null;
+      playerReadModel = result.player;
+      campaignCreateCard.hidden = true;
+      document.querySelector(".data-pending").hidden = true;
+      const seed = result.world_seed || {};
+      accountStatus.textContent = `캐릭터 생성 완료 · NPC ${seed.npc_count || 0}명 · 세력 ${seed.faction_count || 0}개 · 계정별 자동 저장`;
+      renderPlayerPanel(0);
+    } catch (error) {
+      characterDraftStatus.textContent = `캐릭터 확정 실패: ${error.message}`;
+      characterConfirmButton.disabled = false;
+    }
+  });
 
   const randomRollButton = document.getElementById("random-character-roll");
   randomRollButton.addEventListener("click", async () => {
