@@ -41,3 +41,9 @@
 - Browser JavaScript syntax check passed.
 - Docker deployment image build passed.
 - Included NPC structured quest-goal matching and two core persisted playthrough integration scenarios.
+
+
+## 저장 검증 sidecar 테스트
+
+- `python -m app.services.save_validator --database /data/wuxia_saves.sqlite3 --all-latest`는 별도 프로세스에서 모든 계정의 최신 미검증 저장본을 검사한다.
+- 자동 테스트는 성공 attestation append, stale 저장본 거부, 잘못된 규칙 해시/버전 거부, batch 계정 처리 및 재시작 복원을 확인한다.
