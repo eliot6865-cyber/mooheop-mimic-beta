@@ -683,3 +683,13 @@
 - CI run 49005565320 / commit ef199426445253a01fe11d2ea085f6bc38437316: **1,058 passed / 0 failed**; browser JavaScript syntax, Docker build, container startup and /health smoke test passed.
 - 5단계 전투 진행률 88→89%로 보수 갱신. 단계별 진행률 100/95/95/85/89/89/91/66/86/65, 동일 가중 전체 **86.1%**. playable_beta=false 유지.
 - 상세 판정 계약: docs/INJURY_IMPLEMENTATION.md.
+
+
+## 2026-12-13 부위별 부상 능력치 효과 전투 판정 적용
+
+- 구조화 부상에 부위별 stat_penalties를 저장한다. 머리=SENSE, 몸통=DUR, 팔=STR, 다리=AGI이며 심각도 등급에 따른 1~4 페널티를 부여한다.
+- 활성 부상의 동일 능력치 페널티는 중첩 합산하지 않고 최댓값만 사용한다. 회복 부상은 제외한다.
+- AGI/SENSE 페널티를 명중·회피에, DUR 페널티를 방어 계산에 연결했다. STR은 현행 피해 공식이 STR을 사용하지 않아 임의 피해 배율을 추가하지 않고 기록 단계로 유지한다.
+- 회귀 테스트 포함 CI run 49005977334 / commit 1e5a6de4d116420e9ff5efac931999520c28eda1: **1,062 passed / 0 failed**; browser JavaScript syntax, Docker build, container startup and /health smoke test passed.
+- 5단계 전투 진행률 89→90%, 전체 동일 가중 진행률 **86.2%**. 단계별 100/95/95/85/90/89/91/66/86/65. playable_beta=false 유지.
+- 부위별 출혈·내상·장기 손상, 시진별 악화, 치료 수단/API/UI, STR 기반 피해 연계, NPC-NPC 전체 피해 경로는 미완료.
