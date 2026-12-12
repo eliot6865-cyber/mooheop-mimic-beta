@@ -47,6 +47,8 @@ from app.rules.economy import calculate_barter_value_delta_wen, calculate_market
 from app.rules.character import (
     classify_talent_roll,
     classify_constitution_rarity_roll,
+    classify_constitution_subtype_roll,
+    constitution_attribute_for_subtype,
     classify_yin_yang_roll,
     YIN_YANG_RARITY,
     simultaneous_meditation_method_limit,
@@ -987,6 +989,8 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
     ]
     if weapon_affinity is not None:
         unresolved.remove("weapon_affinity")
+    if payload.constitution_roll is not None:
+        unresolved.remove("constitution")
     if payload.yin_yang_roll is not None:
         unresolved.remove("yin_yang")
     creation_field_status = {
@@ -1007,12 +1011,9 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             ),
         },
         "constitution": {
-            "status": (
-                "rarity_classified_subtype_unresolved"
-                if payload.constitution_roll is not None else "unresolved"
-            ),
+            "status": "resolved" if payload.constitution_roll is not None else "unresolved",
             "detail": (
-                "승인된 D1000 가중 구간으로 희귀도를 판정했습니다. 체질 세부 유형과 실제 효과는 별도 근거가 없어 적용하지 않았습니다."
+                "승인된 D1000 구간으로 희귀도·세부 체질·음양 속성을 판정하고 기존 무공 피해 상성 계산에 연결했습니다."
                 if payload.constitution_roll is not None
                 else "체질 D1000 판정이 필요합니다."
             ),
@@ -1060,8 +1061,11 @@ def preview_character_rolls(payload: CharacterRollPreviewRequest) -> dict:
             {
                 "roll": payload.constitution_roll,
                 "rarity": classify_constitution_rarity_roll(payload.constitution_roll).value,
-                "subtype": None,
-                "mechanical_effect": None,
+                "subtype": classify_constitution_subtype_roll(payload.constitution_roll),
+                "attribute": constitution_attribute_for_subtype(
+                    classify_constitution_subtype_roll(payload.constitution_roll)
+                ),
+                "mechanical_effect": "기존 무공 음양 속성 상성 계산에 적용",
             }
             if payload.constitution_roll is not None else None
         ),
