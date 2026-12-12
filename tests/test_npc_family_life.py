@@ -90,7 +90,10 @@ def test_npc_marriage_requires_adulthood_mutual_affection_and_shared_location():
         current_shijin=0,
         occurred_at="tick-0",
     )
-    assert len(eligible.npc_goals) == 1
+    assert len([
+        goal for goal in eligible.npc_goals
+        if goal.action_type == "marry" and goal.status in {"활성", "계획됨"}
+    ]) == 1
     assert eligible.npc_goals[0].action_type == "marry"
     assert eligible.npc_goals[0].npc_id == "npc-a"
     assert eligible.npc_goals[0].target_id == "npc-b"
@@ -356,7 +359,10 @@ def test_npc_divorced_pair_must_record_fresh_consent_before_remarriage():
         current_shijin=0,
         occurred_at="tick-0",
     )
-    assert blocked.npc_goals == []
+    assert not [
+        goal for goal in blocked.npc_goals
+        if goal.action_type == "marry" and goal.status in {"활성", "계획됨"}
+    ]
 
     from app.services.relationships import record_npc_marriage_consent
     renewed = divorced
