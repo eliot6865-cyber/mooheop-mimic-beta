@@ -343,3 +343,72 @@ def test_player_action_adapter_automatically_persists_when_session_is_account_bo
     assert saved.save_id == "after-player-progression"
     assert saved.state.player.core_stats["STR"] == 11
     assert session.snapshot().player.core_stats["STR"] == 11
+
+
+def test_player_recovery_advances_world_and_applies_canonical_rest_sleep_and_meditation_rates():
+    def make_session():
+        return GameSession(GameState(
+            player=CharacterRecord(
+                character_id="recovery-player",
+                name="회복 수련자",
+                hp=40,
+                max_hp=100,
+                mp=20,
+                max_mp=100,
+                location="장안",
+            )
+        ))
+
+    rest_session = make_session()
+    rest = PlayerProgressionActions(rest_session).recover("rest", 2, expected_world_tick=0)
+    assert rest.world_tick_shijin == 2
+    assert rest.player.hp == 44
+    assert rest.player.mp == 30
+
+    sleep_session = make_session()
+    sleep = PlayerProgressionActions(sleep_session).recover("sleep", 2, expected_world_tick=0)
+    assert sleep.world_tick_shijin == 2
+    assert sleep.player.hp == 48
+    assert sleep.player.mp == 30
+
+    meditation_session = make_session()
+    meditation = PlayerProgressionActions(meditation_session).recover(
+        "meditation", 2, expected_world_tick=0,
+    )
+    assert meditation.world_tick_shijin == 2
+    assert meditation.player.hp == 40
+    assert meditation.player.mp == 40
+
+
+def test_player_recovery_rejects_unknown_maximums_without_advancing_time():
+    session = GameSession(GameState(
+        player=CharacterRecord(
+            character_id="unknown-recovery-player",
+            name="미확정 자원",
+            hp=20,
+            mp=10,
+            max_mp=100,
+            location="장안",
+        )
+    ))
+    with pytest.raises(ValueError, match="maximum HP and MP"):
+        PlayerProgressionActions(session).recover("rest", 1, expected_world_tick=0)
+    assert session.snapshot().world_tick_shijin == 0
+    assert session.snapshot().player.hp == 20
+
+
+def test_player_recovery_rejects_invalid_activity_without_mutating_session():
+    session = GameSession(GameState(
+        player=CharacterRecord(
+            character_id="invalid-recovery-player",
+            name="잘못된 회복",
+            hp=20,
+            max_hp=100,
+            mp=10,
+            max_mp=100,
+            location="장안",
+        )
+    ))
+    with pytest.raises(ValueError, match="activity must be"):
+        PlayerProgressionActions(session).recover("instant_full_heal", 1, expected_world_tick=0)
+    assert session.snapshot().world_tick_shijin == 0
