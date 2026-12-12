@@ -224,8 +224,10 @@ def test_random_character_roll_preview_uses_server_d100_and_never_commits(monkey
         "STR": 1, "AGI": 25, "STA": 50, "DUR": 75, "SENSE": 100,
     }
     assert payload["weapon_affinity"]["roll"] == 60
+    assert payload["constitution_rarity"] == {
+        "roll": 35, "rarity": "일반", "subtype": None, "mechanical_effect": None,
+    }
     assert payload["unclassified_rolls"] == {
-        "constitution": {"die": "D1000", "roll": 35},
         "yin_yang": {"die": "D100", "roll": 80},
     }
     assert "constitution" in payload["unresolved_creation_fields"]
@@ -277,7 +279,7 @@ def test_character_preview_reports_only_hp_formula_components_not_final_hp():
     assert "realm_bonus" in hp["unresolved_components"]
 
 
-def test_character_preview_preserves_raw_constitution_and_yin_yang_rolls_without_classifying_them():
+def test_character_preview_classifies_constitution_rarity_but_preserves_unknown_yin_yang_roll():
     response = client.post(
         "/api/v1/character/roll-preview",
         json={
@@ -289,8 +291,10 @@ def test_character_preview_preserves_raw_constitution_and_yin_yang_rolls_without
     )
     assert response.status_code == 200
     payload = response.json()
+    assert payload["constitution_rarity"] == {
+        "roll": 1, "rarity": "일반", "subtype": None, "mechanical_effect": None,
+    }
     assert payload["unclassified_rolls"] == {
-        "constitution": {"die": "D1000", "roll": 1},
         "yin_yang": {"die": "D100", "roll": 100},
     }
     assert "constitution" in payload["unresolved_creation_fields"]
@@ -325,7 +329,7 @@ def test_character_preview_reports_resolution_status_without_promoting_raw_rolls
     assert status["talent"]["status"] == "resolved"
     assert status["core_stats"]["status"] == "resolved"
     assert status["weapon_affinity"]["status"] == "resolved"
-    assert status["constitution"]["status"] == "raw_roll_only"
+    assert status["constitution"]["status"] == "rarity_classified_subtype_unresolved"
     assert status["yin_yang"]["status"] == "raw_roll_only"
     assert status["realm_and_substage"]["status"] == "unresolved"
     assert status["hp_and_mp"]["status"] == "partial"
