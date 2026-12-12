@@ -361,7 +361,7 @@ def test_game_state_rejects_trade_offer_and_npc_execution_event_tampering():
     completed = advance_world_time_on_canonical_calendar(
         scheduled, elapsed_shijin=1, world_preconditions_by_tick={},
     )
-    with pytest.raises(ValueError, match="invalid execution event"):
+    with pytest.raises(ValueError, match="invalid execution record or event"):
         GameState.model_validate({**completed.model_dump(), "events": [
             event.model_copy(update={"location": "other-market"}).model_dump()
             if event.event_id == "event-schedule-ledger" else event.model_dump()
