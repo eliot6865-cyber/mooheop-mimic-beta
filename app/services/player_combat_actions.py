@@ -52,8 +52,9 @@ class PlayerCombatActions:
                 raise ValueError("player character has not been created")
             if state.player.character_id not in participant_ids:
                 raise ValueError("the active player must participate in the encounter")
-            if side_by_participant is None and len(participant_ids) > 2:
-                side_by_participant = {
+            effective_sides = side_by_participant
+            if effective_sides is None and len(participant_ids) > 2:
+                effective_sides = {
                     character_id: ("player" if character_id == state.player.character_id else "opponents")
                     for character_id in participant_ids
                 }
@@ -63,7 +64,7 @@ class PlayerCombatActions:
                 participant_ids=participant_ids,
                 turn_order=turn_order,
                 initiative_rolls=initiative_rolls,
-                side_by_participant=side_by_participant,
+                side_by_participant=effective_sides,
                 location_id=location_id,
                 occurred_at=occurred_at,
                 current_shijin=state.world_tick_shijin,
