@@ -73,3 +73,10 @@
 - CI run `48993701473`, commit `af83604344328c4666567211ac11424957de6b7a`: **997 passed / 0 failed**.
 - Browser JavaScript syntax check, Docker image build, container startup and `GET /health` smoke test passed.
 - Added privacy regression coverage for public NPC profiles, public faction directory fields, and player-directed relationship visibility.
+
+
+## 2026-12-13 NPC 퀘스트 이동 및 검증 재시작 종단 테스트
+
+- CI run `48993960883`, commit `a0416187955b7f11886638011710335758efe687`: **998 passed / 0 failed**.
+- Added end-to-end flow: authenticated account autosaves → NPC quest-linked route schedule and travel → arrival event → actor-scoped NPC participation/quest completion → validator attestation append → new account registry activates verified latest snapshot.
+- Browser JavaScript syntax, Docker image build, container startup, `GET /health` smoke test passed.
