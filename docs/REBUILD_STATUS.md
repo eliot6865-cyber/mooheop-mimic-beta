@@ -868,3 +868,17 @@
 - 가주 승계 이력이 창설 당시 가주에서 시작해 이전 승계의 후임자를 다음 승계의 전임자로 이어가는지, 최종 가주가 마지막 승계 후임자와 일치하는지 검증한다.
 - 기존 플레이어 가족 도감 테스트 픽스처를 실제 승계 순서와 사건 당사자에 맞게 정리했다.
 - GitHub Actions 실행 `48945699675`: **644 passed, 0 failed, 1 warning**.
+
+
+## 2026-12-12 계정 바인딩 세션·자동 영속 전이
+
+- `GameSession`은 `save_store`, 인증된 `account_id`, 호출자 제공 `save_record_factory`를 모두 받으면 계정 바인딩 세션으로 동작한다. 일부 설정만 전달하면 생성 단계에서 거부한다.
+- 기존 Player*Actions 어댑터가 호출하는 `session.apply`와 세계 시계 `session.advance_time`이 자동으로 SQLite append-only 저장을 수행하고, 저장 성공 후에만 활성 상태를 교체한다.
+- 저장 ID/버전/생성 시각은 미확정 발급 정책을 임의 생성하지 않고 record factory 호출자가 제공한다. 새 전이 저장은 외부 검증 결과를 주장하지 못하며 `미검증`/`미연결`/`검증 대기`만 허용한다.
+- `create_unverified_save_record`는 현재 세계 시계 표시를 계산하고 GameState를 재검증·복사해 미검증 SaveRecord를 구성한다.
+- `SQLiteSaveStore.latest_save`와 `GameSession.restore_latest_verified_save`를 추가했다. 가장 최근 저장본이 미검증이면 과거 검증본으로 자동 후퇴하지 않고 복원을 거부한다.
+- 최신 저장본 선택 결과 자체를 `restore_verified_save_record`로 검증해 선택과 검증 사이의 재조회 경합을 방지한다.
+- 플레이어 성장 어댑터, 일반 행동, 세계 시계 진행의 실제 저장 연결과 실패 시 메모리 상태 보존을 회귀 테스트한다.
+- GitHub Actions 실행 `48949087171`: **662 passed, 0 failed, 1 warning** (기존 Starlette/httpx 테스트 클라이언트 deprecation).
+- 계정 인증/복구, 앱 런타임의 계정 세션 생성, 외부 검증기, 실제 롤백 및 무료 배포는 여전히 미완료다.
+- PR #1은 Draft 상태로 유지하며 병합하지 않았다.
