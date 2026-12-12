@@ -71,10 +71,15 @@ def test_character_roll_preview_uses_supplied_d100_without_committing_state():
     assert "constitution" in payload["unresolved_creation_fields"]
     assert payload["hp_preview"] == {
         "sta_component": 100,
-        "base_before_unresolved_bonuses": 200,
-        "unresolved_components": ["realm_bonus", "constitution_bonus", "permanent_bonus"],
-        "final_max_hp": None,
-        "formula": "100 + (STA * 2) + realm_bonus + constitution_bonus + permanent_bonus",
+        "final_max_hp": 200,
+        "final_max_mp": 90,
+        "initial_realm": "삼류",
+        "initial_substage": "초입",
+        "meridian_capacity": 10,
+        "dantian_capacity": 10,
+        "unresolved_components": [],
+        "hp_formula": "100 + (STA * 2) + realm_bonus + constitution_bonus + permanent_bonus",
+        "mp_formula": "50 + (경맥 용량 * 2) + (단전 용량 * 2) + 경지 보정 + 단계 보정",
         "preview_only": True,
     }
 
@@ -287,7 +292,7 @@ def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
     assert "/api/v1/character/roll-preview" in script.text
 
 
-def test_character_preview_reports_only_hp_formula_components_not_final_hp():
+def test_character_preview_reports_resolved_initial_hp_and_mp():
     response = client.post(
         "/api/v1/character/roll-preview",
         json={
@@ -298,10 +303,12 @@ def test_character_preview_reports_only_hp_formula_components_not_final_hp():
     assert response.status_code == 200
     hp = response.json()["hp_preview"]
     assert hp["sta_component"] == 74
-    assert hp["base_before_unresolved_bonuses"] == 174
-    assert hp["final_max_hp"] is None
+    assert hp["final_max_hp"] == 174
+    assert hp["final_max_mp"] == 90
+    assert hp["initial_realm"] == "삼류"
+    assert hp["initial_substage"] == "초입"
+    assert hp["unresolved_components"] == []
     assert hp["preview_only"] is True
-    assert "realm_bonus" in hp["unresolved_components"]
 
 
 def test_character_preview_classifies_constitution_and_yin_yang_effects():
