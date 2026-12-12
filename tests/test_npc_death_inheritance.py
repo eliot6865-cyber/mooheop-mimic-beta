@@ -373,3 +373,37 @@ def test_game_state_rejects_widowhood_when_partner_death_record_is_removed():
             **dead.model_dump(),
             "deaths": [],
         })
+
+
+
+def test_game_state_rejects_death_record_inheritor_outside_deceased_family():
+    state = death_fixture()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "npcs": [
+            *state.npcs,
+            CharacterRecord(
+                character_id="unrelated",
+                name="무관한 인물",
+                hp=100,
+                max_hp=100,
+                location="장원",
+            ).model_dump(),
+        ],
+    })
+    dead = record_npc_death(
+        state,
+        death_id="death-wrong-heir",
+        character_id="npc-head",
+        cause="노환",
+        event=death_event(state, event_id="wrong-heir-death-event"),
+        current_shijin=0,
+    )
+    tampered_death = dead.deaths[0].model_copy(update={
+        "inherited_by": "unrelated",
+    }).model_dump()
+    with pytest.raises(ValueError, match="invalid inheritance recipient"):
+        GameState.model_validate({
+            **dead.model_dump(),
+            "deaths": [tampered_death],
+        })
