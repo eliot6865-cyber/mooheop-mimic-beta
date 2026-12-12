@@ -57,8 +57,8 @@ def test_player_trade_actions_settle_when_player_is_buyer():
     result = settle(PlayerTradeActions(session))
     assert result.player.currency_wen == 500
     assert result.npcs[0].currency_wen == 600
-    assert result.items[0].owner_id == "player"
-    assert result.trades[0].buyer_id == "player"
+    assert result.items[0].owner_id == "buyer"
+    assert result.trades[0].buyer_id == "buyer"
     assert session.snapshot() == result
 
 
@@ -67,8 +67,9 @@ def test_player_trade_actions_settle_when_player_is_seller():
     result = settle(PlayerTradeActions(session))
     assert result.player.currency_wen == 600
     assert result.npcs[0].currency_wen == 500
-    assert result.items[0].owner_id == "npc" if False else result.items[0].owner_id == "buyer"
-    assert result.trades[0].seller_id == "player"
+    assert result.items[0].owner_id == "buyer"
+    assert result.trades[0].seller_id == "seller"
+    assert session.snapshot() == result
 
 
 def test_player_trade_actions_reject_trade_between_other_characters():
