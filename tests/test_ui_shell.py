@@ -145,3 +145,12 @@ def test_known_information_is_displayed_in_the_canonical_correspondence_panel():
     assert '26: ["known_information", "플레이어가 확인한 정보와 전달 가능한 정보"]' in script
     assert "informationShareControls.hidden = index !== 26" in script
     assert "populateInformationShareOptions()" in script
+
+def test_save_panel_lists_account_save_metadata_without_offering_restore():
+    page = client.get("/ui")
+    script = client.get("/static/app.js").text
+    assert page.status_code == 200
+    assert '16: ["save_records", "계정별 저장본과 검증 상태"]' in script
+    assert 'fetch("/api/v1/player/saves"' in script
+    assert "activation_available" in script
+    assert "저장본 복원 검증 대기 · 저장 목록 확인 가능" in script
