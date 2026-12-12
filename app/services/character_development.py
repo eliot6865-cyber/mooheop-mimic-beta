@@ -1,5 +1,6 @@
 """Trusted character-development transitions for meridians, dantian and insight."""
 from app.domain.models import CharacterRecord
+from app.rules.calculations import calculate_max_mp
 from app.services.character_progression import apply_calculated_max_mp
 
 INSIGHT_AREAS = (
@@ -67,14 +68,26 @@ def apply_meridian_dantian_xp(
     payload = character.model_dump()
     payload["meridians_dantian"] = data
     updated = CharacterRecord.model_validate(payload)
-    if updated.max_mp is not None:
+    if (
+        updated.max_mp is not None
+        and "meridian_capacity" in data
+        and "dantian_capacity" in data
+    ):
         if updated.realm_stage is None:
             raise ValueError("known cultivation substage is required to recalculate maximum MP")
-        updated = apply_calculated_max_mp(
-            updated,
-            meridian_capacity=data["meridian_capacity"],
-            dantian_capacity=data["dantian_capacity"],
+        old_standard_max_mp = calculate_max_mp(
+            character.meridians_dantian.get("meridian_capacity"),
+            character.meridians_dantian.get("dantian_capacity"),
+            updated.realm,
+            updated.realm_stage,
         )
+        # Preserve an explicitly configured meditation-specific maximum MP.
+        if character.max_mp == old_standard_max_mp:
+            updated = apply_calculated_max_mp(
+                updated,
+                meridian_capacity=data["meridian_capacity"],
+                dantian_capacity=data["dantian_capacity"],
+            )
     return updated
 
 

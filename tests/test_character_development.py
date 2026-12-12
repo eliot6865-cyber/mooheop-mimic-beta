@@ -56,6 +56,14 @@ def test_capacity_xp_grows_independently_and_recalculates_max_mp_without_healing
     assert dantian.max_mp == 94
 
 
+def test_capacity_growth_preserves_explicit_meditation_max_mp_override():
+    original = player(max_mp=180, mp=50)
+    updated = apply_meridian_dantian_xp(original, channel="meridian", gained_xp=100)
+    assert updated.meridians_dantian["meridian_capacity"] == 11
+    assert updated.max_mp == 180
+    assert updated.mp == 50
+
+
 def test_capacity_growth_is_limited_by_cultivation_realm():
     with pytest.raises(ValueError, match="current realm limit"):
         apply_meridian_dantian_xp(player(meridian=20), channel="meridian", gained_xp=100)
