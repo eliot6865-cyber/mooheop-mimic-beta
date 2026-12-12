@@ -81,7 +81,7 @@ def test_player_travel_stop_and_invalid_or_stale_actions_are_atomic():
     assert stopped.world_tick_shijin == 0
 
 
-def test_player_cannot_start_travel_twice_and_unknown_carried_weight_blocks_it():
+def test_player_cannot_start_travel_twice():
     session = travel_session()
     actions = PlayerTravelActions(session)
     actions.start_travel("destination", expected_world_tick=0)
