@@ -356,7 +356,7 @@ def test_character_preview_reports_resolution_status_without_promoting_raw_rolls
     assert status["core_stats"]["status"] == "resolved"
     assert status["weapon_affinity"]["status"] == "resolved"
     assert status["constitution"]["status"] == "resolved"
-    assert status["yin_yang"]["status"] == "resolved_type_effect_unresolved"
+    assert status["yin_yang"]["status"] == "resolved"
     assert status["realm_and_substage"]["status"] == "unresolved"
     assert status["hp_and_mp"]["status"] == "partial"
     assert status["meridians_and_dantian"]["status"] == "unresolved"
