@@ -382,11 +382,24 @@ def test_status_recovery_rejects_encounter_with_incapacitated_opponent():
 
 def test_combat_cannot_start_while_a_participant_npc_is_traveling():
     from decimal import Decimal
-    from app.domain.npc_models import NpcTravelRecord
+    from app.domain.npc_models import NpcTravelRecord, TravelRouteRecord, TravelSegmentRecord
 
     state = combat_state()
+    route = TravelRouteRecord(
+        route_id="route-yard",
+        origin_location_id="yard",
+        destination_location_id="road",
+        segments=[TravelSegmentRecord(
+            origin_location_id="yard",
+            destination_location_id="road",
+            distance_li=10,
+            travel_time_shijin=2,
+            travel_mode="도보",
+        )],
+    )
     state = GameState.model_validate({
         **state.model_dump(),
+        "travel_routes": [route.model_dump()],
         "npc_travels": [NpcTravelRecord(
             travel_id="travel-active",
             npc_id="npc-a",

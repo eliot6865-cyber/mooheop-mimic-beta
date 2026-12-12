@@ -1850,6 +1850,7 @@ def test_active_combat_blocks_direct_and_scheduled_npc_travel():
         precondition_key="npc_ready",
         execution_id="execution-travel-during-combat",
         event_id="event-scheduled-travel-during-combat",
+        result_id="travel-during-combat",
     )
     state = GameState.model_validate({
         **state.model_dump(),
