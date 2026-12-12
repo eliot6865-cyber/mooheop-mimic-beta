@@ -47,6 +47,9 @@
   const questAcceptResult = document.getElementById("quest-accept-result");
   const questAbandonForm = document.getElementById("quest-abandon-form");
   const questAbandonResult = document.getElementById("quest-abandon-result");
+  const informationShareControls = document.getElementById("information-share-controls");
+  const informationShareForm = document.getElementById("information-share-form");
+  const informationShareResult = document.getElementById("information-share-result");
   const playerPanelData = {
     0: ["dashboard", "현재 상태와 세계 시각"],
     1: ["character_sheet", "캐릭터 능력치·성장·수련 정보"],
@@ -67,12 +70,34 @@
     26: ["opportunity_journal", "발견한 기연 및 단서"],
     28: ["chronicle", "종합 사건 연대기"]
   };
+  function populateInformationShareOptions() {
+    const select = document.getElementById("information-share-source");
+    const previous = select.value;
+    select.replaceChildren();
+    for (const info of (playerReadModel?.known_information || [])) {
+      const option = document.createElement("option");
+      option.value = info.information_id;
+      option.textContent = `${info.summary || info.information_id} · ${info.information_id}`;
+      select.append(option);
+    }
+    if ([...select.options].some(option => option.value === previous)) select.value = previous;
+    if (!select.options.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "전달 가능한 확인 정보가 없습니다.";
+      select.append(option);
+    }
+    select.disabled = !(playerReadModel?.known_information || []).length;
+  }
+
   function renderPlayerPanel(index) {
     if (!playerReadModel) return;
     const entry = playerPanelData[index];
     playerDataTitle.textContent = panels[index][0];
     questAcceptControls.hidden = index !== 13;
     document.getElementById("quest-abandon-controls").hidden = index !== 13;
+    informationShareControls.hidden = index !== 6;
+    if (index === 6) populateInformationShareOptions();
     if (!entry) {
       playerDataDescription.textContent = "이 패널의 읽기 데이터 연결은 아직 구현되지 않았습니다.";
       playerDataContent.textContent = "현재 서버가 제공하는 안전한 플레이어 읽기 모델에 해당 항목이 없습니다.";
@@ -238,7 +263,429 @@
     }
   });
 
+  informationShareForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!informationShareForm.reportValidity() || !playerReadModel) return;
+    const recipientId = document.getElementById("information-share-recipient").value.trim();
+    const sourceInformationId = document.getElementById("information-share-source").value;
+    if (!sourceInformationId) {
+      informationShareResult.textContent = "전달할 확인 정보가 없습니다.";
+      return;
+    }
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    informationShareResult.textContent = "정보 전달 중...";
+    const submit = informationShareForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/share-information", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          recipient_id: recipientId,
+          source_information_id: sourceInformationId,
+          expected_world_tick: expectedWorldTick
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      informationShareResult.textContent = `정보 전달 완료 · 전달 방식: 정확 전달 · 상대의 믿음 여부는 미판정`;
+      informationShareForm.reset();
+    } catch (error) {
+      informationShareResult.textContent = `정보 전달 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
   questAcceptForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!questAcceptForm.reportValidity() || !playerReadModel) return;
+    const questId = document.getElementById("quest-accept-id").value.trim();
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    questAcceptResult.textContent = "퀘스트 수락 처리 중...";
+    const submit = questAcceptForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/accept-quest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      questAcceptResult.textContent = `퀘스트 ${questId} 수락 완료 · 계정 SQLite 자동 저장`;
+      questAcceptForm.reset();
+    } catch (error) {
+      questAcceptResult.textContent = `퀘스트 수락 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  questAbandonForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!questAbandonForm.reportValidity() || !playerReadModel) return;
+    const questId = document.getElementById("quest-abandon-id").value.trim();
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    questAbandonResult.textContent = "퀘스트 포기 처리 중...";
+    const submit = questAbandonForm.querySelector("button[type='submit']");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/player/actions/abandon-quest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ quest_id: questId, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      renderPlayerPanel(currentPanelIndex);
+      questAbandonResult.textContent = `퀘스트 ${questId} 포기 완료 · 선점 상태는 정본 규칙에 따라 해제`;
+      questAbandonForm.reset();
+    } catch (error) {
+      questAbandonResult.textContent = `퀘스트 포기 실패: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  refreshPlayerViewButton.addEventListener("click", async () => {
+    refreshPlayerViewButton.disabled = true;
+    worldTimeActionResult.textContent = "계정의 최신 플레이 상태를 조회하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/player/view", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin"
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result;
+      worldTimeActionResult.textContent =
+        `플레이 상태를 새로 불러왔습니다. 현재: ${playerReadModel.dashboard.world_clock.datetime}`;
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      worldTimeActionResult.textContent = `새로고침 실패: ${error.message}`;
+    } finally {
+      refreshPlayerViewButton.disabled = false;
+    }
+  });
+
+  advanceWorldTimeButton.addEventListener("click", async () => {
+    if (!playerReadModel) return;
+    const expectedWorldTick = playerReadModel.dashboard.world_clock.tick;
+    advanceWorldTimeButton.disabled = true;
+    worldTimeActionResult.textContent = "정본 세계 시계와 NPC 일정을 처리하고 있습니다...";
+    try {
+      const response = await fetch("/api/v1/player/actions/advance-time", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ elapsed_shijin: 1, expected_world_tick: expectedWorldTick })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      playerReadModel = result.player;
+      worldTimeActionResult.textContent =
+        `세계 시계가 ${result.elapsed_shijin}시진 진행되었습니다. 현재: ${playerReadModel.dashboard.world_clock.datetime}`;
+      renderPlayerPanel(currentPanelIndex);
+    } catch (error) {
+      worldTimeActionResult.textContent = `시간 진행 실패: ${error.message}`;
+    } finally {
+      advanceWorldTimeButton.disabled = false;
+    }
+  });
+
+  const pendingTitle = document.querySelector(".data-pending h3");
+  const pendingText = document.querySelector(".data-pending p");
+  const pendingFootnote = document.querySelector(".pending-footnote");
+
+  panels.forEach(([name, detail], index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "panel-link";
+    button.textContent = name;
+    button.setAttribute("aria-pressed", index === 0 ? "true" : "false");
+    button.addEventListener("click", () => {
+      const marketTool = document.getElementById("market-quote-tool");
+      marketTool.hidden = index !== 18;
+      currentPanelIndex = index;
+      nav.querySelectorAll(".panel-link").forEach((item) => {
+        item.setAttribute("aria-pressed", item === button ? "true" : "false");
+      });
+      title.textContent = name;
+      description.textContent = detail;
+      breadcrumb.textContent = name;
+      number.textContent = `PANEL ${String(index + 1).padStart(2, "0")} / ${panels.length}`;
+      if (playerReadModel) renderPlayerPanel(index);
+    });
+    nav.appendChild(button);
+  });
+  description.textContent = panels[0][1];
+
+  async function connectApi() {
+    try {
+      const [blueprintResponse, readinessResponse] = await Promise.all([
+        fetch("/api/v1/campaign/blueprint", { headers: { Accept: "application/json" } }),
+        fetch("/api/v1/runtime/readiness", { headers: { Accept: "application/json" } })
+      ]);
+      if (!blueprintResponse.ok || !readinessResponse.ok) {
+        throw new Error("API response was not successful");
+      }
+      const blueprint = await blueprintResponse.json();
+      const readiness = await readinessResponse.json();
+      connection.textContent = readiness.playable_beta
+        ? "게임 세션 연결"
+        : "API 연결됨 · 캠페인 시작 전";
+      pendingTitle.textContent = "신규 캠페인 시작 준비";
+      pendingText.textContent =
+        `정본 시작 시점은 ${blueprint.start.gregorian.replace("T", " ")} (${blueprint.start.shijin}), ${blueprint.start.dynasty} ${blueprint.start.emperor} · ${blueprint.start.reign}입니다. 플레이어 캐릭터와 초기 세계 상태는 아직 생성되지 않았습니다.`;
+      const blockerMessages = readiness.blocker_messages || {};
+      pendingFootnote.textContent =
+        `실제 플레이 전 남은 연동: ${readiness.blockers.map((code) => blockerMessages[code] || code).join(" / ")} 이 화면은 임의의 캐릭터·NPC·수치 데이터를 만들지 않습니다.`;
+    } catch (_error) {
+      connection.textContent = "게임 API 연결 실패";
+      pendingTitle.textContent = "게임 데이터 연결 대기";
+      pendingText.textContent = "캠페인 API에 연결하지 못했습니다. 캐릭터와 세계 데이터는 표시하지 않습니다.";
+    }
+  }
+
+  const marketForm = document.getElementById("market-quote-form");
+  const marketResult = document.getElementById("market-quote-result");
+
+  marketForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!marketForm.reportValidity()) return;
+    const values = new FormData(marketForm);
+    const payload = {
+      base_price_wen: Number(values.get("base_price_wen")),
+      supply_index: Number(values.get("supply_index")),
+      demand_index: Number(values.get("demand_index")),
+      regional_price_index_percent: Number(values.get("regional_price_index_percent"))
+    };
+    marketResult.textContent = "참고 시세 계산 중...";
+    try {
+      const response = await fetch("/api/v1/economy/market-quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      marketResult.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      marketResult.textContent = `시세 계산 실패: ${error.message}`;
+    }
+  });
+
+  const barterForm = document.getElementById("barter-compare-form");
+  const barterResult = document.getElementById("barter-compare-result");
+
+  barterForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!barterForm.reportValidity()) return;
+    const values = new FormData(barterForm);
+    const parseValues = (raw) => {
+      const parts = String(raw).split(",").map((part) => part.trim());
+      if (parts.some((part) => !/^[1-9][0-9]*$/.test(part))) return null;
+      return parts.map(Number);
+    };
+    const offered = parseValues(values.get("offered_values"));
+    const requested = parseValues(values.get("requested_values"));
+    if (!offered || !requested) {
+      barterResult.textContent = "각 물품 가치는 1 이상의 정수로 입력하고 쉼표로 구분해 주세요.";
+      return;
+    }
+    barterResult.textContent = "물물교환 가치 비교 중...";
+    try {
+      const response = await fetch("/api/v1/economy/barter-compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ offered_values_wen: offered, requested_values_wen: requested })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      barterResult.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      barterResult.textContent = `비교 실패: ${error.message}`;
+    }
+  });
+
+  const previewForm = document.getElementById("character-roll-preview-form");
+  const previewResult = document.getElementById("character-roll-preview-result");
+  const renderCharacterPreview = (result) => {
+    const statLabels = {
+      STR: "근력", AGI: "민첩", STA: "체력", DUR: "내구", SENSE: "감각"
+    };
+    const lines = [
+      "캐릭터 생성 미리보기 · 저장되지 않음",
+      `재능: ${result.talent.grade} (D100 ${result.talent.roll})`,
+      `심법 동시 보유 한도: ${result.talent.simultaneous_meditation_method_limit}개`,
+      "",
+      "핵심 능력치"
+    ];
+    Object.entries(result.core_stats).forEach(([key, value]) => {
+      lines.push(`- ${statLabels[key] || key}: ${value.value} (D100 ${value.roll})`);
+    });
+    if (result.weapon_affinity) {
+      const modifier = result.weapon_affinity.modifier;
+      lines.push(
+        "",
+        `무기 적성: ${result.weapon_affinity.weapon_type} · ${result.weapon_affinity.grade} (D100 ${result.weapon_affinity.roll})`,
+        `적중 보정: ${modifier.hit_bonus_percentage_points >= 0 ? "+" : ""}${modifier.hit_bonus_percentage_points}%p`,
+        `피해 보정: ${modifier.damage_bonus_percent}%`
+      );
+    }
+    if (result.constitution_rarity) {
+      lines.push(
+        "",
+        `체질 희귀도: ${result.constitution_rarity.rarity} (D1000 ${result.constitution_rarity.roll})`,
+        "세부 체질 유형과 실제 효과는 미확정"
+      );
+    }
+    if (result.yin_yang_tendency) {
+      lines.push(
+        `음양 성향: ${result.yin_yang_tendency.type} · ${result.yin_yang_tendency.rarity} (D100 ${result.yin_yang_tendency.roll})`,
+        "유형별 수치 효과는 미확정"
+      );
+    }
+    if (result.hp_preview) {
+      lines.push(
+        "",
+        "HP 계산 참고 (최종 HP 아님)",
+        `STA 반영분: +${result.hp_preview.sta_component}`,
+        `미확정 보정 전 기준값: ${result.hp_preview.base_before_unresolved_bonuses}`,
+        `미확정 보정: ${result.hp_preview.unresolved_components.join(", ")}`
+      );
+    }
+    if (result.unclassified_rolls && Object.keys(result.unclassified_rolls).length) {
+      lines.push("", "분류 규칙 미확정 원시 판정");
+      Object.entries(result.unclassified_rolls).forEach(([key, value]) => {
+        lines.push(`- ${key}: ${value.die} ${value.roll} (유형·효과 미판정)`);
+      });
+    }
+    const statusLabels = {
+      resolved: "확정",
+      raw_roll_only: "원시 주사위만 확보",
+      rarity_classified_subtype_unresolved: "희귀도 판정 완료·세부 유형 미확정",
+      resolved_type_effect_unresolved: "유형 판정 완료·수치 효과 미확정",
+      partial: "일부 계산",
+      unresolved: "미확정"
+    };
+    lines.push("", "캐릭터 생성 항목별 판정 상태");
+    Object.entries(result.creation_field_status || {}).forEach(([field, entry]) => {
+      lines.push(`- ${field}: ${statusLabels[entry.status] || entry.status} · ${entry.detail}`);
+    });
+    lines.push("", "아직 확정되지 않은 생성 항목");
+    result.unresolved_creation_fields.forEach((field) => lines.push(`- ${field}`));
+    if (result.roll_source === "server_secure_random") {
+      lines.push("", "주사위 출처: 서버 보안 난수");
+    }
+    lines.push("", "이 결과는 판정 참고용이며 캐릭터나 캠페인에 반영되지 않았습니다.");
+    return lines.join("\n");
+  };
+
+  const randomRollButton = document.getElementById("random-character-roll");
+  randomRollButton.addEventListener("click", async () => {
+    const weaponType = String(new FormData(previewForm).get("weapon_type") || "").trim();
+    if (!weaponType) {
+      previewForm.elements.namedItem("weapon_type").setCustomValidity("무기 종류를 먼저 입력해 주세요.");
+      previewForm.elements.namedItem("weapon_type").reportValidity();
+      previewForm.elements.namedItem("weapon_type").setCustomValidity("");
+      return;
+    }
+    randomRollButton.disabled = true;
+    previewResult.textContent = "서버에서 D100/D1000 판정을 진행하는 중...";
+    try {
+      const response = await fetch("/api/v1/character/roll-preview/random", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ weapon_type: weaponType })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      const rolls = {
+        talent_roll: result.talent.roll,
+        STR: result.core_stats.STR.roll,
+        AGI: result.core_stats.AGI.roll,
+        STA: result.core_stats.STA.roll,
+        DUR: result.core_stats.DUR.roll,
+        SENSE: result.core_stats.SENSE.roll,
+        weapon_affinity_roll: result.weapon_affinity.roll,
+        constitution_roll: result.constitution_rarity.roll,
+        yin_yang_roll: result.yin_yang_tendency.roll
+      };
+      Object.entries(rolls).forEach(([name, value]) => {
+        previewForm.elements.namedItem(name).value = value;
+      });
+      previewResult.textContent = renderCharacterPreview(result);
+    } catch (error) {
+      previewResult.textContent = `주사위 판정 실패: ${error.message}`;
+    } finally {
+      randomRollButton.disabled = false;
+    }
+  });
+
+  previewForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!previewForm.reportValidity()) return;
+    const values = new FormData(previewForm);
+    const payload = {
+      talent_roll: Number(values.get("talent_roll")),
+      core_stat_rolls: {
+        STR: Number(values.get("STR")),
+        AGI: Number(values.get("AGI")),
+        STA: Number(values.get("STA")),
+        DUR: Number(values.get("DUR")),
+        SENSE: Number(values.get("SENSE"))
+      },
+      weapon_type: String(values.get("weapon_type")).trim(),
+      weapon_affinity_roll: Number(values.get("weapon_affinity_roll")),
+      constitution_roll: Number(values.get("constitution_roll")),
+      yin_yang_roll: Number(values.get("yin_yang_roll"))
+    };
+    previewResult.textContent = "판정 중...";
+    try {
+      const response = await fetch("/api/v1/character/roll-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
+      }
+      previewResult.textContent = renderCharacterPreview(result);
+    } catch (error) {
+      previewResult.textContent = `판정 실패: ${error.message}`;
+    }
+  });
+
+  connectApi();
+  connectAccount();
+})();
     event.preventDefault();
     if (!questAcceptForm.reportValidity() || !playerReadModel) return;
     const questId = document.getElementById("quest-accept-id").value.trim();
