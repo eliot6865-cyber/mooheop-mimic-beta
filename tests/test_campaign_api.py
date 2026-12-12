@@ -422,6 +422,7 @@ def test_public_api_does_not_expose_unbound_player_or_session_actions():
         ("/api/v1/player/actions/recover", "POST"),
         ("/api/v1/player/actions/accept-quest", "POST"),
         ("/api/v1/player/actions/abandon-quest", "POST"),
+        ("/api/v1/player/actions/claim-quest-item-reward", "POST"),
         ("/api/v1/player/actions/share-information", "POST"),
         ("/api/v1/player/actions/gift-currency", "POST"),
         ("/api/v1/player/actions/create-family", "POST"),
@@ -812,3 +813,119 @@ def test_authenticated_character_creation_draft_reroll_and_confirm_api(monkeypat
     assert confirmed.json()["created"] is True
     assert confirmed.json()["player"]["dashboard"]["character"]["name"] == "검객"
     assert client.get("/api/v1/character-creation/draft").status_code == 409
+
+
+
+def test_authenticated_player_claims_only_the_canonical_completed_quest_item_reward(monkeypatch):
+    from app.domain.models import GameState
+
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch)
+    created = client.post(
+        "/api/v1/campaign/initialize",
+        json={"background_id": "wudang_outer_disciple", "name": "검객", "age": 22, "gender": "남"},
+    )
+    assert created.status_code == 200
+    session = main_module._account_sessions.get_or_create("kakao:9001")
+    quest_id = session.snapshot().quests[0].quest_id
+    reward_id = session.snapshot().quests[0].rewards["item_reward_definition_ids"][0]
+
+    accepted = client.post(
+        "/api/v1/player/actions/accept-quest",
+        json={"quest_id": quest_id, "expected_world_tick": 0},
+    )
+    assert accepted.status_code == 200
+
+    def adjudicate_completed_quest(state):
+        quest_rows = [
+            {**quest.model_dump(), "status": "완료"}
+            if quest.quest_id == quest_id else quest.model_dump()
+            for quest in state.quests
+        ]
+        participation_rows = [
+            {
+                **participation.model_dump(),
+                "status": "완료",
+                "contribution": {"investigation": 100},
+            }
+            if participation.quest_id == quest_id
+            and participation.character_id == state.player.character_id
+            else participation.model_dump()
+            for participation in state.quest_participations
+        ]
+        return GameState.model_validate({
+            **state.model_dump(),
+            "player": {**state.player.model_dump(), "location": "양주"},
+            "quests": quest_rows,
+            "quest_participations": participation_rows,
+        })
+
+    session.apply(adjudicate_completed_quest, expected_world_tick=0)
+    response = client.post(
+        "/api/v1/player/actions/claim-quest-item-reward",
+        json={"quest_id": quest_id, "expected_world_tick": 0},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["claimed"] is True
+    assert payload["claim"]["quest_id"] == quest_id
+    assert payload["claim"]["reward_definition_id"] == reward_id
+    assert payload["claim"]["quantity"] == 1
+    assert payload["item"]["owner_id"] == session.snapshot().player.character_id
+    assert payload["item"]["holder_id"] == session.snapshot().player.character_id
+    assert payload["item"]["current_location"] == "양주"
+    assert payload["item"]["source"]["quest_id"] == quest_id
+    assert len(session.snapshot().quest_item_reward_claims) == 1
+
+    duplicate = client.post(
+        "/api/v1/player/actions/claim-quest-item-reward",
+        json={"quest_id": quest_id, "expected_world_tick": 0},
+    )
+    assert duplicate.status_code == 422
+
+    forged = client.post(
+        "/api/v1/player/actions/claim-quest-item-reward",
+        json={
+            "quest_id": quest_id,
+            "expected_world_tick": 0,
+            "total_quantity": 999999,
+            "item_id": "client-forged-item",
+        },
+    )
+    assert forged.status_code == 422
+    assert len(session.snapshot().items) == 3
+
+
+def test_quest_item_reward_claim_requires_current_world_tick_and_completed_quest(monkeypatch):
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch)
+    created = client.post(
+        "/api/v1/campaign/initialize",
+        json={"background_id": "wudang_outer_disciple", "name": "검객", "age": 22, "gender": "남"},
+    )
+    assert created.status_code == 200
+    session = main_module._account_sessions.get_or_create("kakao:9001")
+    quest_id = session.snapshot().quests[0].quest_id
+
+    not_completed = client.post(
+        "/api/v1/player/actions/claim-quest-item-reward",
+        json={"quest_id": quest_id, "expected_world_tick": 0},
+    )
+    assert not_completed.status_code == 422
+    assert session.snapshot().quest_item_reward_claims == []
+
+    stale = client.post(
+        "/api/v1/player/actions/claim-quest-item-reward",
+        json={"quest_id": quest_id, "expected_world_tick": 1},
+    )
+    assert stale.status_code == 409
+    assert session.snapshot().quest_item_reward_claims == []
+
+
+def test_quest_item_reward_claim_ui_is_connected_and_does_not_accept_reward_values():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert page.status_code == 200
+    assert 'id="quest-claim-form"' in page.text
+    assert "정본 물품 보상 수령" in page.text
+    assert "/api/v1/player/actions/claim-quest-item-reward" in script.text
+    assert "total_quantity" not in script.text
+    assert "item_id" not in script.text
