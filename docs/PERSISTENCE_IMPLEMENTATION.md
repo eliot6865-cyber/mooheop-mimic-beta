@@ -112,3 +112,14 @@
 - 운영 앱은 시작 시 해시를 자동 계산한다. 선택적으로 지정한 `WUXIA_RULES_HASH`가 계산값과 다르면 시작을 거부한다.
 - `WUXIA_VALIDATOR_VERSION`은 verified save activation/rollback을 허용하기 위해 필수다. 해시와 검증기 버전이 모두 일치해야 한다.
 - 외부 검증기 자체 및 attestation 제출은 미연결 상태다. 검증기 버전을 환경 변수로 지정하는 것만으로 검증 결과가 만들어지지는 않는다.
+
+
+## 별도 프로세스 저장 검증 sidecar (2026-12-12)
+
+- `app.services.save_validator`는 플레이어 요청 처리와 분리된 CLI 프로세스다. 최신 계정 저장본만 검증하고, 과거 저장본을 늦게 검증하는 경우는 거부한다.
+- GameState 전체 Pydantic 재검증, 정본 7개 원본 설정집+승인 추가 명세의 SHA-256 해시, 규칙/월드 버전, parent save 참조와 버전 순서를 확인한다.
+- 검증 결과는 기존 저장본을 수정하지 않고 새 SaveRecord(`검증 통과`)로 append한다. 새 기록은 검증 대상 저장본을 parent로 보유하며, `WUXIA_VALIDATOR_VERSION`과 실행 ID/검증 시각을 기록한다.
+- `--all-latest`는 저장 이력이 있는 모든 계정의 최신 미검증 저장본을 순서대로 처리한다. 별도 스케줄러/cron이 이 CLI를 실행하면 앱은 다음 재시작 시 검증된 최신 저장본을 활성화할 수 있다.
+- 실행 예: `python -m app.services.save_validator --database /data/wuxia_saves.sqlite3 --all-latest`.
+- 이 sidecar는 별도 프로세스이지만 같은 저장소 코드/스키마를 사용한다. 구조·내부 정합성 검증이지 게임의 모든 의미/밸런스/서사 사실을 증명하는 제3자 검증은 아니다. SQLite 파일 접근은 신뢰된 운영 프로세스에만 허용한다.
+- CI에는 검증 통과 이력 생성, stale 저장본 거부, 규칙 해시/버전 불일치 거부, 전체 계정 batch CLI 테스트를 포함한다.
