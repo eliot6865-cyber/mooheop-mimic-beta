@@ -252,3 +252,12 @@ def test_correspondence_panel_displays_only_player_known_information_and_message
     assert '26: ["known_information", "플레이어가 확인한 정보와 전달 가능한 정보"]' in script
     assert "messages: playerReadModel.messages || []" in script
     assert "본인에게 실제 발신·도착한 서신 이력" in script
+
+
+def test_public_character_relationship_and_faction_codex_panels_use_safe_read_models():
+    script = client.get("/static/app.js").text
+    assert '6: ["character_codex", "정본 공개 인물 프로필"]' in script
+    assert '10: ["relationships", "플레이어가 형성한 관계·은원 기록"]' in script
+    assert '12: ["faction_codex", "정본 공개 세력 목록"]' in script
+    assert "숨겨진 능력치·관계·일정은 표시하지 않습니다." in script
+    assert "비공개 전력·자산·내부 정보는 표시하지 않습니다." in script
