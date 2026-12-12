@@ -446,3 +446,88 @@ def test_player_evasion_failure_generates_critical_roll_after_evasion_roll(monke
     assert action.critical_roll == 100
     assert action.defender_ap_spent == 1
     assert result.combat_encounters[0].ap_remaining["player"] == 1
+
+
+def test_authenticated_combat_api_starts_encounter_without_client_turn_order(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    import app.services.combat as combat_module
+
+    player = fighter("player", "주인공")
+    npc = fighter("npc", "상대")
+    player = player.model_copy(update={"core_stats": {"STR": 40, "AGI": 100, "STA": 40, "DUR": 30, "SENSE": 50}})
+    npc = npc.model_copy(update={"core_stats": {"STR": 40, "AGI": 10, "STA": 40, "DUR": 30, "SENSE": 50}})
+    session = GameSession(GameState(player=player, npcs=[npc], world_tick_shijin=7))
+    monkeypatch.setattr(main_module, "get_authenticated_game_session", lambda request: session)
+    client = TestClient(main_module.app)
+
+    response = client.post("/api/v1/player/actions/combat/start", json={
+        "target_id": "npc", "expected_world_tick": 7,
+        "turn_order": ["npc", "player"], "initiative_rolls": {"npc": 100, "player": 1},
+    })
+    assert response.status_code == 422
+    response = client.post("/api/v1/player/actions/combat/start", json={
+        "target_id": "npc", "expected_world_tick": 7,
+    })
+    assert response.status_code == 200
+    encounter = session.snapshot().combat_encounters[0]
+    assert encounter.participant_ids == ["player", "npc"]
+    assert encounter.turn_order == ["player", "npc"]
+    assert encounter.current_actor_id == "player"
+
+
+def test_authenticated_combat_api_waits_for_player_defensive_response(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    import app.services.player_combat_actions as action_module
+
+    player = CharacterRecord(
+        character_id="player", name="주인공", realm="삼류", realm_stage="초입",
+        hp=100, mp=100,
+        core_stats={"STR": 40, "AGI": 10, "STA": 40, "DUR": 30, "SENSE": 50},
+        location="yard",
+        martial_arts=[MartialArtRecord(
+            martial_art_id="player-footwork", name="유운보", category="경공",
+            overall_mastery_stars=1,
+        )],
+    )
+    npc = CharacterRecord(
+        character_id="npc", name="상대", realm="삼류", realm_stage="초입",
+        hp=100, mp=100,
+        core_stats={"STR": 40, "AGI": 100, "STA": 40, "DUR": 30, "SENSE": 50},
+        location="yard",
+        martial_arts=[MartialArtRecord(
+            martial_art_id="npc-sword", name="기초검법", category="검법",
+            martial_realm_stars=1, overall_mastery_stars=1,
+            techniques=[__import__("app.domain.models", fromlist=["TechniqueRecord"]).TechniqueRecord(
+                technique_id="npc-slash", name="횡베기", kind="공격",
+                ap_cost=1, mp_cost=5, base_damage=20, mastery_stars=1,
+            )],
+        )],
+    )
+    session = GameSession(GameState(player=player, npcs=[npc], world_tick_shijin=7))
+    monkeypatch.setattr(main_module, "get_authenticated_game_session", lambda request: session)
+    monkeypatch.setattr(action_module.secrets, "randbelow", lambda upper: 99)
+    client = TestClient(main_module.app)
+    started = client.post("/api/v1/player/actions/combat/start", json={
+        "target_id": "npc", "expected_world_tick": 7,
+    })
+    assert started.status_code == 200
+    encounter_id = session.snapshot().combat_encounters[0].encounter_id
+    assert session.snapshot().combat_encounters[0].current_actor_id == "npc"
+    npc_turn = client.post("/api/v1/player/actions/combat/npc-turn", json={
+        "encounter_id": encounter_id, "expected_world_tick": 7,
+    })
+    assert npc_turn.status_code == 200
+    assert session.snapshot().combat_encounters[0].pending_attack is not None
+    bad_response = client.post("/api/v1/player/actions/combat/respond", json={
+        "encounter_id": encounter_id, "response": "stand", "expected_world_tick": 7,
+        "hit_roll": 100,
+    })
+    assert bad_response.status_code == 422
+    resolved = client.post("/api/v1/player/actions/combat/respond", json={
+        "encounter_id": encounter_id, "response": "stand", "expected_world_tick": 7,
+    })
+    assert resolved.status_code == 200
+    assert session.snapshot().combat_encounters[0].pending_attack is None
+    assert len(session.snapshot().combat_actions) == 1
