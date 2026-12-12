@@ -827,6 +827,27 @@ class GameState(CanonicalModel):
             if character.birth_tick is not None and character.birth_tick > self.world_tick_shijin:
                 raise ValueError(f"character {character.character_id} birth time is ahead of the world clock")
         event_ids_set = set(event_ids)
+        encounters_by_id = {encounter.encounter_id: encounter for encounter in self.combat_encounters}
+        for encounter in self.combat_encounters:
+            if encounter.started_at_shijin > self.world_tick_shijin:
+                raise ValueError(f"combat encounter {encounter.encounter_id} starts ahead of the world clock")
+            if any(participant_id not in character_id_set for participant_id in encounter.participant_ids):
+                raise ValueError(f"combat encounter {encounter.encounter_id} references an unknown participant")
+        for action in self.combat_actions:
+            encounter = encounters_by_id.get(action.encounter_id)
+            if encounter is None:
+                raise ValueError(f"combat action {action.action_id} references an unknown encounter")
+            if action.actor_id not in encounter.participant_ids or action.target_id not in encounter.participant_ids:
+                raise ValueError(f"combat action {action.action_id} references a non-participant")
+            if action.occurred_at_shijin > self.world_tick_shijin or action.round_number > encounter.round_number:
+                raise ValueError(f"combat action {action.action_id} is ahead of its encounter or world clock")
+            event = next((item for item in self.events if item.event_id == action.event_id), None)
+            if (
+                event is None
+                or event.event_type != "전투 행동"
+                or not {action.action_id, action.encounter_id, action.actor_id, action.target_id}.issubset(set(event.related_entities))
+            ):
+                raise ValueError(f"combat action {action.action_id} has an invalid event reference")
         for goal in self.npc_goals:
             if goal.npc_id not in npc_ids:
                 raise ValueError(f"NPC goal {goal.goal_id} references an unknown NPC")
@@ -873,8 +894,15 @@ class GameState(CanonicalModel):
                 tx = next(tx for tx in self.currency_transactions if tx.transaction_id == claim.transaction_id)
                 if (tx.from_character_id != claim.payer_id or tx.to_character_id != claim.character_id
                     or tx.amount_wen != claim.amount_wen or tx.transaction_type != "보상"
-                    or tx.event_id != claim.event_id):
+                    or tx.event_id != claim.event_id
+                    or tx.occurred_at_shijin != claim.claimed_at_shijin):
                     raise ValueError("quest reward claim does not match its currency transaction")
+                event = next(event for event in self.events if event.event_id == claim.event_id)
+                if (
+                    event.event_type != "화폐 이동"
+                    or not {claim.quest_id, claim.payer_id, claim.character_id, claim.claim_id}.issubset(set(event.related_entities))
+                ):
+                    raise ValueError("quest reward claim has an invalid currency event")
 
         for claim in self.quest_item_reward_claims:
             quest = quests_by_id.get(claim.quest_id)
@@ -909,6 +937,19 @@ class GameState(CanonicalModel):
                 event = next(event for event in self.events if event.event_id == claim.event_id)
                 if event.event_type != "퀘스트 물품 보상" or not {claim.quest_id, claim.character_id, claim.reward_definition_id, claim.claim_id, claim.item_id}.issubset(set(event.related_entities)):
                     raise ValueError("quest item reward claim has an invalid event")
+                template = next(
+                    reward for reward in self.reward_definitions
+                    if reward.reward_definition_id == claim.reward_definition_id
+                )
+                if (
+                    item.category != template.category
+                    or item.name != template.name
+                    or item.weight != template.weight
+                    or item.status != template.status
+                    or item.effect != template.effect
+                    or item.information_confidence != template.information_confidence
+                ):
+                    raise ValueError("quest reward item does not match its reward definition")
         item_claim_groups = {}
         for claim in self.quest_item_reward_claims:
             item_claim_groups.setdefault((claim.quest_id, claim.reward_definition_id), []).append(claim)
