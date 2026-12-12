@@ -277,7 +277,7 @@ OPPORTUNITY_SEEDS = (
         "rewards": [("약재", "미감정 독물 표본함")],
     },
     {
-        "key": "changan-sealed-bamboo", "location": "장안", "available": 12, "expires": None,
+        "key": "changan-sealed-bamboo", "location": "장안", "available": 0, "expires": None,
         "known_by": ["아라한"],
         "public": "장안 폐서고에 봉인된 죽간이 남아 있다는 소문이다. 내용과 진위는 확인되지 않았다.",
         "private": "서역 교역로를 통해 전해진 단서에 따르면 장안 폐서고의 안쪽 보관함에 봉인 죽간이 있다.",
