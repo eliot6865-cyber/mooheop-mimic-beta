@@ -331,8 +331,15 @@ class CharacterRollPreviewRequest(BaseModel):
 class CombatStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target_id: str = Field(min_length=1, max_length=128)
+    opponent_ids: list[str] = Field(default_factory=list, min_length=0, max_length=20)
     quest_id: str | None = Field(default=None, min_length=1, max_length=128)
     expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def validate_opponents(self):
+        if self.target_id in self.opponent_ids or len(self.opponent_ids) != len(set(self.opponent_ids)):
+            raise ValueError("opponent IDs must be unique and must not repeat target_id")
+        return self
 
 
 class CombatActionRequest(BaseModel):
@@ -892,14 +899,15 @@ def create_player_family(payload: CreateFamilyRequest, request: Request) -> dict
 
 @app.post("/api/v1/player/actions/combat/start", tags=["player-combat"])
 def start_player_combat(payload: CombatStartRequest, request: Request) -> dict:
-    """Start a server-ordered 1v1 encounter against one co-located NPC."""
+    """Start a server-ordered encounter against one or more co-located NPCs."""
     session = get_authenticated_game_session(request)
     state = session.snapshot()
     if state.player is None:
         raise HTTPException(status_code=409, detail="Player character has not been created")
-    target = next((npc for npc in state.npcs if npc.character_id == payload.target_id), None)
-    if target is None:
-        raise HTTPException(status_code=422, detail="Target NPC not found")
+    opponent_ids = [payload.target_id, *payload.opponent_ids]
+    targets = {npc.character_id: npc for npc in state.npcs if npc.character_id in set(opponent_ids)}
+    if set(targets) != set(opponent_ids):
+        raise HTTPException(status_code=422, detail="One or more opponent NPCs were not found")
     location = state.player.location
     location_id = location if isinstance(location, str) else (
         location.get("location_id") if isinstance(location, dict) else None
@@ -909,7 +917,7 @@ def start_player_combat(payload: CombatStartRequest, request: Request) -> dict:
     try:
         PlayerCombatActions(session).start_encounter(
             encounter_id=f"player-combat:{uuid4()}",
-            participant_ids=[state.player.character_id, target.character_id],
+            participant_ids=[state.player.character_id, *opponent_ids],
             location_id=location_id,
             occurred_at=format_world_datetime(state.world_tick_shijin),
             quest_id=payload.quest_id,
@@ -918,7 +926,7 @@ def start_player_combat(payload: CombatStartRequest, request: Request) -> dict:
     except ValueError as exc:
         status_code = 409 if "world clock changed" in str(exc) or "already" in str(exc) else 422
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
-    return {"started": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+    return {"started": True, "participant_count": len(opponent_ids) + 1, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
 
 
 @app.post("/api/v1/player/actions/combat/attack", tags=["player-combat"])
