@@ -4,7 +4,7 @@ from typing import get_type_hints
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models import CharacterRecord, CombatEncounterRecord, EventRecord, GameState, ItemRecord, QuestRecord, RewardDefinitionRecord, TradeOfferRecord
+from app.domain.models import CharacterRecord, CombatEncounterRecord, EventRecord, GameState, ItemRecord, QuestParticipationRecord, QuestRecord, RewardDefinitionRecord, TradeOfferRecord
 from app.domain.npc_models import (
     InformationRecord,
     InformationTransmissionPlanRecord,
@@ -33,6 +33,7 @@ from app.services.npc_autonomy import (
     generate_npc_opportunity_goals,
     generate_npc_information_goals,
     generate_npc_quest_goals,
+    create_npc_goal,
 )
 
 
@@ -3470,3 +3471,141 @@ def test_npc_actionability_annotation_resolves_on_supported_python_versions():
     hints = get_type_hints(_npc_is_unable_to_act)
     assert hints["npc"] is CharacterRecord
     assert hints["return"] is bool
+
+
+
+def test_quest_linked_npc_action_is_attributed_and_completes_only_on_actor_evidence():
+    from app.services.npc_autonomy import execute_npc_schedule
+
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-quest-proof",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-a")
+    quest = QuestRecord(
+        quest_id="quest-npc-proof",
+        objective={
+            "evidence_requirements": [{
+                "event_type": "기연 발견",
+                "related_entity_id": "opportunity-quest-proof",
+                "minimum_count": 1,
+                "actor_id": "npc-a",
+            }]
+        },
+        status="진행중",
+        acceptance_mode="협력",
+    )
+    participation = QuestParticipationRecord(
+        quest_id=quest.quest_id,
+        character_id="npc-a",
+        accepted_at_shijin=0,
+        status="수락",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [quest],
+        "quest_participations": [participation],
+    })
+    state = create_npc_goal(
+        state,
+        goal_id="goal-npc-quest-proof",
+        npc_id="npc-a",
+        goal_type="퀘스트 목표 수행",
+        description="의뢰 목표에 필요한 기연을 현장에서 발견한다",
+        priority=50,
+        urgency=50,
+        action_type="discover",
+        target_id=opportunity.opportunity_id,
+        precondition_key="opportunity_open",
+        source_event_id="source-event",
+        current_shijin=0,
+        quest_id=quest.quest_id,
+    )
+    state = plan_npc_goal_schedules(state, current_shijin=0)
+    schedule = next(item for item in state.npc_schedules if item.goal_id == "goal-npc-quest-proof")
+    assert schedule.quest_id == quest.quest_id
+
+    updated = execute_npc_schedule(
+        state,
+        schedule_id=schedule.schedule_id,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"opportunity_open": True},
+    )
+
+    evidence_event = next(event for event in updated.events if event.event_id == schedule.event_id)
+    assert evidence_event.event_type == "기연 발견"
+    assert evidence_event.quest_id == quest.quest_id
+    assert evidence_event.actor_id == "npc-a"
+    assert updated.quest_participations[0].status == "완료"
+    assert next(item for item in updated.quests if item.quest_id == quest.quest_id).status == "완료"
+    assert next(item for item in updated.npc_goals if item.goal_id == "goal-npc-quest-proof").status == "완료"
+
+
+def test_quest_linked_npc_action_does_not_complete_when_actor_scope_disagrees():
+    from app.services.npc_autonomy import execute_npc_schedule
+
+    opportunity = OpportunityRecord(
+        opportunity_id="opportunity-quest-wrong-actor",
+        location_id="place-a",
+        available_from_shijin=0,
+        precondition_key="opportunity_open",
+    )
+    state = npc_state(opportunity=opportunity, npc_location="place-a")
+    quest = QuestRecord(
+        quest_id="quest-npc-wrong-actor",
+        objective={
+            "evidence_requirements": [{
+                "event_type": "기연 발견",
+                "related_entity_id": opportunity.opportunity_id,
+                "minimum_count": 1,
+                "actor_id": "another-npc",
+            }]
+        },
+        status="진행중",
+        acceptance_mode="협력",
+    )
+    participation = QuestParticipationRecord(
+        quest_id=quest.quest_id,
+        character_id="npc-a",
+        accepted_at_shijin=0,
+        status="수락",
+    )
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "quests": [quest],
+        "quest_participations": [participation],
+    })
+    state = create_npc_goal(
+        state,
+        goal_id="goal-npc-wrong-actor",
+        npc_id="npc-a",
+        goal_type="퀘스트 목표 수행",
+        description="의뢰 목표 수행 시도",
+        priority=50,
+        urgency=50,
+        action_type="discover",
+        target_id=opportunity.opportunity_id,
+        precondition_key="opportunity_open",
+        source_event_id="source-event",
+        current_shijin=0,
+        quest_id=quest.quest_id,
+    )
+    state = plan_npc_goal_schedules(state, current_shijin=0)
+    schedule = next(item for item in state.npc_schedules if item.goal_id == "goal-npc-wrong-actor")
+
+    updated = execute_npc_schedule(
+        state,
+        schedule_id=schedule.schedule_id,
+        current_shijin=0,
+        occurred_at="서기 900년 1월 1일 자시",
+        world_preconditions={"opportunity_open": True},
+    )
+
+    evidence_event = next(event for event in updated.events if event.event_id == schedule.event_id)
+    assert evidence_event.quest_id == quest.quest_id
+    assert evidence_event.actor_id == "npc-a"
+    assert updated.quest_participations[0].status == "수락"
+    assert next(item for item in updated.quests if item.quest_id == quest.quest_id).status == "진행중"
