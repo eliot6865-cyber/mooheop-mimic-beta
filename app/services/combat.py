@@ -73,7 +73,11 @@ def _combatant_is_key_enemy(character) -> bool:
         "부대장", "총관", "단주", "주요 적",
     )
     source = [character.name, *_text_values(character.occupation)]
-    return any(title in value for title in key_titles for value in source)
+    for keyword in key_titles:
+        for source_text in source:
+            if keyword in source_text:
+                return True
+    return False
 
 
 def _faction_group_key(character) -> str:
