@@ -47,6 +47,7 @@ def test_player_view_requires_a_valid_kakao_session():
 
 
 def test_player_view_does_not_expose_uncreated_or_other_account_state(monkeypatch):
+    from fastapi.testclient import TestClient
     import app.main as main_module
     from app.domain.models import CharacterRecord, GameState
     from app.services.account_runtime import AccountSessionRegistry
