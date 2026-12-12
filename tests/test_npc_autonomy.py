@@ -3081,3 +3081,85 @@ def test_npc_does_not_travel_if_known_opportunity_expires_before_route_arrival()
 
     assert unchanged.npc_goals == []
     assert unchanged.events == state.events
+
+
+def test_npc_chains_existing_routes_to_reach_remote_known_opportunity():
+    from app.domain.calendar import format_world_datetime
+
+    route_bc = TravelRouteRecord(
+        route_id="route-bc",
+        origin_location_id="place-b",
+        destination_location_id="place-c",
+        segments=[
+            TravelSegmentRecord(
+                origin_location_id="place-b",
+                destination_location_id="place-c",
+                distance_li=Decimal("40"),
+                travel_time_shijin=1,
+                travel_mode="도보",
+            )
+        ],
+    )
+    opportunity = OpportunityRecord(
+        opportunity_id="multi-hop-opportunity",
+        location_id="place-c",
+        available_from_shijin=0,
+        expires_at_shijin=4,
+        precondition_key="opportunity_open",
+    )
+    public_info = InformationRecord(
+        information_id="multi-hop-info",
+        subject_id="multi-hop-opportunity",
+        source_event_id="source-event",
+        confidence="확인",
+        visibility="공개",
+        summary="먼 지역 기연의 위치",
+        known_by=["npc-a"],
+    )
+    initial = npc_state(opportunity=opportunity, info=public_info, npc_location="place-a")
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "travel_routes": [route_record().model_dump(), route_bc.model_dump()],
+    })
+
+    first_goals = generate_npc_opportunity_goals(
+        state, current_shijin=0, occurred_at=format_world_datetime(0),
+    )
+    first_goal = first_goals.npc_goals[0]
+    assert first_goal.action_type == "travel"
+    assert first_goal.target_id == "route-ab"
+
+    first_schedules = plan_npc_goal_schedules(first_goals, current_shijin=0)
+    first_schedule = next(item for item in first_schedules.npc_schedules if item.goal_id == first_goal.goal_id)
+    first_started = execute_npc_schedule(
+        first_schedules,
+        schedule_id=first_schedule.schedule_id,
+        current_shijin=0,
+        occurred_at=format_world_datetime(0),
+        world_preconditions={},
+    )
+    at_b = advance_npc_travels(first_started, 2)
+    assert at_b.npcs[0].location == "place-b"
+
+    second_goals = generate_npc_opportunity_goals(
+        at_b, current_shijin=2, occurred_at=format_world_datetime(2),
+    )
+    second_goal = next(item for item in second_goals.npc_goals if item.action_type == "travel")
+    assert second_goal.target_id == "route-bc"
+
+    second_schedules = plan_npc_goal_schedules(second_goals, current_shijin=2)
+    second_schedule = next(item for item in second_schedules.npc_schedules if item.goal_id == second_goal.goal_id)
+    second_started = execute_npc_schedule(
+        second_schedules,
+        schedule_id=second_schedule.schedule_id,
+        current_shijin=2,
+        occurred_at=format_world_datetime(2),
+        world_preconditions={},
+    )
+    at_c = advance_npc_travels(second_started, 1)
+    assert at_c.npcs[0].location == "place-c"
+
+    final_goals = generate_npc_opportunity_goals(
+        at_c, current_shijin=3, occurred_at=format_world_datetime(3),
+    )
+    assert any(goal.action_type == "acquire" for goal in final_goals.npc_goals)
