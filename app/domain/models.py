@@ -506,6 +506,30 @@ class QuestRewardClaimRecord(CanonicalModel):
         return self
 
 
+
+class QuestItemRewardClaimRecord(CanonicalModel):
+    """Idempotency ledger for a completed participant's share of a quest item pool."""
+    claim_id: str = Field(min_length=1)
+    quest_id: str = Field(min_length=1)
+    character_id: str = Field(min_length=1)
+    reward_definition_id: str = Field(min_length=1)
+    quantity: StrictInt = Field(ge=0)
+    total_quantity: StrictInt = Field(gt=0)
+    claimed_at_shijin: StrictInt = Field(ge=0)
+    item_id: str | None = Field(default=None, min_length=1)
+    event_id: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_item_pair(self) -> "QuestItemRewardClaimRecord":
+        if self.quantity > self.total_quantity:
+            raise ValueError("individual item reward cannot exceed the total reward pool")
+        if self.quantity == 0 and (self.item_id is not None or self.event_id is not None):
+            raise ValueError("zero-quantity item claims cannot reference an item or event")
+        if self.quantity > 0 and (self.item_id is None or self.event_id is None):
+            raise ValueError("positive item reward claims require item and event IDs")
+        return self
+
+
 class QuestParticipationRecord(CanonicalModel):
     """One character's acceptance and contribution record for one quest."""
 
@@ -542,6 +566,7 @@ class GameState(CanonicalModel):
     quests: list[QuestRecord] = Field(default_factory=list)
     quest_participations: list[QuestParticipationRecord] = Field(default_factory=list)
     quest_reward_claims: list[QuestRewardClaimRecord] = Field(default_factory=list)
+    quest_item_reward_claims: list[QuestItemRewardClaimRecord] = Field(default_factory=list)
     families: list[FamilyRecord] = Field(default_factory=list)
     relationships: list[RelationshipRecord] = Field(default_factory=list)
     world_state: dict[str, Any] = Field(default_factory=dict)
@@ -586,6 +611,8 @@ class GameState(CanonicalModel):
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         reward_claim_ids = [claim.claim_id for claim in self.quest_reward_claims]
         reward_claim_keys = [(claim.quest_id, claim.character_id) for claim in self.quest_reward_claims]
+        item_reward_claim_ids = [claim.claim_id for claim in self.quest_item_reward_claims]
+        item_reward_claim_keys = [(claim.quest_id, claim.character_id, claim.reward_definition_id) for claim in self.quest_item_reward_claims]
         martial_art_ids = [
             art.martial_art_id
             for character in ([self.player] if self.player is not None else []) + self.npcs
@@ -657,6 +684,7 @@ class GameState(CanonicalModel):
             ("combat_encounter_id", combat_encounter_ids),
             ("combat_action_id", combat_action_ids),
             ("quest_reward_claim_id", reward_claim_ids),
+            ("quest_item_reward_claim_id", item_reward_claim_ids),
             ("martial_art_id", martial_art_ids),
             ("technique_id", technique_ids),
             ("route_id", route_ids),
@@ -723,6 +751,8 @@ class GameState(CanonicalModel):
             raise ValueError("duplicate quest participation for character")
         if len(reward_claim_keys) != len(set(reward_claim_keys)):
             raise ValueError("duplicate quest reward claim for participant")
+        if len(item_reward_claim_keys) != len(set(item_reward_claim_keys)):
+            raise ValueError("duplicate quest item reward claim for participant and reward")
         for participation in self.quest_participations:
             if participation.accepted_at_shijin > self.world_tick_shijin:
                 raise ValueError("quest participation is ahead of the world clock")

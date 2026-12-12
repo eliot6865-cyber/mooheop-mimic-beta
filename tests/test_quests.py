@@ -322,3 +322,54 @@ def test_reward_claim_pool_cannot_change_between_recipients():
             claim_id="claim-b", transaction_id="tx-b", event_id="event-b",
             occurred_at="시각", current_shijin=3,
         )
+
+
+def test_shared_quest_item_reward_claim_distributes_template_and_records_provenance():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(reward_definition_id="reward-herb", category="영약", name="설령초", quantity=5, weight="0.2", effect={"회복": "명시된 효과"}).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    first = claim_quest_item_reward(state, quest_id="quest-1", character_id="npc-a", reward_definition_id="reward-herb", total_quantity=5, claim_id="item-claim-a", item_id="item-a", event_id="item-event-a", occurred_at="시각", location_id="reward-hall", current_shijin=3)
+    assert first.items[0].quantity == 2
+    assert first.items[0].source["quest_id"] == "quest-1"
+    second = claim_quest_item_reward(first, quest_id="quest-1", character_id="npc-b", reward_definition_id="reward-herb", total_quantity=5, claim_id="item-claim-b", item_id="item-b", event_id="item-event-b", occurred_at="시각", location_id="reward-hall", current_shijin=3)
+    assert second.items[1].quantity == 3
+    assert sum(c.quantity for c in second.quest_item_reward_claims) == 5
+
+
+def test_quest_item_reward_claim_rejects_duplicate_and_changed_pool():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(reward_definition_id="reward-herb", category="영약", name="설령초", quantity=1).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    first = claim_quest_item_reward(state, quest_id="quest-1", character_id="npc-a", reward_definition_id="reward-herb", total_quantity=5, claim_id="item-claim-a", item_id="item-a", event_id="item-event-a", occurred_at="시각", location_id="reward-hall", current_shijin=3)
+    with pytest.raises(ValueError, match="already been claimed"):
+        claim_quest_item_reward(first, quest_id="quest-1", character_id="npc-a", reward_definition_id="reward-herb", total_quantity=5, claim_id="item-claim-a2", item_id="item-a2", event_id="item-event-a2", occurred_at="시각", location_id="reward-hall", current_shijin=3)
+    with pytest.raises(ValueError, match="original reward pool"):
+        claim_quest_item_reward(first, quest_id="quest-1", character_id="npc-b", reward_definition_id="reward-herb", total_quantity=6, claim_id="item-claim-b", item_id="item-b", event_id="item-event-b", occurred_at="시각", location_id="reward-hall", current_shijin=3)
+
+
+def test_quest_item_reward_zero_share_creates_no_item_but_records_claim():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(reward_definition_id="reward-herb", category="영약", name="설령초", quantity=1).model_dump()],
+        "quest_participations": [p.model_copy(update={"contribution": {}}).model_dump() if p.character_id == "npc-b" else p.model_dump() for p in state.quest_participations],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    result = claim_quest_item_reward(state, quest_id="quest-1", character_id="npc-b", reward_definition_id="reward-herb", total_quantity=5, claim_id="item-claim-b", item_id=None, event_id=None, occurred_at="시각", location_id="reward-hall", current_shijin=3)
+    assert result.items == []
+    assert result.quest_item_reward_claims[0].quantity == 0

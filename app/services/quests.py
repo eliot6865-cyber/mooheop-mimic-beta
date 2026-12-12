@@ -318,10 +318,81 @@ def claim_quest_currency_reward(
     })
 
 
+
+def claim_quest_item_reward(
+    state: GameState, *, quest_id: str, character_id: str,
+    reward_definition_id: str, total_quantity: int, claim_id: str,
+    item_id: str | None, event_id: str | None, occurred_at: str,
+    location_id: str, current_shijin: int,
+) -> GameState:
+    """Claim a completed participant's contribution-weighted share of a defined item pool."""
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("item reward claim time must match the current world clock")
+    if isinstance(total_quantity, bool) or not isinstance(total_quantity, int) or total_quantity <= 0:
+        raise ValueError("item reward pool must be a positive integer quantity")
+    if not isinstance(location_id, str) or not location_id.strip() or not isinstance(occurred_at, str) or not occurred_at.strip():
+        raise ValueError("item reward location and occurrence timestamp are required")
+    quest = _quest_and_participant(state, quest_id, character_id)
+    if quest.status != "완료":
+        raise ValueError("quest must be completed before item reward claims")
+    participant = next((p for p in state.quest_participations if p.quest_id == quest_id and p.character_id == character_id), None)
+    if participant is None or participant.status != "완료":
+        raise ValueError("only a completed quest participant can claim an item reward")
+    if any(c.quest_id == quest_id and c.reward_definition_id == reward_definition_id and c.total_quantity != total_quantity for c in state.quest_item_reward_claims):
+        raise ValueError("item reward claims must use the original reward pool")
+    if any(c.quest_id == quest_id and c.character_id == character_id and c.reward_definition_id == reward_definition_id for c in state.quest_item_reward_claims):
+        raise ValueError("quest item reward has already been claimed by this participant")
+    if any(p.quest_id == quest_id and p.status in _ACTIVE for p in state.quest_participations):
+        raise ValueError("all quest participants must reach a terminal status before item reward claims")
+    template = next((r for r in state.reward_definitions if r.reward_definition_id == reward_definition_id), None)
+    if template is None:
+        raise ValueError("unknown quest item reward definition")
+    recipient = next((c for c in ([state.player] if state.player is not None else []) + state.npcs if c.character_id == character_id), None)
+    actual_location = recipient.location.get("location_id") if isinstance(recipient.location, dict) else recipient.location
+    if actual_location != location_id:
+        raise ValueError("item reward recipient must be at the reward location")
+    completed = {p.character_id: p.contribution for p in state.quest_participations if p.quest_id == quest_id and p.status == "완료"}
+    quantity = distribute_integer_reward(total_quantity, completed).get(character_id, 0)
+    if quantity > 0:
+        if not item_id or not event_id:
+            raise ValueError("positive item reward claims require item and event IDs")
+        if any(i.item_id == item_id for i in state.items) or any(e.event_id == event_id for e in state.events):
+            raise ValueError("quest reward item or event ID already exists")
+        from app.domain.models import EventRecord, ItemRecord, QuestItemRewardClaimRecord
+        from app.services.inventory import record_item_acquisition
+        event = EventRecord(
+            event_id=event_id, occurred_at=occurred_at, location=location_id,
+            cause="퀘스트 공동 물품 보상",
+            related_entities=[quest_id, reward_definition_id, character_id, claim_id, item_id],
+            event_type="퀘스트 물품 보상", result=f"{template.name} {quantity}개 지급",
+        )
+        item = ItemRecord(
+            item_id=item_id, category=template.category, name=template.name,
+            quantity=quantity, weight=template.weight, owner_id=character_id,
+            holder_id=character_id, current_location=location_id,
+            status=template.status, effect=template.effect,
+            source={"quest_id": quest_id, "reward_definition_id": reward_definition_id, "claim_id": claim_id},
+            acquisition_event_id=event_id, information_confidence=template.information_confidence,
+        )
+        updated = record_item_acquisition(state, item=item, event=event)
+    else:
+        if item_id is not None or event_id is not None:
+            raise ValueError("zero-share item claims must not supply item or event IDs")
+        updated = state
+    from app.domain.models import QuestItemRewardClaimRecord
+    claim = QuestItemRewardClaimRecord(
+        claim_id=claim_id, quest_id=quest_id, character_id=character_id,
+        reward_definition_id=reward_definition_id, quantity=quantity,
+        total_quantity=total_quantity, claimed_at_shijin=current_shijin,
+        item_id=item_id if quantity else None, event_id=event_id if quantity else None,
+    )
+    return GameState.model_validate({**updated.model_dump(), "quest_item_reward_claims": [*updated.quest_item_reward_claims, claim.model_dump()]})
+
 __all__ = [
     "accept_quest",
     "update_quest_participation",
     "record_quest_contribution",
     "allocate_quest_shared_reward",
     "claim_quest_currency_reward",
+    "claim_quest_item_reward",
 ]
