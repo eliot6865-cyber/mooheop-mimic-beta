@@ -635,3 +635,13 @@
 - 전투 기록은 각 구성원의 상세 CombatActionRecord를 보존하고, 집단별·라운드별 요약은 읽기 전용으로 산출한다. 플레이어가 참여한 전투에서는 같은 전투 안의 NPC 간 행동도 상세 기록에 포함한다.
 - GitHub Actions run 48999651751 / commit ab135fe37a9c9a7323a417568846d184125fc545: **1029 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
 - 남은 전투 범위는 부상/상태 수명주기, 전술·방어·반격의 잔여 연결과 전체 베타 통합이다.
+
+
+## 2026-12-13 다수 전투·퀘스트 기여도 구현 반영 재감사
+
+- 5단계 전투: 1대2 개별 전투 및 1대3 이상 핵심 적 개별/일반 적 전술 집단 분류, 집단 initiative block, 집단 내 구성원별 개별 공격 연속 처리, 명중 시 플레이어 방어 응답 대기, 개별 상세 행동 원장과 집단 요약을 실제 API/서비스/읽기 모델에 연결했다. AGI/경공 점수 차이가 10 이하일 때 D100 +5/10점 보정과 결정론적 동률 기준도 테스트했다.
+- 7단계 퀘스트: 실제 CombatActionRecord 피해와 명시적 퀘스트 귀속 사건 기반 기여도 계산을 퀘스트 최종화·보상 미리보기·화폐/물품 청구 검증 경로에 연결했다.
+- 10단계 통합: 위 변경을 포함한 CI에서 브라우저 JS 검사, Docker 빌드, 컨테이너 시작 및 /health smoke test, 전체 테스트 1,030 passed / 0 failed를 확인했다.
+- 재산정: 1~10단계 100/95/95/85/88/89/91/66/86/65, 동일 가중 평균 86.0%. 직전 공식 84.1% 대비 +1.9%p.
+- 미완료는 그대로 유지: 부상·상태 이상의 전체 지속/중첩/치료 수명주기, 막기·흘리기·반격과 잔여 전술 연결, NPC 범용 목표 매핑, 남은 도감/UI/이미지, 외부 운영 환경의 영속 디스크·백업·복원 검증. playable_beta=false.
+- 근거: CI run 48999928297, commit 5d579249053e84c9d6c1731890e884612cd77f6f; 다수 전투 연결은 app/services/combat.py, app/services/player_combat_actions.py, app/services/player_views.py, tests/test_multi_enemy_combat.py; 퀘스트 기여도는 app/services/quest_contribution.py 및 관련 보상/퀘스트 통합 테스트.
