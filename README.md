@@ -97,3 +97,14 @@ NPC 혼인 의사 판단은 월드 시계에서 각 당사자가 독립적으로
 
 - GitHub Actions run 48999651751 / commit ab135fe37a9c9a7323a417568846d184125fc545: **1029 passed / 0 failed**; browser JavaScript syntax, Docker image build, container startup and /health smoke test passed.
 - 집단은 단일 합산 피해가 아니라 구성원별 행동을 유지하는 연속 전술 블록으로 처리한다.
+
+
+## 2026-12-13 최신 상태 정정
+
+- 최신 관리 진행률: docs/PROGRESS_LEDGER.md 기준 **86.0%**.
+- 다수 전투(1대2 개별 처리, 1대3 이상 핵심 적 개별/일반 적 집단, 구성원별 개별 공격, 방어 응답 대기, 상세 로그/집단 요약)와 실제 전투 원장 기반 퀘스트 기여도 자동 산정이 구현·검증됐다.
+- GitHub Actions run 49001185240 / commit b045701435e0503d3dce69cc9d7aaecae8ac95c0: **1,030 passed / 0 failed**; Browser JavaScript syntax, Docker build, container startup, /health smoke test 통과.
+- readiness API 및 진행/전투 문서를 최신 구현 상태에 맞춰 정정했다.
+- 남은 차단: 부상·상태 이상 전체 수명주기, 막기·흘리기·반격의 실제 초식 연결, NPC 범용 목표 매핑, 잔여 UI/도감/이미지/인벤토리 상호작용, 외부 운영 환경에서의 검증·영속 저장·백업/복원.
+- 무료 호스팅 후보 재검토 결과, 영속 디스크가 없거나 결제 수단/유료 저장/production 제한이 있는 후보뿐이라 사용자 0원 조건을 안전하게 충족하는 호스팅은 아직 확인되지 않았다. 상세 근거는 docs/FREE_DEPLOYMENT_PREPARATION.md 참조.
+- playable_beta=false. PR #1 Draft + Open 유지, 사용자 승인 없이 병합/공개 배포하지 않는다.
