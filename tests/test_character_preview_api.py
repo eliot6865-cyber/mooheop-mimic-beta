@@ -38,8 +38,10 @@ def test_random_character_preview_uses_only_supported_rolls_and_never_commits(mo
     }
     assert result["weapon_affinity"]["roll"] == 97
     assert result["weapon_affinity"]["grade"] == "천부적"
+    assert result["constitution_rarity"] == {
+        "roll": 999, "rarity": "전설", "subtype": None, "mechanical_effect": None,
+    }
     assert result["unclassified_rolls"] == {
-        "constitution": {"die": "D1000", "roll": 999},
         "yin_yang": {"die": "D100", "roll": 100},
     }
     assert result["creation_field_status"]["constitution"]["status"] == "raw_roll_only"
@@ -73,9 +75,11 @@ def test_preview_accepts_d1000_constitution_rarity_and_keeps_it_unclassified():
 
     assert response.status_code == 200
     result = response.json()
-    assert result["unclassified_rolls"]["constitution"] == {
-        "die": "D1000",
+    assert result["constitution_rarity"] == {
         "roll": 964,
+        "rarity": "특수",
+        "subtype": None,
+        "mechanical_effect": None,
     }
     assert result["creation_field_status"]["constitution"]["status"] == "raw_roll_only"
     assert result["hp_preview"]["final_max_hp"] is None
