@@ -117,6 +117,8 @@ def record_npc_marriage_consent(
         raise ValueError("an NPC cannot consent to marriage with itself")
     if status not in ("동의", "철회"):
         raise ValueError("NPC marriage consent status must be 동의 or 철회")
+    if not isinstance(event, EventRecord):
+        raise ValueError("marriage consent requires a validated relationship event")
     if event.event_type != "관계 변화" or event.result != status:
         raise ValueError("marriage consent requires a matching relationship event")
     existing = next(
