@@ -209,7 +209,7 @@ class WeaponAffinityRecord(CanonicalModel):
 
 
 class InjuryRecord(CanonicalModel):
-    """Structured injury evidence; no healing rate or impairment is inferred."""
+    """Structured injury evidence; treatment effects remain explicitly adjudicated."""
 
     injury_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
