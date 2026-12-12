@@ -9,6 +9,7 @@ import heapq
 import hashlib
 from decimal import Decimal
 
+from app.domain.calendar import format_world_datetime
 from app.domain.models import CharacterRecord, EventRecord, GameState, ItemRecord
 from app.services.family import create_family, record_marriage
 from app.services.life import advance_character_ages
@@ -1096,38 +1097,14 @@ def advance_npc_travels(state: GameState, elapsed_shijin_delta: int) -> GameStat
             updated_goals.append(goal.model_copy(update={"status": "완료", "completed_at_shijin": completion_tick}))
         else:
             updated_goals.append(goal)
-    return _replace_state(
-        state,
-        npc_travels=updated_travels,
-        npcs=updated_npcs,
-        npc_goals=updated_goals,
-        world_tick_shijin=new_tick,
-    )
-
-
-def advance_player_travel(
-    state: GameState,
-    elapsed_shijin_delta: int,
-    *,
-    occurred_at: str | None = None,
-) -> GameState:
-    """Advance the single active player trip after the canonical world tick advances."""
-    if isinstance(elapsed_shijin_delta, bool) or not isinstance(elapsed_shijin_delta, int) or elapsed_shijin_delta < 0:
-        raise ValueError("elapsed_shijin_delta must be a non-negative integer")
-    if elapsed_shijin_delta == 0 or not any(item.status == "이동중" for item in state.player_travels):
-        return state
-    if state.player is None:
-        raise ValueError("active player travel requires a player character")
-    if not isinstance(occurred_at, str) or not occurred_at.strip():
-        raise ValueError("calendar timestamp is required for player travel progress")
-
-    updated_travels = []
-    updated_events = list(state.events)
     player = state.player
-    for travel in state.player_travels:
+    player_travels = list(state.player_travels)
+    updated_events = list(state.events)
+    for index, travel in enumerate(player_travels):
         if travel.status != "이동중":
-            updated_travels.append(travel)
             continue
+        if player is None:
+            raise ValueError("active player travel requires a player character")
         route = TravelRouteRecord(
             route_id=travel.travel_id,
             origin_location_id=travel.origin_location_id,
@@ -1140,22 +1117,22 @@ def advance_player_travel(
         )
         location, distance, route_status = calculate_travel_progress(route, elapsed)
         status = "도착" if route_status == "도착" else "이동중"
-        updated = travel.model_copy(update={
+        player_travels[index] = travel.model_copy(update={
             "elapsed_shijin": elapsed,
             "current_location_id": location,
             "distance_traveled_li": distance,
             "status": status,
         })
-        updated_travels.append(updated)
         if location != _location_id(player.location):
             player = player.model_copy(update={"location": location})
         if status == "도착":
             event_id = f"player-travel-arrived:{travel.travel_id}"
             if any(event.event_id == event_id for event in updated_events):
                 raise ValueError("duplicate player travel arrival event")
+            arrival_tick = travel.started_at_shijin + elapsed
             updated_events.append(EventRecord(
                 event_id=event_id,
-                occurred_at=occurred_at,
+                occurred_at=format_world_datetime(arrival_tick),
                 location=travel.destination_location_id,
                 cause="플레이어의 경로 이동 완료",
                 related_entities=[travel.player_id, travel.travel_id, *travel.route_ids],
@@ -1165,9 +1142,15 @@ def advance_player_travel(
     return _replace_state(
         state,
         player=player,
-        player_travels=updated_travels,
+        player_travels=player_travels,
         events=updated_events,
+        npc_travels=updated_travels,
+        npcs=updated_npcs,
+        npc_goals=updated_goals,
+        world_tick_shijin=new_tick,
     )
+
+
 
 
 def deliver_due_npc_messages(state: GameState, current_shijin: int) -> GameState:
@@ -2020,7 +2003,6 @@ def advance_world_time(
     updated = state
     for tick in range(state.world_tick_shijin + 1, state.world_tick_shijin + elapsed_shijin + 1):
         updated = advance_npc_travels(updated, 1)
-        updated = advance_player_travel(updated, 1, occurred_at=occurred_at_by_tick.get(tick))
         updated = deliver_due_npc_messages(updated, tick)
         timestamp = occurred_at_by_tick.get(tick)
         updated = generate_npc_opportunity_goals(
@@ -2067,7 +2049,6 @@ def advance_world_time(
 __all__ = [
     "advance_npc_travel_record",
     "advance_npc_travels",
-    "advance_player_travel",
     "deliver_due_npc_messages",
     "record_opportunity_acquisition",
     "record_opportunity_discovery",
