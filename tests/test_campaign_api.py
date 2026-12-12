@@ -937,13 +937,13 @@ def test_authenticated_player_completes_quest_only_from_actor_scoped_evidence(mo
     from app.domain.models import EventRecord, GameState, QuestRecord
     from app.services.player_quest_actions import PlayerQuestActions
 
-    client, main_module = _configure_authenticated_campaign_client(monkeypatch, "kakao:quest-complete")
+    client, main_module = _configure_authenticated_campaign_client(monkeypatch, "kakao:9099001")
     created = client.post(
         "/api/v1/campaign/initialize",
         json={"background_id": "wandering_martial_artist", "name": "증거 검객", "age": 22, "gender": "남"},
     )
     assert created.status_code == 200
-    session = main_module._account_sessions.get_or_create("kakao:quest-complete")
+    session = main_module._account_sessions.get_or_create("kakao:9099001")
     quest = QuestRecord(
         quest_id="api-evidence-quest",
         acceptance_mode="협력",
