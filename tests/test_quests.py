@@ -463,3 +463,49 @@ def test_game_state_rejects_quest_item_claim_with_tampered_acquisition_provenanc
     item = claimed.items[0].model_copy(update={"source": {"forged": True}})
     with pytest.raises(ValueError, match="lost its acquisition provenance"):
         GameState.model_validate({**claimed.model_dump(), "items": [item.model_dump()]})
+
+
+
+def test_quest_item_claim_rejects_item_metadata_that_differs_from_reward_template():
+    from app.domain.models import RewardDefinitionRecord
+    from app.services.quests import claim_quest_item_reward
+
+    state = reward_claim_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "reward_definitions": [RewardDefinitionRecord(
+            reward_definition_id="reward-herb", category="영약",
+            name="설령초", quantity=5, weight="0.2",
+        ).model_dump()],
+        "player": state.player.model_copy(update={"location": "reward-hall"}).model_dump(),
+        "npcs": [n.model_copy(update={"location": "reward-hall"}).model_dump() for n in state.npcs],
+    })
+    claimed = claim_quest_item_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        reward_definition_id="reward-herb", total_quantity=5,
+        claim_id="item-claim-a", item_id="item-a", event_id="item-event-a",
+        occurred_at="시각", location_id="reward-hall", current_shijin=3,
+    )
+    forged_item = claimed.items[0].model_copy(update={"name": "가짜 영약"})
+    with pytest.raises(ValueError, match="does not match its reward definition"):
+        GameState.model_validate({
+            **claimed.model_dump(), "items": [forged_item.model_dump()],
+        })
+
+
+def test_currency_reward_claim_requires_quest_claim_id_in_ledger_event():
+    state = reward_claim_state()
+    claimed = claim_quest_currency_reward(
+        state, quest_id="quest-1", character_id="npc-a",
+        total_amount_wen=1000, payer_id="player",
+        claim_id="claim-a", transaction_id="tx-a", event_id="event-a",
+        occurred_at="시각", current_shijin=3,
+    )
+    event = claimed.events[-1].model_copy(update={
+        "related_entities": ["quest-1", "player", "npc-a"],
+    })
+    with pytest.raises(ValueError, match="invalid currency event"):
+        GameState.model_validate({
+            **claimed.model_dump(),
+            "events": [e.model_dump() if e.event_id == "event-a" else e.model_dump() for e in claimed.events[:-1]] + [event.model_dump()],
+        })
