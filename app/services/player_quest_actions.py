@@ -7,15 +7,17 @@ It is an internal service boundary, not an authenticated HTTP endpoint.
 from uuid import uuid4
 
 from app.domain.calendar import format_world_datetime
-from app.domain.models import GameState
+from app.domain.models import EventRecord, GameState
 from app.services.quests import (
     accept_quest as accept_quest_in_state,
     record_quest_contribution,
     update_quest_participation,
     claim_quest_currency_reward,
     claim_quest_item_reward,
+    finalize_quest,
 )
 from app.services.session import GameSession
+from app.services.quest_evidence import evaluate_quest_objective
 
 
 class PlayerQuestActions:
@@ -46,6 +48,59 @@ class PlayerQuestActions:
                 character_id=self._player_id(state),
                 current_shijin=state.world_tick_shijin,
             )
+
+        return self._session.apply(
+            transition,
+            expected_world_tick=expected_world_tick,
+        )
+
+    def complete_from_evidence(
+        self,
+        quest_id: str,
+        *,
+        expected_world_tick: int | None = None,
+    ) -> GameState:
+        """Complete only the session player's participation when actor-scoped evidence is sufficient."""
+        def transition(state: GameState) -> GameState:
+            player_id = self._player_id(state)
+            adjudication = evaluate_quest_objective(state, quest_id, actor_id=player_id)
+            if adjudication["status"] != "충족":
+                raise ValueError(
+                    "quest objective evidence is not sufficient: "
+                    + adjudication.get("reason", "unconfirmed")
+                )
+            updated = update_quest_participation(
+                state,
+                quest_id=quest_id,
+                character_id=player_id,
+                status="완료",
+                current_shijin=state.world_tick_shijin,
+            )
+            participants = [
+                item for item in updated.quest_participations
+                if item.quest_id == quest_id
+            ]
+            if participants and all(item.status not in {"수락", "진행중"} for item in participants) and any(
+                item.status == "완료" for item in participants
+            ):
+                event = EventRecord(
+                    event_id=f"quest-completed:{uuid4()}",
+                    occurred_at=format_world_datetime(updated.world_tick_shijin),
+                    cause="정본 퀘스트 목표 증거 충족",
+                    related_entities=[quest_id, player_id],
+                    event_type="퀘스트 결과",
+                    result="완료",
+                    quest_id=quest_id,
+                    actor_id=player_id,
+                )
+                updated = finalize_quest(
+                    updated,
+                    quest_id=quest_id,
+                    outcome="완료",
+                    event=event,
+                    current_shijin=updated.world_tick_shijin,
+                )
+            return updated
 
         return self._session.apply(
             transition,
