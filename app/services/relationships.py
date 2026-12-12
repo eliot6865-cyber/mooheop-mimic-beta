@@ -101,9 +101,10 @@ def record_npc_marriage_consent(
     *,
     subject_id: str,
     partner_id: str,
-    status: Literal["동의", "철회", "사용됨"],
+    status: Literal["동의", "거절", "철회", "사용됨"],
     event: EventRecord,
     current_shijin: int,
+    decision_tick: int | None = None,
 ) -> GameState:
     """Append one NPC's explicit, directed marriage-consent decision.
 
@@ -115,8 +116,10 @@ def record_npc_marriage_consent(
         raise ValueError("NPC marriage consent requires two known NPCs")
     if subject_id == partner_id:
         raise ValueError("an NPC cannot consent to marriage with itself")
-    if status not in ("동의", "철회", "사용됨"):
-        raise ValueError("NPC marriage consent status must be 동의, 철회, or 사용됨")
+    if status not in ("동의", "거절", "철회", "사용됨"):
+        raise ValueError("NPC marriage consent status must be 동의, 거절, 철회, or 사용됨")
+    if decision_tick is not None and (isinstance(decision_tick, bool) or not isinstance(decision_tick, int) or decision_tick != current_shijin):
+        raise ValueError("marriage consent decision tick must match the current world clock")
     if not isinstance(event, EventRecord):
         raise ValueError("marriage consent requires a validated relationship event")
     if event.event_type != "관계 변화" or event.result != status:
@@ -141,11 +144,10 @@ def record_npc_marriage_consent(
     )
     if status == "사용됨" and latest_status != "동의":
         raise ValueError("only active marriage consent can be consumed")
-    promises.append({
-        "type": "혼인 동의",
-        "partner_id": partner_id,
-        "status": status,
-    })
+    promise = {"type": "혼인 동의", "partner_id": partner_id, "status": status}
+    if decision_tick is not None:
+        promise["decided_at_shijin"] = decision_tick
+    promises.append(promise)
     return record_relationship_change(
         state,
         subject_id=subject_id,

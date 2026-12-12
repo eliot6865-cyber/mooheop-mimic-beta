@@ -6,6 +6,7 @@ explicit scenario preconditions remain caller-supplied. No travel speed is
 invented by these services.
 """
 import heapq
+import hashlib
 from decimal import Decimal
 
 from app.domain.models import CharacterRecord, EventRecord, GameState, ItemRecord
@@ -112,10 +113,8 @@ def _npc_are_close_kin(state: GameState, first_id: str, second_id: str) -> bool:
     )
 
 
-def _npc_marriage_is_eligible(
-    state: GameState,
-    first_id: str,
-    second_id: str,
+def _npc_marriage_pair_is_eligible_without_consent(
+    state: GameState, first_id: str, second_id: str,
 ) -> bool:
     if first_id == second_id or _npc_are_close_kin(state, first_id, second_id):
         return False
@@ -126,42 +125,128 @@ def _npc_marriage_is_eligible(
     if (
         isinstance(first.age, bool) or not isinstance(first.age, int)
         or isinstance(second.age, bool) or not isinstance(second.age, int)
-        or first.age < NPC_MARRIAGE_MIN_AGE
-        or second.age < NPC_MARRIAGE_MIN_AGE
+        or first.age < NPC_MARRIAGE_MIN_AGE or second.age < NPC_MARRIAGE_MIN_AGE
     ):
         return False
     if _npc_is_unable_to_act(state, first) or _npc_is_unable_to_act(state, second):
         return False
-    if any(
-        travel.npc_id in {first_id, second_id} and travel.status == "이동중"
-        for travel in state.npc_travels
-    ):
+    if any(travel.npc_id in {first_id, second_id} and travel.status == "이동중" for travel in state.npc_travels):
         return False
     first_location = _location_id(first.location)
     if first_location is None or first_location != _location_id(second.location):
         return False
     actively_married = {
-        partner_id
-        for family in state.families
-        for marriage in family.marriages
-        if marriage.status == "혼인"
-        for partner_id in marriage.partner_ids
+        partner_id for family in state.families for marriage in family.marriages
+        if marriage.status == "혼인" for partner_id in marriage.partner_ids
     }
     if first_id in actively_married or second_id in actively_married:
         return False
-    affection = {
-        (record.subject_id, record.target_id): record.affection
-        for record in state.relationships
-    }
+    affection = {(record.subject_id, record.target_id): record.affection for record in state.relationships}
     threshold = NPC_MARRIAGE_MUTUAL_AFFECTION_THRESHOLD
     return (
         affection.get((first_id, second_id)) is not None
         and affection.get((second_id, first_id)) is not None
         and affection[(first_id, second_id)] >= threshold
         and affection[(second_id, first_id)] >= threshold
+    )
+
+
+def _npc_marriage_is_eligible(state: GameState, first_id: str, second_id: str) -> bool:
+    return (
+        _npc_marriage_pair_is_eligible_without_consent(state, first_id, second_id)
         and _npc_has_active_marriage_consent(state, first_id, second_id)
         and _npc_has_active_marriage_consent(state, second_id, first_id)
     )
+
+
+def _relationship_score(value, default: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return default
+    return max(0, min(100, value))
+
+
+def _npc_marriage_consent_chance(relationship) -> int:
+    affection = _relationship_score(relationship.affection, 0)
+    trust = _relationship_score(relationship.trust, 50)
+    wariness = _relationship_score(relationship.wariness, 0)
+    hostility = _relationship_score(relationship.hostility, 0)
+    grudge = _relationship_score(relationship.grudge, 0)
+    chance = 20 + (affection - NPC_MARRIAGE_MUTUAL_AFFECTION_THRESHOLD) * 2
+    chance += (trust - 50) // 5 - wariness // 5 - hostility // 2 - grudge // 4
+    return max(1, min(85, chance))
+
+
+def _npc_marriage_decision_roll(subject_id: str, partner_id: str, tick: int, chance: int) -> int:
+    raw = f"{subject_id}|{partner_id}|{tick}|{chance}".encode("utf-8")
+    return int.from_bytes(hashlib.sha256(raw).digest()[:4], "big") % 100 + 1
+
+
+def generate_npc_marriage_consent_decisions(
+    state: GameState, *, current_shijin: int, occurred_at: str | None = None,
+) -> GameState:
+    """Each eligible NPC independently decides; affection alone never grants consent."""
+    _require_current_tick(state, current_shijin, "NPC marriage consent decision")
+    if not isinstance(occurred_at, str) or not occurred_at.strip():
+        raise ValueError("calendar timestamp is required for NPC marriage consent decisions")
+    updated = state
+    engaged = {
+        character_id for goal in updated.npc_goals
+        if goal.action_type == "marry" and goal.status in {"활성", "계획됨"}
+        for character_id in (goal.npc_id, goal.target_id) if character_id is not None
+    }
+    npcs = sorted(updated.npcs, key=lambda item: item.character_id)
+    for index, first in enumerate(npcs):
+        for second in npcs[index + 1:]:
+            if first.character_id in engaged or second.character_id in engaged:
+                continue
+            if not _npc_marriage_pair_is_eligible_without_consent(updated, first.character_id, second.character_id):
+                continue
+            for subject_id, partner_id in ((first.character_id, second.character_id), (second.character_id, first.character_id)):
+                relationship = next(
+                    (item for item in updated.relationships if item.subject_id == subject_id and item.target_id == partner_id),
+                    None,
+                )
+                if relationship is None:
+                    continue
+                latest = next(
+                    (promise for promise in reversed(relationship.promises)
+                     if isinstance(promise, dict) and promise.get("type") == "혼인 동의"
+                     and promise.get("partner_id") == partner_id),
+                    None,
+                )
+                if latest is not None and latest.get("status") == "동의":
+                    continue
+                previous_tick = latest.get("decided_at_shijin") if latest else None
+                if isinstance(previous_tick, int) and not isinstance(previous_tick, bool) and current_shijin - previous_tick < 24:
+                    continue
+                chance = _npc_marriage_consent_chance(relationship)
+                roll = _npc_marriage_decision_roll(subject_id, partner_id, current_shijin, chance)
+                status = "동의" if roll <= chance else "거절"
+                event_id = f"npc-marriage-consent:{subject_id}:{partner_id}:{current_shijin}"
+                if _event_exists(updated, event_id):
+                    continue
+                subject = next(item for item in updated.npcs if item.character_id == subject_id)
+                event = EventRecord(
+                    event_id=event_id, occurred_at=occurred_at, location=_location_id(subject.location),
+                    cause="NPC의 개별 혼인 의사 판단", related_entities=[subject_id, partner_id],
+                    event_type="관계 변화",
+                    conditions=[{
+                        "decision_roll": roll, "consent_chance_percent": chance,
+                        "affection": relationship.affection, "trust": relationship.trust,
+                        "wariness": relationship.wariness, "hostility": relationship.hostility,
+                        "grudge": relationship.grudge,
+                    }],
+                    result=status,
+                )
+                from app.services.relationships import record_npc_marriage_consent
+                updated = record_npc_marriage_consent(
+                    updated, subject_id=subject_id, partner_id=partner_id,
+                    status=status, event=event, current_shijin=current_shijin,
+                    decision_tick=current_shijin,
+                )
+                if status == "동의":
+                    engaged.add(subject_id)
+    return updated
 
 
 def generate_npc_marriage_goals(
@@ -1880,6 +1965,11 @@ def advance_world_time(
         updated = generate_npc_quest_goals(
             updated, current_shijin=updated.world_tick_shijin,
         )
+        updated = generate_npc_marriage_consent_decisions(
+            updated,
+            current_shijin=updated.world_tick_shijin,
+            occurred_at=timestamp,
+        )
         updated = generate_npc_marriage_goals(
             updated,
             current_shijin=updated.world_tick_shijin,
@@ -1921,5 +2011,6 @@ __all__ = [
     "generate_npc_opportunity_goals",
     "generate_npc_information_goals",
     "generate_npc_marriage_goals",
+    "generate_npc_marriage_consent_decisions",
     "plan_npc_goal_schedules",
 ]
