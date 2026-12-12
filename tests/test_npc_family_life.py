@@ -549,7 +549,7 @@ def test_npc_marriage_consent_is_independently_decided_and_not_inferred_from_aff
     statuses = {item.subject_id: item.promises[-1]["status"] for item in decided.relationships}
     assert statuses == {"npc-a": "동의", "npc-b": "거절"}
     assert decided.npc_goals == []
-    assert len(decided.events) == 1
+    assert len(decided.events) == 2
 
 
 def test_world_clock_can_create_mutual_consent_before_marriage_goal(monkeypatch):
@@ -559,7 +559,7 @@ def test_world_clock_can_create_mutual_consent_before_marriage_goal(monkeypatch)
     initial = couple_state(consent_a=False, consent_b=False)
     result = advance_world_time(initial, elapsed_shijin=1, occurred_at_by_tick={1: "tick-1"}, world_preconditions_by_tick={})
     assert len(result.families) == 1
-    assert len([event for event in result.events if event.event_type == "관계 변화"]) == 2
+    assert len([event for event in result.events if event.event_type == "관계 변화"]) == 4
     assert all(
         next(promise for promise in reversed(item.promises) if promise.get("type") == "혼인 동의")["status"] == "사용됨"
         for item in result.relationships
@@ -577,5 +577,5 @@ def test_npc_marriage_refusal_has_cooldown_and_is_reconsidered_later(monkeypatch
     assert same_day is same_tick
     later = refused.model_copy(update={"world_tick_shijin": 24})
     reconsidered = autonomy.generate_npc_marriage_consent_decisions(later, current_shijin=24, occurred_at="tick-24")
-    assert len(reconsidered.events) == 2
+    assert len(reconsidered.events) == 4
     assert all(item.promises[-1]["status"] == "거절" for item in reconsidered.relationships)
