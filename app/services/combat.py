@@ -534,7 +534,7 @@ def activate_active_defense(state: GameState, *, encounter_id: str, character_id
     ap_remaining[character_id] = ap_left
     next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining, incapacitated_ids=_incapacitated_character_ids(state))
     updated_encounter = encounter.model_copy(update={"active_defenses": defenses, "ap_remaining": ap_remaining, "round_number": next_round, "current_actor_id": next_actor})
-    event = EventRecord(event_id=event_id, occurred_at=occurred_at, location=encounter.location_id, cause=f"{character.name}의 {technique.name}", related_entities=[encounter_id, character_id, martial_art_id, technique_id], event_type="전투 행동", conditions={"active_defense": defense}, result=f"{technique.name} 발동: 피해 감소 {reduction}%, 피격 {duration}회 지속")
+    event = EventRecord(event_id=event_id, occurred_at=occurred_at, location=encounter.location_id, cause=f"{character.name}의 {technique.name}", related_entities=[encounter_id, character_id, martial_art_id, technique_id], event_type="전투 행동", conditions={"active_defense": defense, "ap_cost": 1 + status_effects["ap_cost_increase"], "mp_cost": defense_mp_cost}, result=f"{technique.name} 발동: 피해 감소 {reduction}%, 피격 {duration}회 지속")
     updated_state = GameState.model_validate({**state.model_dump(), "player": player.model_dump() if player is not None else None, "npcs": [npc.model_dump() for npc in npcs], "combat_encounters": [updated_encounter.model_dump() if item.encounter_id == encounter_id else item.model_dump() for item in state.combat_encounters], "events": [*state.events, event.model_dump()]})
     return _advance_combat_round_statuses(updated_state, previous_encounter=encounter, updated_encounter=updated_encounter, occurred_at=occurred_at)
 
@@ -768,7 +768,7 @@ def resolve_attack_action(
         occurred_at_shijin=current_shijin,
         ap_spent=ap_cost,
         mp_spent=mp_cost,
-        defender_ap_spent=1 if resolution.evasion_attempted else 0,
+        defender_ap_spent=(1 + target_status["ap_cost_increase"]) if resolution.evasion_attempted else 0,
         hit_roll=hit_roll,
         critical_roll=critical_roll,
         evasion_selected=evasion_selected,
@@ -853,8 +853,12 @@ def attempt_status_recovery(
     failed_attempts = condition.get("failed_recovery_attempts", 0)
     if isinstance(failed_attempts, bool) or not isinstance(failed_attempts, int) or failed_attempts < 0:
         raise ValueError("failed_recovery_attempts must be a non-negative integer")
+    status_effects = calculate_status_effects(actor)
+    recovery_ap = encounter.ap_remaining[character_id] - status_effects["ap_cost_increase"]
+    if recovery_ap < 1:
+        raise ValueError("insufficient AP for status recovery after status effects")
     resolution = resolve_status_recovery_attempt(
-        current_ap=encounter.ap_remaining[character_id],
+        current_ap=recovery_ap,
         failed_attempts=failed_attempts,
         d100_roll=d100_roll,
     )
@@ -887,6 +891,7 @@ def attempt_status_recovery(
             "d100_roll": d100_roll,
             "failed_attempts_before": failed_attempts,
             "failed_attempts_after": resolution.failed_attempts,
+            "ap_spent": 1 + status_effects["ap_cost_increase"],
         },
         result="상태 이상 회복 성공" if resolution.succeeded else "상태 이상 회복 실패",
     )
