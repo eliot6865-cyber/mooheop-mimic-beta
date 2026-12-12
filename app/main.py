@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
 from app.services.account_runtime import AccountSessionRegistry
+from app.services.character_creation import available_starting_backgrounds
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -148,7 +149,8 @@ def campaign_blueprint() -> dict:
             "secondary_capital": "낙양",
         },
         "player_character": "not_created",
-        "starting_location": "requires_character_background",
+        "starting_backgrounds": available_starting_backgrounds(),
+        "starting_location": "selected_by_character_background",
         "initial_world_state": "not_generated",
         "external_validator": "not_connected",
     }
