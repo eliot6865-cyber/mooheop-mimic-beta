@@ -20,6 +20,7 @@ from app.services.player_information_actions import PlayerInformationActions
 from app.services.player_currency_actions import PlayerCurrencyActions
 from app.services.player_family_actions import PlayerFamilyActions
 from app.services.player_progression_actions import PlayerProgressionActions
+from app.services.player_combat_actions import PlayerCombatActions
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -246,6 +247,28 @@ class CharacterRollPreviewRequest(BaseModel):
         if self.weapon_type is not None and not self.weapon_type.strip():
             raise ValueError("weapon_type cannot be blank")
         return self
+
+
+class CombatStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_id: str = Field(min_length=1, max_length=128)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
+class CombatActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    encounter_id: str = Field(min_length=1, max_length=128)
+    target_id: str | None = Field(default=None, min_length=1, max_length=128)
+    martial_art_id: str | None = Field(default=None, min_length=1, max_length=128)
+    technique_id: str | None = Field(default=None, min_length=1, max_length=128)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
+class CombatResponseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    encounter_id: str = Field(min_length=1, max_length=128)
+    response: Literal["evade", "stand"]
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
 @app.get("/ui", tags=["ui"])
@@ -549,6 +572,96 @@ def create_player_family(payload: CreateFamilyRequest, request: Request) -> dict
         "persistence": "sqlite_autosave_unverified_restore_gated",
         "player": session.read_player_view(),
     }
+
+
+@app.post("/api/v1/player/actions/combat/start", tags=["player-combat"])
+def start_player_combat(payload: CombatStartRequest, request: Request) -> dict:
+    """Start a server-ordered 1v1 encounter against one co-located NPC."""
+    session = get_authenticated_game_session(request)
+    state = session.snapshot()
+    if state.player is None:
+        raise HTTPException(status_code=409, detail="Player character has not been created")
+    target = next((npc for npc in state.npcs if npc.character_id == payload.target_id), None)
+    if target is None:
+        raise HTTPException(status_code=422, detail="Target NPC not found")
+    location = state.player.location
+    location_id = location if isinstance(location, str) else (
+        location.get("location_id") if isinstance(location, dict) else None
+    )
+    if not isinstance(location_id, str) or not location_id:
+        raise HTTPException(status_code=409, detail="Player location is not resolved")
+    try:
+        PlayerCombatActions(session).start_encounter(
+            encounter_id=f"player-combat:{uuid4()}",
+            participant_ids=[state.player.character_id, target.character_id],
+            location_id=location_id,
+            occurred_at=format_world_datetime(state.world_tick_shijin),
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "already" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {"started": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/combat/attack", tags=["player-combat"])
+def player_combat_attack(payload: CombatActionRequest, request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    if not payload.target_id or not payload.martial_art_id or not payload.technique_id:
+        raise HTTPException(status_code=422, detail="target_id, martial_art_id, and technique_id are required")
+    try:
+        PlayerCombatActions(session).attack(
+            encounter_id=payload.encounter_id, target_id=payload.target_id,
+            martial_art_id=payload.martial_art_id, technique_id=payload.technique_id,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "turn" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {"resolved": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/combat/activate-defense", tags=["player-combat"])
+def player_combat_activate_defense(payload: CombatActionRequest, request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    if not payload.martial_art_id or not payload.technique_id:
+        raise HTTPException(status_code=422, detail="martial_art_id and technique_id are required")
+    try:
+        PlayerCombatActions(session).activate_defense(
+            encounter_id=payload.encounter_id, martial_art_id=payload.martial_art_id,
+            technique_id=payload.technique_id, expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "turn" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {"activated": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/combat/npc-turn", tags=["player-combat"])
+def player_combat_npc_turn(payload: CombatActionRequest, request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    try:
+        PlayerCombatActions(session).take_npc_turn(
+            encounter_id=payload.encounter_id, expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "turn" in str(exc) or "awaiting" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {"advanced": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
+
+
+@app.post("/api/v1/player/actions/combat/respond", tags=["player-combat"])
+def player_combat_respond(payload: CombatResponseRequest, request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    try:
+        PlayerCombatActions(session).respond_to_npc_attack(
+            encounter_id=payload.encounter_id, response=payload.response,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "awaiting" in str(exc) or "pending" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {"resolved": True, "persistence": "sqlite_autosave_unverified_restore_gated", "player": session.read_player_view()}
 
 
 @app.get("/api/v1/runtime/readiness", tags=["runtime"])
