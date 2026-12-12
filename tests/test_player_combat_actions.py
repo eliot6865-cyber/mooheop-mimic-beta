@@ -219,7 +219,7 @@ def test_player_attack_rejects_caller_supplied_rolls_and_wrong_target():
             martial_art_id="player-sword", technique_id="player-slash",
             hit_roll=100, expected_world_tick=7,
         )
-    with pytest.raises(ValueError, match="only an NPC"):
+    with pytest.raises(ValueError, match="other combat participant"):
         PlayerCombatActions(session).attack(
             encounter_id="player-fight", target_id="player",
             martial_art_id="player-sword", technique_id="player-slash",
