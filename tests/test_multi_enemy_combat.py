@@ -417,3 +417,30 @@ def test_player_combat_history_includes_group_action_summaries_and_all_battle_ac
         if action.actor_id in {"npc-a", "npc-b", "npc-c"}
     )
 
+
+
+def test_tactical_group_initiative_applies_canonical_five_point_d100_modifier(monkeypatch):
+    import app.services.combat as combat_module
+
+    player = fighter("player", "주인공", agi=60, arts=[player_attack_art()])
+    npc_a = fighter("npc-a", "적졸 A", agi=50)
+    npc_b = fighter("npc-b", "적졸 B", agi=45)
+    npc_c = fighter("npc-c", "적졸 C", agi=40)
+    rolls = iter([49, 54])  # D100 results 50 vs 55; +5 score modifier decides.
+    monkeypatch.setattr(combat_module.secrets, "randbelow", lambda upper: next(rolls))
+    started = start_combat_encounter(
+        GameState(player=player, npcs=[npc_a, npc_b, npc_c], world_tick_shijin=7),
+        encounter_id="initiative-modifier-fight",
+        participant_ids=["player", "npc-a", "npc-b", "npc-c"],
+        side_by_participant={
+            "player": "player-side", "npc-a": "enemy-side",
+            "npc-b": "enemy-side", "npc-c": "enemy-side",
+        },
+        location_id="yard",
+        occurred_at="서기 900년 1월 2일 축시",
+        current_shijin=7,
+    )
+    evidence = started.events[-1].conditions["initiative"]
+    assert started.combat_encounters[0].turn_order[0] == "player"
+    assert evidence["group_adjusted_rolls"]["individual:player"] == 55
+    assert evidence["group_adjusted_rolls"]["group:enemy-side:same-side"] == 50
