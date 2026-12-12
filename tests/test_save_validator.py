@@ -100,3 +100,32 @@ def test_separate_process_validator_rejects_wrong_rules_hash_and_version(tmp_pat
             validator_version="local-sidecar-1",
         )
     assert store.latest_save(account).validation_result == "미검증"
+
+
+
+def test_validator_sidecar_cli_validates_latest_snapshots_for_all_accounts(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+
+    from app.services.save_validator import main
+
+    database = tmp_path / "sidecar-batch.sqlite3"
+    registry = AccountSessionRegistry(database)
+    for account, marker in [("kakao:73002", "second"), ("kakao:73001", "first")]:
+        session = registry.get_or_create(account)
+        session.apply(lambda state, marker=marker: state.model_copy(
+            update={"world_state": {"marker": marker}}
+        ))
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["save-validator", "--database", str(database), "--all-latest"],
+    )
+    assert main() == 0
+    results = json.loads(capsys.readouterr().out)
+
+    assert [item["account_id"] for item in results] == ["kakao:73001", "kakao:73002"]
+    assert all(item["validation_result"] == "검증 통과" for item in results)
+    store = SQLiteSaveStore(database)
+    assert all(store.latest_save(item["account_id"]).validation_result == "검증 통과" for item in results)
