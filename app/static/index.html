@@ -119,6 +119,14 @@
           </form>
           <p id="quest-accept-result" class="pending-footnote" role="status">퀘스트 수락은 참여 기록만 생성하며 완료·기여도·보상은 임의로 처리하지 않습니다.</p>
         </div>
+        <div id="quest-abandon-controls" class="preview-card">
+          <h4>퀘스트 포기</h4>
+          <form id="quest-abandon-form">
+            <label>포기할 퀘스트 ID <input id="quest-abandon-id" name="quest_id" type="text" minlength="1" maxlength="128" required></label>
+            <button type="submit" class="preview-submit">퀘스트 포기</button>
+          </form>
+          <p id="quest-abandon-result" class="pending-footnote" role="status">포기는 플레이어의 자발적 선택으로 기록되며, 완료 판정이나 보상은 발생하지 않습니다.</p>
+        </div>
         <div class="roll-grid">
           <button type="button" id="refresh-player-view" class="preview-submit">플레이 상태 새로고침</button>
           <button type="button" id="advance-world-time" class="preview-submit">시간 1시진 경과</button>
