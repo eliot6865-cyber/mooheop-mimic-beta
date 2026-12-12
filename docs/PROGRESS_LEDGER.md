@@ -60,3 +60,6 @@
 
 
 | 2026-12-12 | 인증 캐릭터 생성 연결 | 카카오 인증 계정 전용 최초 캐릭터 생성 API와 UI를 연결했다. 승인된 8개 배경만 허용하고 서버 난수로 기존 판정/생성 서비스를 호출하며 계정당 1회만 생성한다. 현재 세션은 프로세스 메모리 전용으로 영속 저장/복원 완료로 계산하지 않는다. | `app/main.py`, `app/static/index.html`, `app/static/app.js`, `tests/test_campaign_api.py`; CI run `48963880957`: 785 passed, 0 failed (commit `b3c3de1`) |
+
+
+| 2026-12-12 | 정본 세계 시계 행동 | 인증된 플레이어가 예상 세계 tick을 함께 제출해 1시진 이상 정본 시간을 진행하는 API/UI를 연결했다. 기존 GameSession/세계 시계/NPC 일정 실행 경로를 호출하고 오래된 tick은 409로 거부한다. 세션은 여전히 프로세스 메모리 전용이다. | `app/main.py`, `app/static/index.html`, `app/static/app.js`, `tests/test_campaign_api.py`; CI run `48964281116`: 787 passed, 0 failed (commit `b3257cf`) |
