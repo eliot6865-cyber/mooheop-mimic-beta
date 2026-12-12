@@ -744,6 +744,18 @@ class GameState(CanonicalModel):
         trade_offer_event_ids = [offer.offer_event_id for offer in self.trade_offers]
         combat_encounter_ids = [encounter.encounter_id for encounter in self.combat_encounters]
         combat_action_ids = [action.action_id for action in self.combat_actions]
+        pending_combat_action_ids = [
+            encounter.pending_attack.action_id
+            for encounter in self.combat_encounters
+            if encounter.pending_attack is not None
+        ]
+        pending_combat_event_ids = [
+            encounter.pending_attack.event_id
+            for encounter in self.combat_encounters
+            if encounter.pending_attack is not None
+        ]
+        combat_action_ids.extend(pending_combat_action_ids)
+        event_ids.extend(pending_combat_event_ids)
         participation_keys = [(p.quest_id, p.character_id) for p in self.quest_participations]
         reward_claim_ids = [claim.claim_id for claim in self.quest_reward_claims]
         reward_claim_keys = [(claim.quest_id, claim.character_id) for claim in self.quest_reward_claims]
@@ -956,11 +968,30 @@ class GameState(CanonicalModel):
                 raise ValueError(f"character {character.character_id} birth time is ahead of the world clock")
         event_ids_set = set(event_ids)
         encounters_by_id = {encounter.encounter_id: encounter for encounter in self.combat_encounters}
+        characters_by_id = {
+            character.character_id: character
+            for character in ([self.player] if self.player is not None else []) + self.npcs
+        }
         for encounter in self.combat_encounters:
             if encounter.started_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"combat encounter {encounter.encounter_id} starts ahead of the world clock")
             if any(participant_id not in character_id_set for participant_id in encounter.participant_ids):
                 raise ValueError(f"combat encounter {encounter.encounter_id} references an unknown participant")
+            if encounter.pending_attack is not None:
+                pending = encounter.pending_attack
+                if not encounter.started_at_shijin <= pending.occurred_at_shijin <= self.world_tick_shijin:
+                    raise ValueError("pending combat attack time must be within the encounter and world clock")
+                attacker = characters_by_id[pending.actor_id]
+                art = next((item for item in attacker.martial_arts if item.martial_art_id == pending.martial_art_id), None)
+                technique = next((item for item in art.techniques if item.technique_id == pending.technique_id), None) if art else None
+                if art is None or technique is None or technique.kind not in ("공격", "공격 초식"):
+                    raise ValueError("pending combat attack must reference a known attack technique")
+                if any(value is None for value in (
+                    art.martial_realm_stars, art.overall_mastery_stars,
+                    technique.mastery_stars, technique.ap_cost,
+                    technique.mp_cost, technique.base_damage,
+                )):
+                    raise ValueError("pending combat attack requires complete technique data")
         combat_ap_usage: dict[tuple[str, int, str], int] = {}
         for action in self.combat_actions:
             encounter = encounters_by_id.get(action.encounter_id)
