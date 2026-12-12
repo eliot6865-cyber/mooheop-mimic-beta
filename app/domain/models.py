@@ -1454,15 +1454,24 @@ class GameState(CanonicalModel):
                 if schedule.status == "executed" and (offer.status != "체결" or trade is None):
                     raise ValueError(f"trade schedule {schedule.schedule_id} requires a completed trade result")
                 if schedule.status == "executed":
+                    execution = next(
+                        (item for item in self.schedule_executions
+                         if item.schedule_id == schedule.schedule_id),
+                        None,
+                    )
                     execution_event = events_by_id.get(schedule.event_id)
                     if (
-                        execution_event is None
+                        execution is None
+                        or execution.npc_id != schedule.npc_id
+                        or execution.executed_at_shijin != trade.occurred_at_shijin
+                        or execution.result != "거래 체결"
+                        or execution_event is None
                         or execution_event.event_type != "NPC 거래 실행"
                         or execution_event.location != offer.location_id
                         or execution_event.result != "거래 체결"
                         or not {schedule.npc_id, offer.offer_id}.issubset(set(execution_event.related_entities))
                     ):
-                        raise ValueError(f"trade schedule {schedule.schedule_id} has an invalid execution event")
+                        raise ValueError(f"trade schedule {schedule.schedule_id} has an invalid execution record or event")
                 if schedule.status != "executed" and trade is not None:
                     raise ValueError(f"trade schedule {schedule.schedule_id} cannot remain unexecuted after settlement")
             if schedule.action_type == "accept_quest":
