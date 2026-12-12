@@ -9,7 +9,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from app.domain.models import SaveRecord
+from app.domain.calendar import format_world_datetime
+from app.domain.models import GameState, SaveRecord
 
 
 class SQLiteSaveStore:
@@ -148,6 +149,39 @@ class SQLiteSaveStore:
         ]
 
 
+def create_unverified_save_record(
+    *,
+    save_id: str,
+    save_version: int,
+    created_at: str,
+    rule_version: str,
+    world_version: str,
+    state: GameState,
+    parent_save_id: str | None = None,
+    change_summary=None,
+) -> SaveRecord:
+    """Build a timestamp-consistent snapshot without asserting external validation.
+
+    IDs, versions, creation time, and parent linkage remain caller-supplied.
+    The helper deliberately leaves validator metadata empty and sets the status
+    to 미검증; it does not generate IDs or infer rule/world versions.
+    """
+    if not isinstance(state, GameState):
+        raise TypeError("state must be a validated GameState")
+    return SaveRecord(
+        save_id=save_id,
+        save_version=save_version,
+        created_at=created_at,
+        in_game_datetime=format_world_datetime(state.world_tick_shijin),
+        parent_save_id=parent_save_id,
+        rule_version=rule_version,
+        world_version=world_version,
+        validation_result="미검증",
+        change_summary=change_summary,
+        state=state.model_copy(deep=True),
+    )
+
+
 def restore_verified_game_state(
     store: SQLiteSaveStore,
     account_id: str,
@@ -187,5 +221,5 @@ def restore_verified_game_state(
     return record.state.model_copy(deep=True)
 
 
-__all__ = ["SQLiteSaveStore", "restore_verified_game_state"]
+__all__ = ["SQLiteSaveStore", "create_unverified_save_record", "restore_verified_game_state"]
 
