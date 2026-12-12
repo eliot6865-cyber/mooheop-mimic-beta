@@ -10,7 +10,12 @@ from app.domain.models import (
     GameState,
 )
 from app.services.encumbrance import calculate_encumbrance
-from app.services.injury_adjudication import adjudicate_combat_injury, calculate_injury_stat_penalties
+from app.services.injury_adjudication import (
+    adjudicate_combat_injury,
+    calculate_active_combat_stat_penalties,
+    calculate_status_effects,
+    apply_status_mp_cost,
+)
 from app.rules.character import (
     resolve_constitution_martial_affinity,
     resolve_yin_yang_martial_affinity,
@@ -509,7 +514,17 @@ def activate_active_defense(state: GameState, *, encounter_id: str, character_id
         raise ValueError("active defense requires explicit damage_reduction_percent from 1 to 90")
     if technique.mp_cost is None or technique.ap_cost not in (None, 1):
         raise ValueError("active defense requires explicit MP cost and one AP activation")
-    ap_left, mp_left = spend_action_resources(current_ap=encounter.ap_remaining[character_id], current_mp=character.mp, ap_cost=1, mp_cost=calculate_technique_mp_cost(technique.mp_cost, art.overall_mastery_stars, art.overall_mastered))
+    status_effects = calculate_status_effects(character)
+    defense_mp_cost = apply_status_mp_cost(
+        character,
+        calculate_technique_mp_cost(technique.mp_cost, art.overall_mastery_stars, art.overall_mastered),
+    )
+    ap_left, mp_left = spend_action_resources(
+        current_ap=encounter.ap_remaining[character_id],
+        current_mp=character.mp,
+        ap_cost=1 + status_effects["ap_cost_increase"],
+        mp_cost=defense_mp_cost,
+    )
     updated_character = character.model_copy(update={"mp": mp_left})
     player, npcs = _replace_character(state, updated_character)
     defense = {"martial_art_id": martial_art_id, "technique_id": technique_id, "damage_reduction_percent": reduction, "attacks_remaining": duration}
@@ -581,11 +596,16 @@ def resolve_attack_action(
         raise ValueError("technique or martial-art combat data is incomplete")
     if target.hp is None:
         raise ValueError("target HP is not specified")
-    ap_cost = validate_technique_ap_cost(technique.ap_cost)
-    mp_cost = calculate_technique_mp_cost(
-        technique.mp_cost,
-        martial_art.overall_mastery_stars,
-        martial_art.overall_mastered,
+    attacker_status = calculate_status_effects(attacker)
+    target_status = calculate_status_effects(target)
+    ap_cost = validate_technique_ap_cost(technique.ap_cost) + attacker_status["ap_cost_increase"]
+    mp_cost = apply_status_mp_cost(
+        attacker,
+        calculate_technique_mp_cost(
+            technique.mp_cost,
+            martial_art.overall_mastery_stars,
+            martial_art.overall_mastered,
+        ),
     )
     attacker_ap = encounter.ap_remaining[actor_id]
     remaining_attacker_ap, remaining_attacker_mp = spend_action_resources(
@@ -596,8 +616,8 @@ def resolve_attack_action(
     )
     attacker_load = calculate_encumbrance(attacker, state.items)
     defender_load = calculate_encumbrance(target, state.items)
-    attacker_injury = calculate_injury_stat_penalties(attacker)
-    defender_injury = calculate_injury_stat_penalties(target)
+    attacker_injury = calculate_active_combat_stat_penalties(attacker)
+    defender_injury = calculate_active_combat_stat_penalties(target)
     attacker_agi = max(1, attacker.core_stats["AGI"] - (attacker_load["agi_penalty"] or 0) - attacker_injury.get("AGI", 0))
     defender_agi = max(1, target.core_stats["AGI"] - (defender_load["agi_penalty"] or 0) - defender_injury.get("AGI", 0))
     attacker_sense = max(1, attacker.core_stats["SENSE"] - attacker_injury.get("SENSE", 0))
@@ -616,6 +636,11 @@ def resolve_attack_action(
     movement_stars, movement_mastered = _movement_mastery(target)
     if evasion_selected and movement_stars == 0:
         raise ValueError("evasion requires a known movement martial art")
+    defender_current_ap = encounter.ap_remaining[target_id]
+    if evasion_selected:
+        if defender_current_ap <= target_status["ap_cost_increase"]:
+            raise ValueError("insufficient AP for status-adjusted evasion")
+        defender_current_ap -= target_status["ap_cost_increase"]
     resolution = resolve_attack_with_evasion(
         hit_roll=hit_roll,
         critical_roll=critical_roll,
@@ -634,7 +659,7 @@ def resolve_attack_action(
         defender_sense=defender_sense,
         movement_mastery_stars=movement_stars,
         movement_mastered=movement_mastered,
-        defender_current_ap=encounter.ap_remaining[target_id],
+        defender_current_ap=defender_current_ap,
         evasion_selected=evasion_selected,
         evasion_roll=evasion_roll,
         weapon_affinity=None,
