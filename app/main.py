@@ -280,7 +280,7 @@ def advance_player_time(payload: AdvanceTimeRequest, request: Request) -> dict:
 def runtime_readiness() -> dict:
     """Report real integration boundaries; never imply that scaffold is playable."""
     blocker_messages = {
-        "durable_session_action_commits": "캐릭터 생성과 세계 시간 진행 결과를 계정별 SQLite append-only 저장본으로 자동 기록합니다. 재시작 후 활성화는 외부 검증 전까지 차단합니다.",
+        "unverified_save_restart_gate": "계정별 SQLite 자동 저장은 연결됐지만, 재시작 후 미검증 저장본의 활성화는 외부 검증 전까지 차단합니다.",
         "verified_save_activation_and_rollback": "검증된 저장본의 활성화와 롤백 완료 판정이 필요합니다.",
         "character_creation_rules_incomplete": "승인된 시작 배경과 캐릭터 생성 API는 연결됐으나, 체질 세부 유형·체질/음양 효과와 재굴림 초안 저장 규칙은 미확정입니다.",
         "campaign_initialization_from_confirmed_character": "정본에 등록된 NPC 10명과 세력 21개를 초기화합니다. 개별 퀘스트·기연의 위치·조건·보상 원본 데이터는 아직 구체적으로 확정되지 않았습니다.",
