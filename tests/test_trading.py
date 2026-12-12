@@ -282,6 +282,7 @@ def test_direct_trade_cannot_bypass_an_existing_pending_trade_offer():
 
 def test_game_state_rejects_multiple_pending_trade_offers_for_same_item():
     from app.domain.models import TradeOfferRecord
+    from app.services.trading import create_trade_offer
 
     state = trade_state()
     first = create_trade_offer(
