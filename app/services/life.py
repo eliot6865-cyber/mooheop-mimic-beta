@@ -228,7 +228,7 @@ def record_npc_death(
                 cause="사망에 따른 보유 화폐 상속",
                 related_entities=[character_id, inheritance_heir],
                 event_type="화폐 이동",
-                result="상속",
+                result=f"{deceased_after_transfers.currency_wen}문 지급",
             )
             updated = transfer_currency(
                 updated,
