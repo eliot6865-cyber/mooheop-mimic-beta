@@ -185,17 +185,18 @@ def create_unverified_save_record(
     """
     if not isinstance(state, GameState):
         raise TypeError("state must be a validated GameState")
+    validated_state = GameState.model_validate(state.model_dump())
     return SaveRecord(
         save_id=save_id,
         save_version=save_version,
         created_at=created_at,
-        in_game_datetime=format_world_datetime(state.world_tick_shijin),
+        in_game_datetime=format_world_datetime(validated_state.world_tick_shijin),
         parent_save_id=parent_save_id,
         rule_version=rule_version,
         world_version=world_version,
         validation_result="미검증",
         change_summary=change_summary,
-        state=state.model_copy(deep=True),
+        state=validated_state.model_copy(deep=True),
     )
 
 
