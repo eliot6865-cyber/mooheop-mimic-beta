@@ -41,11 +41,12 @@ def test_random_character_preview_uses_only_supported_rolls_and_never_commits(mo
     assert result["constitution_rarity"] == {
         "roll": 999, "rarity": "전설", "subtype": None, "mechanical_effect": None,
     }
-    assert result["unclassified_rolls"] == {
-        "yin_yang": {"die": "D100", "roll": 100},
+    assert result["yin_yang_tendency"] == {
+        "roll": 100, "type": "음양동체", "rarity": "전설", "mechanical_effect": None,
     }
+    assert result["unclassified_rolls"] == {}
     assert result["creation_field_status"]["constitution"]["status"] == "rarity_classified_subtype_unresolved"
-    assert result["creation_field_status"]["yin_yang"]["status"] == "raw_roll_only"
+    assert result["creation_field_status"]["yin_yang"]["status"] == "resolved_type_effect_unresolved"
     assert result["hp_preview"]["final_max_hp"] is None
     assert "realm_and_substage" in result["unresolved_creation_fields"]
     assert "meridians_and_dantian" in result["unresolved_creation_fields"]
