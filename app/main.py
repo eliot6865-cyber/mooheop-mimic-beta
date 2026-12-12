@@ -24,6 +24,7 @@ from app.services.player_combat_actions import PlayerCombatActions
 from app.services.player_training_actions import PlayerTrainingActions
 from app.services.player_travel_actions import PlayerTravelActions
 from app.services.player_opportunity_actions import PlayerOpportunityActions
+from app.services.player_character_creation_actions import PlayerCharacterCreationActions
 from app.services.kakao_auth import (
     KakaoAuthError,
     OAUTH_STATE_COOKIE_NAME,
@@ -127,6 +128,31 @@ class RandomCharacterRollPreviewRequest(BaseModel):
         if not self.weapon_type.strip():
             raise ValueError("weapon_type cannot be blank")
         return self
+
+
+class CharacterCreationDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    background_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=80)
+    age: Annotated[StrictInt, Field(ge=0)]
+    gender: str = Field(min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def validate_fields(self):
+        if not self.background_id.strip() or not self.name.strip() or not self.gender.strip():
+            raise ValueError("background_id, name and gender cannot be blank")
+        return self
+
+
+class CharacterCreationRerollRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    field: str = Field(min_length=1, max_length=32)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+
+class CharacterCreationConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
 
 
 class CampaignCreationRequest(BaseModel):
@@ -332,6 +358,86 @@ def campaign_blueprint() -> dict:
         "starting_location": "selected_by_character_background",
         "initial_world_state": "seeded_on_first_campaign_creation",
         "external_validator": "not_connected",
+    }
+
+
+def _character_creation_draft_view(session) -> dict:
+    state = session.snapshot()
+    draft = state.character_creation_draft
+    if draft is None:
+        return {"draft": None, "preview": None}
+    from app.services.character_creation import STARTING_BACKGROUNDS
+    background = STARTING_BACKGROUNDS[draft.background_id]
+    rolls = draft.rolls
+    preview = preview_character_rolls(CharacterRollPreviewRequest(
+        talent_roll=rolls["talent_roll"],
+        core_stat_rolls={field: rolls[field] for field in ("STR", "AGI", "STA", "DUR", "SENSE")},
+        weapon_type=background.weapon_type,
+        weapon_affinity_roll=rolls["weapon_affinity_roll"],
+        constitution_roll=rolls["constitution_roll"],
+        yin_yang_roll=rolls["yin_yang_roll"],
+    ))
+    preview["roll_source"] = "server_secure_random"
+    preview["committed"] = False
+    preview["preview_only"] = True
+    return {"draft": draft.model_dump(), "preview": preview}
+
+
+@app.get("/api/v1/character-creation/draft", tags=["character"])
+def read_character_creation_draft(request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    if session.snapshot().player is not None:
+        raise HTTPException(status_code=409, detail="Campaign already initialized")
+    return _character_creation_draft_view(session)
+
+
+@app.post("/api/v1/character-creation/draft", tags=["character"])
+def create_character_creation_draft(payload: CharacterCreationDraftRequest, request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    try:
+        PlayerCharacterCreationActions(session).create_draft(
+            background_id=payload.background_id,
+            name=payload.name,
+            age=payload.age,
+            gender=payload.gender,
+            expected_world_tick=session.snapshot().world_tick_shijin,
+        )
+    except ValueError as exc:
+        status_code = 409 if "already exists" in str(exc) or "already initialized" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return _character_creation_draft_view(session)
+
+
+@app.post("/api/v1/character-creation/draft/reroll", tags=["character"])
+def reroll_character_creation_draft(payload: CharacterCreationRerollRequest, request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    try:
+        PlayerCharacterCreationActions(session).reroll(
+            payload.field,
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "draft exists" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return _character_creation_draft_view(session)
+
+
+@app.post("/api/v1/character-creation/confirm", tags=["character"])
+def confirm_character_creation_draft(payload: CharacterCreationConfirmRequest, request: Request) -> dict:
+    session = get_authenticated_game_session(request)
+    try:
+        PlayerCharacterCreationActions(session).confirm(
+            expected_world_tick=payload.expected_world_tick,
+        )
+    except ValueError as exc:
+        status_code = 409 if "world clock changed" in str(exc) or "already initialized" in str(exc) else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    state = session.snapshot()
+    return {
+        "created": True,
+        "persistence": "sqlite_autosave_unverified_restore_gated",
+        "world_seed": state.world_state.get("initial_world_seed", {}),
+        "player": session.read_player_view(),
     }
 
 
