@@ -6,6 +6,7 @@ from typing import Callable
 from app.domain.models import GameState, SaveRecord
 from app.services.persistence import SQLiteSaveStore, restore_verified_game_state
 from app.services.world_clock import advance_world_time_on_canonical_calendar
+from app.services.player_views import get_player_read_model
 
 
 class GameSession:
@@ -24,6 +25,16 @@ class GameSession:
     def snapshot(self) -> GameState:
         with self._lock:
             return self._state.model_copy(deep=True)
+
+    def read_player_view(self) -> dict:
+        """Read a player-scoped projection from one locked, validated session state.
+
+        The returned projection contains no mutable references to the live
+        GameState. Authentication and account/session selection remain the
+        responsibility of the outer application boundary.
+        """
+        with self._lock:
+            return get_player_read_model(self._state.model_copy(deep=True))
 
     @staticmethod
     def _check_expected_tick(state: GameState, expected_world_tick: int | None) -> None:

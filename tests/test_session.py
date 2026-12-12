@@ -140,3 +140,33 @@ def test_invalid_world_preconditions_do_not_partially_advance_session():
         )
     assert session.snapshot().world_tick_shijin == 3
     assert session.snapshot().world_state == {"stable": True}
+
+
+
+def test_session_player_read_view_projects_one_locked_state_without_exposing_mutable_state():
+    from app.domain.models import CharacterRecord
+
+    initial = GameState(
+        player=CharacterRecord(
+            character_id="player", name="주인공",
+            core_stats={"STR": 10, "AGI": 10, "STA": 10, "DUR": 10, "SENSE": 10},
+        ),
+        world_tick_shijin=1,
+        world_state={"private_internal_marker": "not-in-player-view"},
+    )
+    session = GameSession(initial)
+    view = session.read_player_view()
+
+    assert view["dashboard"]["character"]["character_id"] == "player"
+    assert view["dashboard"]["world_clock"]["tick"] == 1
+    assert "private_internal_marker" not in str(view)
+
+    view["dashboard"]["character"]["name"] = "변조된 이름"
+    assert session.snapshot().player.name == "주인공"
+
+
+def test_session_player_read_view_rejects_uncreated_player_without_changing_state():
+    session = GameSession(GameState(world_tick_shijin=2))
+    with pytest.raises(ValueError, match="player character has not been created"):
+        session.read_player_view()
+    assert session.snapshot().world_tick_shijin == 2
