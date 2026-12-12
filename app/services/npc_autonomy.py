@@ -9,6 +9,7 @@ import heapq
 from decimal import Decimal
 
 from app.domain.models import EventRecord, GameState, ItemRecord
+from app.services.family import create_family, record_marriage
 from app.services.life import advance_character_ages
 from app.services.quests import accept_quest as accept_npc_quest
 from app.services.trading import settle_item_trade
@@ -1433,7 +1434,7 @@ def execute_npc_schedule(
             event_id=schedule.event_id,
             occurred_at=occurred_at,
             location=_location_id(npc.location),
-            cause="상호 호감과 혼인 조건 충족에 따른 NPC 자율 혼인",
+            cause="양측의 명시적 동의와 혼인 조건 충족에 따른 NPC 자율 혼인",
             related_entities=[npc.character_id, partner.character_id],
             event_type="혼인",
             result="혼인 성립",
