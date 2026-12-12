@@ -505,3 +505,16 @@ def test_player_quest_journal_excludes_other_characters_reward_claims():
     assert journal[0]["currency_reward_claim"]["claim_id"] == "player-currency"
     assert journal[0]["item_reward_claims"] == []
     assert "npc-currency" not in str(journal)
+
+
+def test_player_read_model_does_not_publish_npc_autonomy_internal_ledgers():
+    read_model = get_player_read_model(base_state())
+
+    assert "npc_goals" not in read_model
+    assert "npc_schedules" not in read_model
+    assert "npc_travels" not in read_model
+    assert "schedule_executions" not in read_model
+    assert "npc_messages" not in read_model
+    assert "opportunities" not in read_model
+    assert "information_transmissions" not in read_model
+    assert "information_transmission_plans" not in read_model
