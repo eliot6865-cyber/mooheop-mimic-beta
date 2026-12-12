@@ -157,6 +157,37 @@
 
   const previewForm = document.getElementById("character-roll-preview-form");
   const previewResult = document.getElementById("character-roll-preview-result");
+  const renderCharacterPreview = (result) => {
+    const statLabels = {
+      STR: "근력", AGI: "민첩", STA: "체력", DUR: "내구", SENSE: "감각"
+    };
+    const lines = [
+      "캐릭터 생성 미리보기 · 저장되지 않음",
+      `재능: ${result.talent.grade} (D100 ${result.talent.roll})`,
+      `심법 동시 보유 한도: ${result.talent.simultaneous_meditation_method_limit}개`,
+      "",
+      "핵심 능력치"
+    ];
+    Object.entries(result.core_stats).forEach(([key, value]) => {
+      lines.push(`- ${statLabels[key] || key}: ${value.value} (D100 ${value.roll})`);
+    });
+    if (result.weapon_affinity) {
+      const modifier = result.weapon_affinity.modifier;
+      lines.push(
+        "",
+        `무기 적성: ${result.weapon_affinity.weapon_type} · ${result.weapon_affinity.grade} (D100 ${result.weapon_affinity.roll})`,
+        `적중 보정: ${modifier.hit_bonus_percentage_points >= 0 ? "+" : ""}${modifier.hit_bonus_percentage_points}%p`,
+        `피해 보정: ${modifier.damage_bonus_percent}%`
+      );
+    }
+    lines.push("", "아직 확정되지 않은 생성 항목");
+    result.unresolved_creation_fields.forEach((field) => lines.push(`- ${field}`));
+    if (result.roll_source === "server_secure_random") {
+      lines.push("", "주사위 출처: 서버 보안 난수");
+    }
+    lines.push("", "이 결과는 판정 참고용이며 캐릭터나 캠페인에 반영되지 않았습니다.");
+    return lines.join("\n");
+  };
 
   const randomRollButton = document.getElementById("random-character-roll");
   randomRollButton.addEventListener("click", async () => {
@@ -226,7 +257,7 @@
       if (!response.ok) {
         throw new Error(typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail));
       }
-      previewResult.textContent = JSON.stringify(result, null, 2);
+      previewResult.textContent = renderCharacterPreview(result);
     } catch (error) {
       previewResult.textContent = `판정 실패: ${error.message}`;
     }
