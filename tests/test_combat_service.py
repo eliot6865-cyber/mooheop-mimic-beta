@@ -413,3 +413,22 @@ def test_combat_cannot_start_while_a_participant_npc_is_traveling():
     })
     with pytest.raises(ValueError, match="traveling NPC cannot enter combat"):
         start(state)
+
+
+
+def test_game_state_rejects_combat_action_with_tampered_event_linkage():
+    state = start(combat_state())
+    updated = attack(state)
+    action = updated.combat_actions[0]
+    event = next(item for item in updated.events if item.event_id == action.event_id)
+    forged_event = event.model_copy(update={
+        "related_entities": [action.encounter_id, action.actor_id, action.target_id],
+    })
+    with pytest.raises(ValueError, match="invalid event reference"):
+        GameState.model_validate({
+            **updated.model_dump(),
+            "events": [
+                forged_event.model_dump() if item.event_id == action.event_id else item.model_dump()
+                for item in updated.events
+            ],
+        })
