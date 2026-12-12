@@ -1066,3 +1066,14 @@
 - `docs/PROGRESS_LEDGER.md`를 기준으로 고정 진행률 산정 규칙을 마련했고 `docs/IMPLEMENTATION_MAP.md`에서 이를 참조하도록 연결했다.
 - `docs/QUEST_IMPLEMENTATION.md`의 과거 미완료 표기를 최신 코드와 일치시켰다. NPC가 실제로 알고 있는 퀘스트에 대한 수락 목표 생성·일정 실행 연결은 완료, 자동 목표 달성 판정·자동 실패/완료 전이·원시 기여도 평가·자율 포기는 미완료로 구분한다.
 - CI 실행 48956552135: **713 passed, 0 failed, 1 warning**. 경고는 기존 Starlette/httpx 테스트 클라이언트 deprecation이다.
+
+## 2026-12-12 카카오 로그인 기반 인증
+
+- 사용자가 베타 로그인 방식으로 카카오 로그인을 명시 승인했다. 카카오 앱 ID는 앱 범위 사용자 ID를 기준으로 `kakao:{id}` 형식의 로컬 계정 식별자로 매핑한다.
+- OAuth Authorization Code 시작/콜백, 서명된 state 쿠키 검증, REST API 키 및 Client Secret을 사용한 토큰 교환, 사용자 ID 조회, HMAC-SHA256 서명 HttpOnly 세션 쿠키, 로그아웃 및 현재 계정 조회 API를 구현했다.
+- 카카오 access/refresh token과 개인정보(이메일·닉네임)는 게임 저장 데이터에 보존하지 않는다. Client Secret 및 세션 서명 키는 환경 변수로만 읽으며 코드/저장소에 포함하지 않는다.
+- 설정 문서: `docs/KAKAO_AUTH_IMPLEMENTATION.md`.
+- 테스트: Kakao OAuth state, callback, 계정 쿠키, 인증 조회, 로그아웃 및 미설정 환경을 검증한다.
+- 아직 남은 작업: 서버 환경 변수/배포 secret 등록, 실제 카카오 계정 end-to-end 검증, 인증 계정에 GameSession을 생성·선택하고 계정별 SQLite 저장 namespace에 연결하는 HTTP 런타임 계층.
+- 카카오 개발자 콘솔 설정 완료만으로 실제 로그인이 검증된 것은 아니며, 비밀값 등록 및 배포 전까지 인증 연동은 구성 대기 상태다.
+- PR #1은 Draft 상태로 유지하며 병합하지 않는다.
