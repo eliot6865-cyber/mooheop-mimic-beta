@@ -627,6 +627,14 @@ def test_player_combat_history_excludes_encounters_without_player_participation(
     from app.domain.models import CombatEncounterRecord
 
     state = base_state()
+    state = GameState.model_validate({
+        **state.model_dump(),
+        "player": state.player.model_copy(update={"hp": 100}).model_dump(),
+        "npcs": [
+            state.npcs[0].model_copy(update={"hp": 100}).model_dump(),
+            state.npcs[1].model_copy(update={"hp": 100}).model_dump(),
+        ],
+    })
     encounters = [
         CombatEncounterRecord(
             encounter_id="player-encounter",
