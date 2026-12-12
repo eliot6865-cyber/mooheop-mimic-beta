@@ -337,6 +337,13 @@ def test_npc_message_is_delivered_only_after_route_time_and_at_destination():
     delivered = deliver_due_npc_messages(tick2, 2)
     assert delivered.npc_messages[0].delivered_at_shijin == 2
     assert "player" in delivered.information[0].known_by
+    arrival = next(event for event in delivered.events if event.event_type == "서신 도착")
+    assert arrival.event_id == "npc-message-delivered:message-1"
+    assert arrival.related_entities == ["npc-a", "player", "message-1", "route-ab"]
+    assert arrival.result == "전달 완료"
+    assert "info-1" not in arrival.related_entities
+    repeated = deliver_due_npc_messages(delivered, 2)
+    assert repeated.events == delivered.events
 
 
 def test_private_information_can_travel_by_direct_message_but_unknown_information_cannot():
