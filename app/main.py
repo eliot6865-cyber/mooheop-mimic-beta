@@ -173,21 +173,6 @@ class ShareInformationRequest(BaseModel):
         return self
 
 
-class CreateFamilyRequest(BaseModel):
-    """Create a family whose founder is the authenticated player."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    name: str = Field(min_length=1, max_length=80)
-    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
-
-    @model_validator(mode="after")
-    def validate_name(self):
-        if not self.name.strip():
-            raise ValueError("family name cannot be blank")
-        return self
-
-
 class GiftCurrencyRequest(BaseModel):
     """Send a voluntary gift from the authenticated player's own balance."""
 
@@ -201,6 +186,21 @@ class GiftCurrencyRequest(BaseModel):
     def validate_recipient_id(self):
         if not self.recipient_id.strip():
             raise ValueError("recipient_id cannot be blank")
+        return self
+
+
+class CreateFamilyRequest(BaseModel):
+    """Create a family whose founder is the authenticated player."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=80)
+    expected_world_tick: Annotated[StrictInt, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def validate_name(self):
+        if not self.name.strip():
+            raise ValueError("family name cannot be blank")
         return self
 
 
