@@ -936,6 +936,19 @@ class GameState(CanonicalModel):
         npc_travels_by_id = {travel.travel_id: travel for travel in self.npc_travels}
         routes_by_id = {route.route_id: route for route in self.travel_routes}
         for schedule in self.npc_schedules:
+            if schedule.quest_id is not None:
+                if not any(quest.quest_id == schedule.quest_id for quest in self.quests):
+                    raise ValueError(f"NPC schedule {schedule.schedule_id} references an unknown quest")
+                if schedule.action_type == "accept_quest":
+                    if schedule.target_id != schedule.quest_id:
+                        raise ValueError(f"NPC quest-acceptance schedule {schedule.schedule_id} has a mismatched target")
+                elif not any(
+                    item.quest_id == schedule.quest_id
+                    and item.character_id == schedule.npc_id
+                    and item.status in {"수락", "진행중"}
+                    for item in self.quest_participations
+                ):
+                    raise ValueError(f"quest-linked NPC schedule {schedule.schedule_id} requires active participation")
             if schedule.goal_id is not None:
                 goal = npc_goals_by_id.get(schedule.goal_id)
                 if (
@@ -945,6 +958,7 @@ class GameState(CanonicalModel):
                     or goal.action_type != schedule.action_type
                     or goal.target_id != schedule.target_id
                     or goal.precondition_key != schedule.precondition_key
+                    or goal.quest_id != schedule.quest_id
                 ):
                     raise ValueError(f"NPC schedule {schedule.schedule_id} has an invalid goal reference")
         for schedule in self.npc_schedules:
@@ -1069,6 +1083,19 @@ class GameState(CanonicalModel):
                 raise ValueError(f"NPC goal {goal.goal_id} references an unknown source event")
             if goal.created_at_shijin > self.world_tick_shijin:
                 raise ValueError(f"NPC goal {goal.goal_id} is ahead of the world clock")
+            if goal.quest_id is not None:
+                if not any(quest.quest_id == goal.quest_id for quest in self.quests):
+                    raise ValueError(f"NPC goal {goal.goal_id} references an unknown quest")
+                if goal.action_type == "accept_quest":
+                    if goal.target_id != goal.quest_id:
+                        raise ValueError(f"NPC quest-acceptance goal {goal.goal_id} has a mismatched target")
+                elif not any(
+                    item.quest_id == goal.quest_id
+                    and item.character_id == goal.npc_id
+                    and item.status in {"수락", "진행중"}
+                    for item in self.quest_participations
+                ):
+                    raise ValueError(f"quest-linked NPC goal {goal.goal_id} requires active participation")
             if goal.status == "활성":
                 if goal.schedule_id is not None:
                     raise ValueError(f"active NPC goal {goal.goal_id} cannot have a schedule")
