@@ -411,7 +411,8 @@ def test_message_arrival_time_must_match_route_distance_time_record():
     )
     with pytest.raises(ValidationError, match="arrival time"):
         GameState.model_validate({
-            **npc_state(message=message, info=info).model_dump(),
+            **npc_state(info=info).model_dump(),
+            "npc_messages": [message.model_dump()],
             "world_tick_shijin": 2,
         })
 
@@ -1910,7 +1911,7 @@ def test_information_ledger_rejects_unknown_knowledge_holder():
         summary="잘못된 지식 보유자",
         known_by=["npc-a", "missing-character"],
     )
-    with pytest.raises(ValidationError, match="unknown knowledge holders"):
+    with pytest.raises(ValidationError, match="unknown knower"):
         npc_state(info=info)
 
 
