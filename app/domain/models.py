@@ -945,10 +945,13 @@ class GameState(CanonicalModel):
                 elif not any(
                     item.quest_id == schedule.quest_id
                     and item.character_id == schedule.npc_id
-                    and item.status in {"수락", "진행중"}
+                    and (
+                        item.status in {"수락", "진행중"}
+                        or (schedule.status == "executed" and item.status == "완료")
+                    )
                     for item in self.quest_participations
                 ):
-                    raise ValueError(f"quest-linked NPC schedule {schedule.schedule_id} requires active participation")
+                    raise ValueError(f"quest-linked NPC schedule {schedule.schedule_id} requires matching participation")
             if schedule.goal_id is not None:
                 goal = npc_goals_by_id.get(schedule.goal_id)
                 if (
@@ -1092,10 +1095,13 @@ class GameState(CanonicalModel):
                 elif not any(
                     item.quest_id == goal.quest_id
                     and item.character_id == goal.npc_id
-                    and item.status in {"수락", "진행중"}
+                    and (
+                        item.status in {"수락", "진행중"}
+                        or (goal.status == "완료" and item.status == "완료")
+                    )
                     for item in self.quest_participations
                 ):
-                    raise ValueError(f"quest-linked NPC goal {goal.goal_id} requires active participation")
+                    raise ValueError(f"quest-linked NPC goal {goal.goal_id} requires matching participation")
             if goal.status == "활성":
                 if goal.schedule_id is not None:
                     raise ValueError(f"active NPC goal {goal.goal_id} cannot have a schedule")
