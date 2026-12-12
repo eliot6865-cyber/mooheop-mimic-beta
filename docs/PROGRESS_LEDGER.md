@@ -420,3 +420,12 @@
 
 - 최종 검증: GitHub Actions run `48987117413`, commit `c14ea3ca11ebadd528f8b389ebcca6ed7f706d18` 성공. 테스트 **961 passed / 0 failed**, 브라우저 JavaScript 문법 검사 및 의존성 설치 단계도 성공.
 - 앞선 실패 run `48987027530`에서 발견한 정보 공유 API의 비의도적 인자 전달과 테스트 fixture의 캐릭터 참조 누락을 수정한 뒤 재검증했다.
+
+
+## 2026-12-12 퀘스트 사건 귀속 저장·복원 회귀 검증
+
+- `tests/test_persistence.py`에 퀘스트 ID·행위자 ID가 포함된 사건을 검증된 SQLite 저장본에 기록하고, 검증 복원 게이트를 통과한 뒤에도 전체 GameState와 두 provenance 필드가 동일하게 유지되는 회귀 테스트를 추가했다.
+- GitHub Actions run `48987307046` / commit `1752d42017fbc2625ff811c0079df3325226ee6a` 성공: **962 passed / 0 failed**, 브라우저 JavaScript 문법 검사 성공.
+- 기존 테스트 `test_player_and_npc_claim_the_same_completed_quest_reward_pools_consistently`와 퀘스트 최종화/보상 중복 청구 테스트도 전체 suite에 포함되어 통과했다.
+- NPC 자율 퀘스트 수락은 구현되어 있으나, NPC의 실제 목표 수행 사건을 특정 퀘스트에 명시적으로 연결하는 규칙은 아직 없다. 따라서 NPC가 임무를 수행했다고 추정해 참여 완료나 퀘스트 완료를 자동 생성하지 않는다. 이는 증거를 조작하지 않기 위한 의도적 경계다.
+- 검증된 저장본 복원은 상태를 반환하는 단계까지 검증되었으며, 외부 검증기 연결과 실행 중 세션의 원자적 교체/롤백은 별도 미완료 범위다. 무료 배포 전 영구 저장 디스크 지원도 확인해야 하며 유료 선택지는 사용하지 않는다.
