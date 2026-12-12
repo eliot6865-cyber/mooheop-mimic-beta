@@ -1246,7 +1246,8 @@ def test_npc_trade_schedule_cannot_settle_cancelled_offer():
         events=[
             EventRecord(event_id="event-origin", occurred_at="시각", event_type="물품 획득"),
             EventRecord(
-                event_id="event-offer", occurred_at="시각", event_type="거래 제안",
+                event_id="event-offer", occurred_at="시각", location="place-a",
+                event_type="거래 제안", result="1문 합의",
                 related_entities=["offer-cancelled", "item-trade", "player", "npc-a"],
             ),
         ],
@@ -1306,7 +1307,8 @@ def test_trade_schedule_actor_must_be_a_trade_party():
             events=[
                 EventRecord(event_id="event-origin", occurred_at="시각", event_type="물품 획득"),
                 EventRecord(
-                    event_id="event-offer", occurred_at="시각", event_type="거래 제안",
+                    event_id="event-offer", occurred_at="시각", location="place-a",
+                    event_type="거래 제안", result="1문 합의",
                     related_entities=["offer-other-parties", "item-trade", "player", "npc-b"],
                 ),
             ],
