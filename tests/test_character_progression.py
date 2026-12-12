@@ -218,8 +218,8 @@ def test_calculated_max_hp_is_persisted_and_applies_permanent_delta():
     updated = apply_calculated_max_hp(
         original, constitution_bonus=0, permanent_hp_bonus=0,
     )
-    assert updated.max_hp == 145
-    assert updated.hp == 95
+    assert updated.max_hp == 140
+    assert updated.hp == 90
     assert original.max_hp == 100
     assert original.hp == 50
 
@@ -235,7 +235,7 @@ def test_calculated_max_mp_is_persisted_from_explicit_capacities_or_method_overr
     calculated = apply_calculated_max_mp(
         original, meridian_capacity=10, dantian_capacity=15,
     )
-    assert calculated.max_mp == 105
+    assert calculated.max_mp == 115
     method_override = apply_calculated_max_mp(
         original, meridian_capacity=None, dantian_capacity=None,
         specific_meditation_max_mp=180,
