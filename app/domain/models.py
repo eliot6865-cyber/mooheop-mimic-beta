@@ -1858,6 +1858,8 @@ class GameState(CanonicalModel):
                 or event.event_type != "사망"
                 or event.result != death.cause
                 or death.character_id not in event.related_entities
+                or event.occurred_at != format_world_datetime(death.occurred_at_shijin)
+                or event.location != _location_id_for_validation(character.location)
             ):
                 raise ValueError(f"death {death.death_id} has an invalid death event")
             if death.inherited_by is not None:
