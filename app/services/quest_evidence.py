@@ -112,17 +112,17 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
                 continue
             if event.information_confidence not in (None, "확인"):
                 continue
-            linked_by_entity = quest_id in event.related_entities
             conditions = event.conditions if isinstance(event.conditions, dict) else {}
-            linked_by_condition = conditions.get("quest_id") == quest_id
-            if not (linked_by_entity or linked_by_condition):
+            linked_by_fields = event.quest_id == quest_id
+            linked_by_legacy = quest_id in event.related_entities or conditions.get("quest_id") == quest_id
+            if not (linked_by_fields or linked_by_legacy):
                 continue
             if entity_id not in event.related_entities:
                 continue
             if actor_id is not None:
-                if not isinstance(event.conditions, dict):
-                    continue
-                if event.conditions.get("actor_id") != actor_id or actor_id not in event.related_entities:
+                explicit_actor = event.actor_id == actor_id
+                legacy_actor = isinstance(event.conditions, dict) and event.conditions.get("actor_id") == actor_id
+                if not (explicit_actor or legacy_actor) or actor_id not in event.related_entities:
                     continue
             if result_equals is not None and event.result != result_equals:
                 continue
@@ -150,4 +150,53 @@ def evaluate_quest_objective(state: GameState, quest_id: str) -> dict:
     }
 
 
-__all__ = ["evaluate_quest_objective"]
+def attach_quest_evidence_context(
+    state: GameState,
+    *,
+    event_ids: list[str],
+    quest_id: str,
+    actor_id: str,
+) -> GameState:
+    """Attach explicit provenance to exact action events for an active participant."""
+    if not isinstance(state, GameState):
+        raise TypeError("state must be a validated GameState")
+    if not event_ids or len(set(event_ids)) != len(event_ids):
+        raise ValueError("unique event IDs are required")
+    quest = next((item for item in state.quests if item.quest_id == quest_id), None)
+    if quest is None:
+        raise ValueError("unknown quest")
+    participation = next(
+        (item for item in state.quest_participations
+         if item.quest_id == quest_id and item.character_id == actor_id),
+        None,
+    )
+    if participation is None or participation.status not in {"수락", "진행중"}:
+        raise ValueError("quest evidence requires an active participant")
+    by_id = {event.event_id: event for event in state.events}
+    if any(event_id not in by_id for event_id in event_ids):
+        raise ValueError("quest evidence event was not created by this action")
+    updated = []
+    for event in state.events:
+        if event.event_id not in event_ids:
+            updated.append(event)
+            continue
+        if actor_id not in event.related_entities:
+            raise ValueError("quest evidence event does not identify the acting character")
+        if event.actor_id not in (None, actor_id) or event.quest_id not in (None, quest_id):
+            raise ValueError("event is already attributed to another actor or quest")
+        related = list(event.related_entities)
+        if quest_id not in related:
+            related.append(quest_id)
+        updated.append(event.model_copy(update={
+            "actor_id": actor_id,
+            "quest_id": quest_id,
+            "related_entities": related,
+        }))
+    return GameState.model_validate({
+        **state.model_dump(),
+        "events": [event.model_dump() for event in updated],
+    })
+
+
+__all__ = ["evaluate_quest_objective", "attach_quest_evidence_context"]
+
