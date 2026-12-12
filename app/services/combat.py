@@ -169,8 +169,6 @@ def start_combat_encounter(
     location_id: str,
     occurred_at: str,
     current_shijin: int,
-    injury_roll: int | None = None,
-    body_part_roll: int | None = None,
 ) -> GameState:
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
         raise ValueError("combat start time must match the current world clock")
@@ -541,6 +539,8 @@ def resolve_attack_action(
     event_id: str,
     occurred_at: str,
     current_shijin: int,
+    injury_roll: int | None = None,
+    body_part_roll: int | None = None,
 ) -> GameState:
     if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
         raise ValueError("combat action time must match the current world clock")
