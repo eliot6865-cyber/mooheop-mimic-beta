@@ -38,3 +38,4 @@ def test_campaign_blueprint_and_readiness_do_not_claim_playable_beta():
     assert readiness.json()["gameplay_session"] == "not_ready"
     assert readiness.json()["playable_beta"] is False
     assert "authenticated_account_identity" in readiness.json()["blockers"]
+    assert "durable_session_action_commits" in readiness.json()["blockers"]
