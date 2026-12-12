@@ -4,7 +4,7 @@ The canonical rulebook allows repeated hits to worsen injuries and distinguishes
 incapacitation from death. This module records evidence only; it never changes
 life_status or treats HP zero as death.
 """
-from app.domain.models import CharacterRecord, EventRecord, InjuryRecord
+from app.domain.models import CharacterRecord, EventRecord, InjuryRecord, StatusConditionRecord
 
 _SEVERITIES = ("경미", "중상", "중증", "위중")
 
@@ -163,4 +163,62 @@ def calculate_injury_stat_penalties(character: CharacterRecord) -> dict[str, int
     return penalties
 
 
-__all__ = ["adjudicate_combat_injury", "calculate_injury_stat_penalties"]
+
+def calculate_status_effects(character: CharacterRecord) -> dict[str, object]:
+    """Aggregate explicitly declared active status effects with conservative stacking."""
+    stat_penalties: dict[str, int] = {}
+    ap_cost_increase = 0
+    mp_cost_percent = 0
+    for raw in character.status_conditions:
+        raw_id = raw.get("condition_id") if isinstance(raw, dict) else getattr(raw, "condition_id", None)
+        if raw_id is None:
+            continue
+        condition = StatusConditionRecord.model_validate(raw)
+        effects = condition.effects
+        raw_penalties = effects.get("stat_penalties", {})
+        if not isinstance(raw_penalties, dict):
+            raise ValueError("status stat penalties must be a mapping")
+        for stat, amount in raw_penalties.items():
+            if stat not in {"STR", "AGI", "STA", "DUR", "SENSE"} or isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+                raise ValueError("status stat penalties must use non-negative integer core-stat values")
+            stat_penalties[stat] = max(stat_penalties.get(stat, 0), amount)
+        ap_value = effects.get("ap_cost_increase", 0)
+        if isinstance(ap_value, bool) or not isinstance(ap_value, int) or ap_value < 0:
+            raise ValueError("status AP cost increase must be a non-negative integer")
+        mp_value = effects.get("mp_cost_percent", 0)
+        if isinstance(mp_value, bool) or not isinstance(mp_value, int) or not 0 <= mp_value <= 200:
+            raise ValueError("status MP cost percent must be from 0 to 200")
+        ap_cost_increase += ap_value
+        mp_cost_percent += mp_value
+    return {
+        "stat_penalties": stat_penalties,
+        "ap_cost_increase": ap_cost_increase,
+        "mp_cost_percent": min(200, mp_cost_percent),
+    }
+
+
+def calculate_active_combat_stat_penalties(character: CharacterRecord) -> dict[str, int]:
+    """Combine active injury and status stat penalties without double stacking."""
+    injuries = calculate_injury_stat_penalties(character)
+    statuses = calculate_status_effects(character)["stat_penalties"]
+    combined = dict(injuries)
+    for stat, amount in statuses.items():
+        combined[stat] = max(combined.get(stat, 0), amount)
+    return combined
+
+
+def apply_status_mp_cost(character: CharacterRecord, base_cost: int) -> int:
+    """Apply explicit active status MP-cost increases, rounding fractional cost up."""
+    if isinstance(base_cost, bool) or not isinstance(base_cost, int) or base_cost < 0:
+        raise ValueError("base MP cost must be a non-negative integer")
+    percent = calculate_status_effects(character)["mp_cost_percent"]
+    return (base_cost * (100 + percent) + 99) // 100
+
+
+__all__ = [
+    "adjudicate_combat_injury",
+    "calculate_injury_stat_penalties",
+    "calculate_status_effects",
+    "calculate_active_combat_stat_penalties",
+    "apply_status_mp_cost",
+]
