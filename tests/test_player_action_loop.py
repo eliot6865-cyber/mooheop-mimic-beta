@@ -8,6 +8,7 @@ from app.domain.models import (
     QuestRecord,
 )
 from app.services.player_currency_actions import PlayerCurrencyActions
+from app.services.player_combat_actions import PlayerCombatActions
 from app.services.player_inventory_actions import PlayerInventoryActions
 from app.services.player_family_actions import PlayerFamilyActions
 from app.services.player_quest_actions import PlayerQuestActions
@@ -166,12 +167,23 @@ def test_player_actions_share_one_session_and_refresh_the_read_model():
         expected_world_tick=0,
     )
 
+    PlayerCombatActions(session).start_encounter(
+        encounter_id="player-action-loop-fight",
+        participant_ids=["player", "npc"],
+        turn_order=["player", "npc"],
+        location_id="장안",
+        occurred_at="서기 900년 1월 1일 자시",
+        expected_world_tick=0,
+    )
+
     view = session.read_player_view()
     assert [entry["quest"]["quest_id"] for entry in view["quest_journal"]] == ["quest-1"]
     assert [item["item_id"] for item in view["inventory"]["held"]] == ["item-2"]
     assert view["inventory"]["owned_elsewhere"] == []
     assert view["family_history"][0]["family_id"] == "family-player"
     assert view["family_history"][0]["marriages"][0]["partner_ids"] == ["player", "npc"]
+    assert view["dashboard"]["active_combat_count"] == 1
+    assert len(view["combat_history"]["encounters"]) == 1
     assert view["economy"]["balance_wen"] == 600
     assert session.snapshot().player.core_stats["STR"] == 11
     assert [trade["trade_id"] for trade in view["economy"]["completed_trades"]] == ["trade-1"]
