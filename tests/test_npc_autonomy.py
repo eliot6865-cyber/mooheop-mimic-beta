@@ -2782,3 +2782,18 @@ def test_information_goal_planner_is_part_of_public_npc_autonomy_api():
 
     assert callable(generate_npc_information_goals)
     assert "generate_npc_information_goals" in __all__
+
+
+
+def test_npc_goal_planners_are_available_from_service_package():
+    from app.services import (
+        generate_npc_information_goals,
+        generate_npc_opportunity_goals,
+        plan_npc_goal_schedules,
+    )
+
+    assert all(callable(planner) for planner in (
+        generate_npc_information_goals,
+        generate_npc_opportunity_goals,
+        plan_npc_goal_schedules,
+    ))
