@@ -335,3 +335,102 @@ def test_stale_world_tick_is_rejected_before_world_or_npc_processing(monkeypatch
         session.advance_time(1, expected_world_tick=4)
 
     assert session.snapshot().world_tick_shijin == 5
+
+
+def _pending_save_record(save_id, state):
+    from app.domain.calendar import format_world_datetime
+
+    return SaveRecord(
+        save_id=save_id,
+        save_version=1,
+        created_at="2026-12-12T00:00:00Z",
+        in_game_datetime=format_world_datetime(state.world_tick_shijin),
+        rule_version="1.1",
+        world_version="2.0",
+        validation_result="미검증",
+        state=state,
+    )
+
+
+def test_apply_and_save_persists_candidate_before_activating_it(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "apply-and-save.sqlite3")
+    session = GameSession(GameState(world_state={"before": True}))
+
+    updated = session.apply_and_save(
+        lambda state: GameState.model_validate({
+            **state.model_dump(),
+            "world_state": {"after": True},
+        }),
+        store=store,
+        account_id="account-a",
+        record_factory=lambda state: _pending_save_record("save-after-action", state),
+        expected_world_tick=0,
+    )
+
+    assert updated.world_state == {"after": True}
+    assert session.snapshot() == updated
+    saved = store.load("account-a", "save-after-action")
+    assert saved.state == updated
+    assert saved.validation_result == "미검증"
+
+
+def test_apply_and_save_keeps_live_state_unchanged_when_sqlite_rejects_duplicate_id(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "apply-and-save-duplicate.sqlite3")
+    initial = GameState(world_state={"stable": True})
+    store.save("account-a", _pending_save_record("duplicate-save", initial))
+    session = GameSession(initial)
+
+    with pytest.raises(ValueError, match="save ID already exists"):
+        session.apply_and_save(
+            lambda state: GameState.model_validate({
+                **state.model_dump(),
+                "world_state": {"must-not-commit": True},
+            }),
+            store=store,
+            account_id="account-a",
+            record_factory=lambda state: _pending_save_record("duplicate-save", state),
+            expected_world_tick=0,
+        )
+
+    assert session.snapshot() == initial
+    assert len(store.list_saves("account-a")) == 1
+
+
+def test_apply_and_save_rejects_record_for_a_different_candidate_state(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "apply-and-save-mismatch.sqlite3")
+    session = GameSession(GameState(world_state={"stable": True}))
+
+    with pytest.raises(ValueError, match="exactly match the candidate"):
+        session.apply_and_save(
+            lambda state: GameState.model_validate({
+                **state.model_dump(),
+                "world_state": {"candidate": True},
+            }),
+            store=store,
+            account_id="account-a",
+            record_factory=lambda _state: _pending_save_record(
+                "wrong-state-save", GameState(world_state={"different": True})
+            ),
+            expected_world_tick=0,
+        )
+
+    assert session.snapshot().world_state == {"stable": True}
+    assert store.list_saves("account-a") == []
+
+
+def test_advance_time_and_save_persists_canonical_world_clock_atomically(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "advance-and-save.sqlite3")
+    session = GameSession(GameState())
+
+    updated = session.advance_time_and_save(
+        1,
+        store=store,
+        account_id="account-a",
+        record_factory=lambda state: _pending_save_record("clock-save", state),
+        expected_world_tick=0,
+    )
+
+    assert updated.world_tick_shijin == 1
+    assert updated.world_state["last_known_datetime"] == "서기 900년 1월 2일 축시"
+    assert store.load("account-a", "clock-save").state == updated
+    assert store.load("account-a", "clock-save").validation_result == "미검증"
