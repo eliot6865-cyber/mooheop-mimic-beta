@@ -84,9 +84,9 @@ def resolve_constitution_martial_affinity(
     if magnitude is None:
         return {"compatibility": "미확인", "damage_multiplier": 1.0}
     if attribute == martial_attribute:
-        return {"compatibility": "상응", "damage_multiplier": 1.0 + magnitude}
+        return {"compatibility": "상응", "damage_multiplier": round(1.0 + magnitude, 2)}
     if attribute in {"음", "양"}:
-        return {"compatibility": "상극", "damage_multiplier": 1.0 - magnitude}
+        return {"compatibility": "상극", "damage_multiplier": round(1.0 - magnitude, 2)}
     return {"compatibility": "미확인", "damage_multiplier": 1.0}
 
 
