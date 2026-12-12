@@ -332,3 +332,15 @@ def test_create_unverified_save_record_rejects_unvalidated_state_input():
             world_version="2.0",
             state={"world_tick_shijin": 0},
         )
+
+
+def test_latest_save_is_account_scoped_and_returns_last_appended_snapshot(tmp_path):
+    store = SQLiteSaveStore(tmp_path / "latest-save.sqlite3")
+    store.save("account-a", save_record("a-first"))
+    store.save("account-b", save_record("b-only"))
+    store.save("account-a", save_record("a-latest", validation="검증 대기"))
+
+    assert store.latest_save("account-a").save_id == "a-latest"
+    assert store.latest_save("account-a").validation_result == "검증 대기"
+    assert store.latest_save("account-b").save_id == "b-only"
+    assert store.latest_save("account-empty") is None
