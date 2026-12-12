@@ -248,7 +248,7 @@ def test_sqlite_save_store_concurrent_duplicate_append_has_exactly_one_winner(tm
             store.save(
                 "account-a",
                 save_record(f"shared-save-id").model_copy(
-                    update={"validation_result": f"attempt-{index}"}
+                    update={"change_summary": {"attempt": index}}
                 ),
             )
             return "saved"
