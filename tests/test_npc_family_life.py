@@ -287,3 +287,35 @@ def test_npc_marriage_consent_withdrawal_blocks_goal_and_execution():
         item for item in unchanged.npc_schedules
         if item.schedule_id == schedule.schedule_id
     ).status == "pending"
+
+
+def test_npc_marriage_planner_does_not_engage_one_npc_in_multiple_pending_pairs():
+    initial = couple_state()
+    third = CharacterRecord(
+        character_id="npc-c",
+        name="연화",
+        age=20,
+        birth_tick=0,
+        hp=100,
+        max_hp=100,
+        location="place-a",
+    )
+    relationships = [
+        *initial.relationships,
+        RelationshipRecord(subject_id="npc-a", target_id="npc-c", affection=90),
+        RelationshipRecord(subject_id="npc-c", target_id="npc-a", affection=90),
+    ]
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "npcs": [*initial.npcs, third.model_dump()],
+        "relationships": [item.model_dump() for item in relationships],
+    })
+
+    goals = generate_npc_marriage_goals(
+        state,
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+
+    assert len(goals.npc_goals) == 1
+    assert goals.npc_goals[0].target_id == "npc-b"
