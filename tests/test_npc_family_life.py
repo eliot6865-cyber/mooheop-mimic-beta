@@ -182,3 +182,49 @@ def test_world_clock_autonomously_creates_and_executes_npc_marriage():
     assert len(result.families) == 1
     assert result.families[0].marriages[0].status == "혼인"
     assert result.schedule_executions[0].result == "혼인 성립"
+
+
+def test_npc_marriage_rejects_direct_parent_child_kinship():
+    from app.domain.life_models import ParentChildRecord
+    from app.domain.models import EventRecord
+
+    initial = couple_state()
+    birth_event = EventRecord(
+        event_id="parent-child-event",
+        occurred_at="tick-0",
+        location="place-a",
+        cause="가족 관계 fixture",
+        related_entities=["npc-a", "npc-b"],
+        event_type="출생",
+        result="부모와 자녀",
+    )
+    family = FamilyRecord(
+        family_id="kin-family",
+        name="가족",
+        member_ids=["npc-a", "npc-b"],
+        founder_id="npc-a",
+        head_id="npc-a",
+        established_at_shijin=0,
+        parent_child=[
+            ParentChildRecord(
+                relation_id="parent-child-relation",
+                parent_ids=["npc-a"],
+                child_id="npc-b",
+                born_at_shijin=0,
+                event_id="parent-child-event",
+            )
+        ],
+    )
+    state = GameState.model_validate({
+        **initial.model_dump(),
+        "families": [family.model_dump()],
+        "events": [birth_event.model_dump()],
+    })
+
+    goals = generate_npc_marriage_goals(
+        state,
+        current_shijin=0,
+        occurred_at="tick-0",
+    )
+
+    assert goals.npc_goals == []
