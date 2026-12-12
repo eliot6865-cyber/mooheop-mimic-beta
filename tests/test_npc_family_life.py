@@ -572,8 +572,9 @@ def test_npc_marriage_refusal_has_cooldown_and_is_reconsidered_later(monkeypatch
     monkeypatch.setattr(autonomy, "_npc_marriage_decision_roll", lambda *args: 100)
     initial = couple_state(consent_a=False, consent_b=False)
     refused = autonomy.generate_npc_marriage_consent_decisions(initial, current_shijin=0, occurred_at="tick-0")
-    same_day = autonomy.generate_npc_marriage_consent_decisions(refused, current_shijin=12, occurred_at="tick-12")
-    assert same_day is refused
+    same_tick = refused.model_copy(update={"world_tick_shijin": 12})
+    same_day = autonomy.generate_npc_marriage_consent_decisions(same_tick, current_shijin=12, occurred_at="tick-12")
+    assert same_day is same_tick
     later = refused.model_copy(update={"world_tick_shijin": 24})
     reconsidered = autonomy.generate_npc_marriage_consent_decisions(later, current_shijin=24, occurred_at="tick-24")
     assert len(reconsidered.events) == 2
