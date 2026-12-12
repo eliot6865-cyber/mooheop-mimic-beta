@@ -251,3 +251,51 @@ def test_combat_action_rejects_participant_reduced_to_zero_hp_after_start():
         attack(state)
     assert state.player.mp == 100
     assert state.combat_actions == []
+
+
+def test_status_recovery_failure_spends_ap_and_increments_only_failure_counter():
+    from app.services.combat import attempt_status_recovery
+    state = start(combat_state())
+    player = state.player.model_copy(update={
+        "status_conditions": [{"condition_id": "poison-1", "name": "독", "failed_recovery_attempts": 0}]
+    })
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
+    updated = attempt_status_recovery(
+        state, encounter_id="fight-1", character_id="player",
+        condition_id="poison-1", d100_roll=100, event_id="event-recovery-fail",
+        occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+    )
+    assert updated.player.status_conditions[0]["failed_recovery_attempts"] == 1
+    assert updated.combat_encounters[0].ap_remaining["player"] == 1
+    assert updated.combat_encounters[0].current_actor_id == "npc-a"
+    assert updated.events[-1].conditions["success_chance_percent"] == 30
+
+
+def test_status_recovery_success_removes_condition_and_resets_attempts():
+    from app.services.combat import attempt_status_recovery
+    state = start(combat_state())
+    player = state.player.model_copy(update={
+        "status_conditions": [{"condition_id": "poison-1", "name": "독", "failed_recovery_attempts": 5}]
+    })
+    state = GameState.model_validate({**state.model_dump(), "player": player.model_dump()})
+    updated = attempt_status_recovery(
+        state, encounter_id="fight-1", character_id="player",
+        condition_id="poison-1", d100_roll=80, event_id="event-recovery-success",
+        occurred_at="서기 900년 1월 2일 축시", current_shijin=1,
+    )
+    assert updated.player.status_conditions == []
+    assert updated.combat_encounters[0].ap_remaining["player"] == 1
+    assert updated.events[-1].conditions["success_chance_percent"] == 80
+
+
+def test_status_recovery_rejects_unknown_condition_without_spending_resources():
+    from app.services.combat import attempt_status_recovery
+    state = start(combat_state())
+    with pytest.raises(ValueError, match="unknown structured status condition"):
+        attempt_status_recovery(
+            state, encounter_id="fight-1", character_id="player",
+            condition_id="missing", d100_roll=50, event_id="event-recovery-missing",
+            occurred_at="시각", current_shijin=1,
+        )
+    assert state.combat_encounters[0].ap_remaining["player"] == 2
+    assert state.events == []

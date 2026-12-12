@@ -16,6 +16,7 @@ from app.rules.combat import (
     resolve_attack_with_evasion,
     spend_action_resources,
     validate_technique_ap_cost,
+    resolve_status_recovery_attempt,
 )
 
 
@@ -313,4 +314,85 @@ def resolve_attack_action(
     })
 
 
-__all__ = ["start_combat_encounter", "resolve_attack_action"]
+
+def attempt_status_recovery(
+    state: GameState, *, encounter_id: str, character_id: str,
+    condition_id: str, d100_roll: int, event_id: str,
+    occurred_at: str, current_shijin: int,
+) -> GameState:
+    """Spend one AP to attempt recovery from one recorded status condition."""
+    if isinstance(current_shijin, bool) or not isinstance(current_shijin, int) or current_shijin != state.world_tick_shijin:
+        raise ValueError("status recovery time must match the current world clock")
+    if any(event.event_id == event_id for event in state.events):
+        raise ValueError("status recovery event ID already exists")
+    encounter = next((item for item in state.combat_encounters if item.encounter_id == encounter_id), None)
+    if encounter is None or encounter.status != "진행중":
+        raise ValueError("active combat encounter not found")
+    if encounter.current_actor_id != character_id:
+        raise ValueError("it is not this character's turn")
+    if character_id not in encounter.participant_ids:
+        raise ValueError("status recovery actor is not a combat participant")
+    characters = {character.character_id: character for character in _characters(state)}
+    actor = characters[character_id]
+    if actor.hp is None or actor.hp <= 0:
+        raise ValueError("an incapacitated character cannot attempt status recovery")
+    conditions = list(actor.status_conditions)
+    index = next(
+        (i for i, condition in enumerate(conditions)
+         if isinstance(condition, dict) and condition.get("condition_id") == condition_id),
+        None,
+    )
+    if index is None:
+        raise ValueError("unknown structured status condition")
+    condition = dict(conditions[index])
+    failed_attempts = condition.get("failed_recovery_attempts", 0)
+    if isinstance(failed_attempts, bool) or not isinstance(failed_attempts, int) or failed_attempts < 0:
+        raise ValueError("failed_recovery_attempts must be a non-negative integer")
+    resolution = resolve_status_recovery_attempt(
+        current_ap=encounter.ap_remaining[character_id],
+        failed_attempts=failed_attempts,
+        d100_roll=d100_roll,
+    )
+    if resolution.succeeded:
+        conditions.pop(index)
+    else:
+        condition["failed_recovery_attempts"] = resolution.failed_attempts
+        conditions[index] = condition
+    updated_actor = actor.model_copy(update={"status_conditions": conditions})
+    player, npcs = _replace_character(state, updated_actor)
+    ap_remaining = dict(encounter.ap_remaining)
+    ap_remaining[character_id] = resolution.remaining_ap
+    next_round, next_actor, ap_remaining = _next_turn(encounter, ap_remaining)
+    updated_encounter = encounter.model_copy(update={
+        "ap_remaining": ap_remaining,
+        "round_number": next_round,
+        "current_actor_id": next_actor,
+    })
+    event = EventRecord(
+        event_id=event_id, occurred_at=occurred_at,
+        location=encounter.location_id,
+        cause=f"{actor.name}의 상태 회복 시도",
+        related_entities=[encounter_id, character_id, condition_id],
+        event_type="상태 회복 시도",
+        conditions={
+            "condition_id": condition_id,
+            "success_chance_percent": resolution.success_chance_percent,
+            "d100_roll": d100_roll,
+            "failed_attempts_before": failed_attempts,
+            "failed_attempts_after": resolution.failed_attempts,
+        },
+        result="상태 이상 회복 성공" if resolution.succeeded else "상태 이상 회복 실패",
+    )
+    return GameState.model_validate({
+        **state.model_dump(),
+        "player": player.model_dump() if player is not None else None,
+        "npcs": [npc.model_dump() for npc in npcs],
+        "combat_encounters": [
+            updated_encounter.model_dump() if item.encounter_id == encounter_id else item.model_dump()
+            for item in state.combat_encounters
+        ],
+        "events": [*state.events, event.model_dump()],
+    })
+
+
+__all__ = ["start_combat_encounter", "resolve_attack_action", "attempt_status_recovery"]
