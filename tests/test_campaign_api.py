@@ -225,3 +225,17 @@ def test_random_character_roll_preview_requires_weapon_type_and_rejects_extra_fi
     assert missing.status_code == 422
     assert extra.status_code == 422
     assert blank.status_code == 422
+
+
+
+def test_character_preview_ui_exposes_server_roll_and_shared_result_renderer():
+    page = client.get("/ui")
+    script = client.get("/static/app.js")
+    assert page.status_code == 200
+    assert script.status_code == 200
+    assert 'id="random-character-roll"' in page.text
+    assert 'id="character-roll-preview-form"' in page.text
+    assert "const renderCharacterPreview" in script.text
+    assert script.text.count("renderCharacterPreview(result)") == 2
+    assert "/api/v1/character/roll-preview/random" in script.text
+    assert "/api/v1/character/roll-preview" in script.text
