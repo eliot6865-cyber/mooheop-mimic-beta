@@ -81,7 +81,7 @@ def adjudicate_combat_injury(
     existing = []
     for raw in character.injuries:
         item = InjuryRecord.model_validate(raw)
-        if item.body_part == body_part and item.status in ("진행중", "치료중"):
+        if item.body_part == body_part and item.status in ("진행중", "치료중") and item.severity in _SEVERITIES:
             existing.append(item)
     if existing:
         prior_rank = max(_SEVERITIES.index(item.severity) for item in existing if item.severity in _SEVERITIES)
