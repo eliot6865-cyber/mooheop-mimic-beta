@@ -1072,8 +1072,54 @@ def test_player_message_projection_shows_only_outgoing_and_delivered_incoming_me
 
 def test_public_character_and_faction_codex_exclude_private_character_and_faction_data():
     state = base_state()
+    source_event = EventRecord(
+        event_id="codex-source",
+        occurred_at="서기 900년 1월 1일 자시",
+        related_entities=["player", "npc"],
+        event_type="정보 수집",
+        result="확인",
+    )
     state = GameState.model_validate({
         **state.model_dump(),
+        "events": [source_event],
+        "information": [
+            InformationRecord(
+                information_id="known-character-fact",
+                subject_id="npc",
+                source_event_id=source_event.event_id,
+                confidence="확인",
+                visibility="비공개",
+                summary="주인공이 확인한 인물 정보",
+                known_by=["player"],
+            ),
+            InformationRecord(
+                information_id="hidden-character-fact",
+                subject_id="npc",
+                source_event_id=source_event.event_id,
+                confidence="확인",
+                visibility="비공개",
+                summary="주인공이 모르는 인물 비밀",
+                known_by=["npc"],
+            ),
+            InformationRecord(
+                information_id="known-faction-fact",
+                subject_id="faction-a",
+                source_event_id=source_event.event_id,
+                confidence="소문",
+                visibility="공개",
+                summary="정파 연합에 관한 공개 소문",
+                known_by=[],
+            ),
+            InformationRecord(
+                information_id="hidden-faction-fact",
+                subject_id="faction-a",
+                source_event_id=source_event.event_id,
+                confidence="확인",
+                visibility="비공개",
+                summary="정파 연합의 비공개 자산",
+                known_by=["npc"],
+            ),
+        ],
         "records_and_codex": {
             "public_npc_profiles": {
                 "npc": {
@@ -1131,6 +1177,12 @@ def test_public_character_and_faction_codex_exclude_private_character_and_factio
         "appearance_grade": "수려",
         "public_profile": "공개된 인물 소개",
         "source": "정본 공개 명부",
+        "known_information": [{
+            "information_id": "known-character-fact",
+            "summary": "주인공이 확인한 인물 정보",
+            "confidence": "확인",
+            "visibility": "비공개",
+        }],
     }]
     assert read_model["faction_codex"] == [{
         "faction_id": "faction-a",
@@ -1139,12 +1191,19 @@ def test_public_character_and_faction_codex_exclude_private_character_and_factio
         "base": "낙양",
         "role": "공개된 역할",
         "source": "정본 공개 세력 명부",
+        "known_information": [{
+            "information_id": "known-faction-fact",
+            "summary": "정파 연합에 관한 공개 소문",
+            "confidence": "소문",
+            "visibility": "공개",
+        }],
     }]
     assert len(read_model["relationships"]) == 1
     assert read_model["relationships"][0]["subject_id"] == "player"
     assert "hidden_stats" not in str(read_model["character_codex"])
     assert "private_strength" not in str(read_model["faction_codex"])
-
+    assert "주인공이 모르는 인물 비밀" not in str(read_model["character_codex"])
+    assert "정파 연합의 비공개 자산" not in str(read_model["faction_codex"])
 
 def test_combat_preparation_shows_active_player_encounter_and_only_known_opponent_information():
     from app.services.combat import activate_active_defense, start_combat_encounter
